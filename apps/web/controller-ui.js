@@ -239,7 +239,8 @@ const ZH=Object.freeze({
   "Disconnected — host confirmed": "已断开 — 主机已确认",
   "Show tools": "展开工具栏",
   "Hide tools": "收起工具栏",
-  "Session tools": "会话工具"
+  "Session tools": "会话工具",
+  "UI translations: {translated}/{total}. Technical diagnostics may be in English.": "界面翻译：{translated}/{total}。技术诊断信息可能使用英文。"
 });
 // Explicitly keyed translation rows: de, fr, es, pt, ja, ko. No runtime translation or network dependency.
 const EXTRA_ROWS=Object.freeze([
@@ -351,38 +352,161 @@ const EXTRA_ROWS=Object.freeze([
 ["Device ID (SHA-256 public-key fingerprint)","Geräte-ID (SHA-256-Fingerabdruck des öffentlichen Schlüssels)","Identifiant de l'appareil (empreinte SHA-256 de la clé publique)","ID del dispositivo (huella SHA-256 de la clave pública)","ID do dispositivo (impressão digital SHA-256 da chave pública)","端末 ID（公開鍵の SHA-256 フィンガープリント）","기기 ID(공개 키 SHA-256 지문)"],
 ["Public key (Ed25519, hexadecimal)","Öffentlicher Schlüssel (Ed25519, hexadezimal)","Clé publique (Ed25519, hexadécimale)","Clave pública (Ed25519, hexadecimal)","Chave pública (Ed25519, hexadecimal)","公開鍵（Ed25519、16 進数）","공개 키(Ed25519, 16진수)"],
 ["Use the same browser profile and origin, including the same port, to retain this identity. Clearing browser data removes it. This is not server enrollment and grants no viewing or input permissions.","Dasselbe Browserprofil und denselben Ursprung einschließlich Port verwenden, um die Identität zu behalten. Das Löschen von Browserdaten entfernt sie. Dies ist keine Serverregistrierung und gewährt keine Ansichts- oder Eingaberechte.","Utilisez le même profil et la même origine du navigateur, y compris le port, pour conserver l'identité. Effacer les données du navigateur la supprime. Il ne s'agit pas d'un enrôlement serveur et aucun droit de visualisation ou de saisie n'est accordé.","Use el mismo perfil y origen del navegador, incluido el puerto, para conservar la identidad. Borrar los datos del navegador la elimina. No es un registro en el servidor ni concede permisos de visualización o entrada.","Use o mesmo perfil e origem do navegador, incluindo a porta, para manter a identidade. Limpar os dados do navegador elimina-a. Isto não é um registo no servidor e não concede permissões de visualização ou entrada.","ID を保持するには同じブラウザープロファイルと同じオリジン（ポートを含む）を使用してください。ブラウザーデータの消去で ID が削除されます。これはサーバー登録ではなく、閲覧や入力の権限は付与されません。","신원을 유지하려면 포트를 포함하여 동일한 브라우저 프로필과 오리진을 사용하세요. 브라우저 데이터를 지우면 신원이 삭제됩니다. 서버 등록이 아니며 보기 또는 입력 권한을 부여하지 않습니다."],
-["Create identity","Identität erstellen","Créer une identité","Crear identidad","Criar identidade","ID を作成","신원 생성"]
+["Create identity","Identität erstellen","Créer une identité","Crear identidad","Criar identidade","ID を作成","신원 생성"],
+["Refresh","Aktualisieren","Actualiser","Actualizar","Atualizar","更新","새로 고침"],
+["I understand that removing the local key is irreversible and does not revoke server enrollment or active sessions.","Ich verstehe, dass das Entfernen des lokalen Schlüssels unwiderruflich ist und weder die Serverregistrierung noch aktive Sitzungen widerruft.","Je comprends que la suppression de la clé locale est irréversible et ne révoque ni l'enrôlement serveur ni les sessions actives.","Entiendo que eliminar la clave local es irreversible y no revoca el registro en el servidor ni las sesiones activas.","Compreendo que remover a chave local é irreversível e não revoga o registo no servidor nem as sessões ativas.","ローカルキーの削除は元に戻せず、サーバー登録やアクティブなセッションを取り消さないことを理解しました。","로컬 키 제거는 되돌릴 수 없으며 서버 등록이나 활성 세션을 취소하지 않는다는 점을 이해했습니다."],
+["Remove local identity","Lokale Identität entfernen","Supprimer l'identité locale","Eliminar identidad local","Remover identidade local","ローカル ID を削除","로컬 신원 제거"],
+["Back to the synthetic compatibility lab","Zurück zum Kompatibilitätstest mit synthetischen Daten","Retour au laboratoire de compatibilité synthétique","Volver al laboratorio de compatibilidad sintética","Voltar ao laboratório de compatibilidade sintética","合成データの互換性テストに戻る","합성 데이터 호환성 테스트로 돌아가기"],
+["Back to mobile controller","Zurück zur mobilen Steuerung","Retour au contrôleur mobile","Volver al controlador móvil","Voltar ao controlador móvel","モバイルコントローラーに戻る","모바일 컨트롤러로 돌아가기"],
+["Local identity ready","Lokale Identität bereit","Identité locale prête","Identidad local lista","Identidade local pronta","ローカル ID 準備完了","로컬 신원 준비 완료"],
+["Stored non-extractable identity verified.","Gespeicherte nicht exportierbare Identität geprüft.","Identité non exportable enregistrée vérifiée.","Identidad no extraíble guardada verificada.","Identidade não exportável armazenada verificada.","保存済みのエクスポート不可 ID を確認しました。","저장된 내보낼 수 없는 신원을 확인했습니다."],
+["No local identity","Keine lokale Identität","Aucune identité locale","Sin identidad local","Sem identidade local","ローカル ID なし","로컬 신원 없음"],
+["Local Ed25519 signing and key storage verified. Create a device identity explicitly.","Lokale Ed25519-Signierung und Schlüsselspeicherung geprüft. Geräteidentität ausdrücklich erstellen.","Signature Ed25519 et stockage local de la clé vérifiés. Créez explicitement une identité d'appareil.","Firma Ed25519 y almacenamiento local de claves verificados. Cree explícitamente una identidad de dispositivo.","Assinatura Ed25519 e armazenamento local de chaves verificados. Crie explicitamente uma identidade do dispositivo.","ローカル Ed25519 署名とキー保存を確認しました。端末 ID を明示的に作成してください。","로컬 Ed25519 서명 및 키 저장을 확인했습니다. 기기 신원을 명시적으로 생성하세요."],
+["Identity creation unavailable","Identitätserstellung nicht verfügbar","Création d'identité indisponible","Creación de identidad no disponible","Criação de identidade indisponível","ID を作成できません","신원 생성 불가"],
+["Identity compatibility: ","Identitätskompatibilität: ","Compatibilité de l'identité : ","Compatibilidad de identidad: ","Compatibilidade da identidade: ","ID の互換性：","신원 호환성: "],
+["Checking local identity and storage…","Lokale Identität und Speicher werden geprüft…","Vérification de l'identité et du stockage locaux…","Comprobando identidad y almacenamiento locales…","A verificar a identidade e armazenamento locais…","ローカル ID とストレージを確認中…","로컬 신원 및 저장소 확인 중…"],
+["Working…","Wird verarbeitet…","Traitement…","Procesando…","A processar…","処理中…","처리 중…"],
+["Identity unavailable","Identität nicht verfügbar","Identité indisponible","Identidad no disponible","Identidade indisponível","ID を利用できません","신원 사용 불가"],
+["Refresh with a supported browser or WebView. No new identity will be created automatically.","Mit einem unterstützten Browser oder WebView erneut laden. Keine Identität wird automatisch erstellt.","Actualisez avec un navigateur ou WebView pris en charge. Aucune nouvelle identité ne sera créée automatiquement.","Actualice con un navegador o WebView compatible. No se creará automáticamente ninguna identidad nueva.","Atualize com um navegador ou WebView suportado. Nenhuma nova identidade será criada automaticamente.","対応ブラウザーまたは WebView で再読み込みしてください。新しい ID は自動作成されません。","지원되는 브라우저 또는 WebView에서 새로 고치세요. 새 신원은 자동으로 생성되지 않습니다."],
+["Browser identity could not be verified or stored. Refresh, or explicitly remove the local record to recover.","Browseridentität konnte nicht geprüft oder gespeichert werden. Aktualisieren oder zur Wiederherstellung den lokalen Datensatz ausdrücklich entfernen.","Impossible de vérifier ou de stocker l'identité du navigateur. Actualisez ou supprimez explicitement l'enregistrement local pour la rétablir.","No se pudo verificar o almacenar la identidad del navegador. Actualice o elimine explícitamente el registro local para recuperarla.","Não foi possível verificar ou guardar a identidade do navegador. Atualize ou remova explicitamente o registo local para recuperar.","ブラウザー ID を確認または保存できませんでした。再読み込みするか、復旧のためローカル記録を明示的に削除してください。","브라우저 신원을 확인하거나 저장하지 못했습니다. 새로 고치거나 복구를 위해 로컬 기록을 명시적으로 제거하세요."],
+["Loading configuration…","Konfiguration wird geladen…","Chargement de la configuration…","Cargando configuración…","A carregar configuração…","設定を読み込み中…","설정 로드 중…"],
+["Disconnect","Trennen","Déconnecter","Desconectar","Desligar","切断","연결 끊기"],
+["Connect to an approved desktop","Mit einem freigegebenen Desktop verbinden","Se connecter à un bureau autorisé","Conectar a un escritorio autorizado","Ligar a um ambiente de trabalho autorizado","承認済みデスクトップに接続","승인된 데스크톱에 연결"],
+["Read-only viewing is the default. An explicitly enabled operator policy may offer keyboard and mouse control, which requires separate host approval and local activation. Audio, clipboard and files are not supported.","Standardmäßig nur Ansicht. Eine ausdrücklich aktivierte Betreiberrichtlinie kann Tastatur- und Maussteuerung erlauben; separate Hostfreigabe und lokale Aktivierung sind erforderlich. Audio, Zwischenablage und Dateien werden nicht unterstützt.","La visualisation seule est le mode par défaut. Une politique explicitement activée par l'opérateur peut proposer le contrôle clavier et souris, avec autorisation distincte de l'hôte et activation locale. L'audio, le presse-papiers et les fichiers ne sont pas pris en charge.","La visualización de solo lectura es el modo predeterminado. Una política habilitada expresamente por el operador puede ofrecer control de teclado y ratón, con autorización separada del host y activación local. No se admite audio, portapapeles ni archivos.","A visualização só de leitura é o modo predefinido. Uma política explicitamente ativada pelo operador pode permitir controlo de teclado e rato, com autorização separada do anfitrião e ativação local. Áudio, área de transferência e ficheiros não são suportados.","既定は閲覧専用です。運営者が明示的に有効にしたポリシーによりキーボードとマウス操作を提供できますが、ホストの個別承認とローカルでの有効化が必要です。音声、クリップボード、ファイルは非対応です。","기본값은 읽기 전용 보기입니다. 운영자가 명시적으로 활성화한 정책은 키보드 및 마우스 제어를 제공할 수 있으며 별도의 호스트 승인과 로컬 활성화가 필요합니다. 오디오, 클립보드 및 파일은 지원하지 않습니다."],
+["Connection details","Verbindungsdaten","Détails de connexion","Datos de conexión","Dados de ligação","接続情報","연결 정보"],
+["Checking local browser capabilities…","Lokale Browserfunktionen werden geprüft…","Vérification des capacités locales du navigateur…","Comprobando capacidades locales del navegador…","A verificar as capacidades locais do navegador…","ローカルブラウザー機能を確認中…","로컬 브라우저 기능 확인 중…"],
+["Detailed checks","Detaillierte Prüfungen","Vérifications détaillées","Comprobaciones detalladas","Verificações detalhadas","詳細な確認","상세 검사"],
+["Operator-configured WSS endpoint","Vom Betreiber konfigurierter WSS-Endpunkt","Point de terminaison WSS configuré par l'opérateur","Punto WSS configurado por el operador","Endpoint WSS configurado pelo operador","運営者指定の WSS 接続先","운영자가 구성한 WSS 엔드포인트"],
+["Saved connections (local details only)","Gespeicherte Verbindungen (nur lokale Daten)","Connexions enregistrées (données locales uniquement)","Conexiones guardadas (solo datos locales)","Ligações guardadas (apenas dados locais)","保存済み接続（ローカル情報のみ）","저장된 연결(로컬 정보만)"],
+["Select a connection","Verbindung auswählen","Choisir une connexion","Seleccionar conexión","Selecionar uma ligação","接続を選択","연결 선택"],
+["Connection name","Verbindungsname","Nom de connexion","Nombre de conexión","Nome da ligação","接続名","연결 이름"],
+["e.g. Office desktop","z. B. Büro-PC","p. ex. Bureau","p. ej., Equipo de oficina","ex.: Computador do escritório","例：オフィス PC","예: 사무실 PC"],
+["Save details","Daten speichern","Enregistrer les détails","Guardar datos","Guardar dados","情報を保存","정보 저장"],
+["Remove selected","Auswahl entfernen","Supprimer la sélection","Eliminar selección","Remover seleção","選択項目を削除","선택 항목 제거"],
+["Saved details never authorize a session.","Gespeicherte Daten autorisieren keine Sitzung.","Les données enregistrées n'autorisent jamais une session.","Los datos guardados nunca autorizan una sesión.","Os dados guardados nunca autorizam uma sessão.","保存情報はセッションを承認しません。","저장된 정보는 세션을 승인하지 않습니다."],
+["Server ID (64 lowercase hexadecimal characters)","Server-ID (64 hexadezimale Kleinbuchstaben/Ziffern)","Identifiant du serveur (64 caractères hexadécimaux minuscules)","ID del servidor (64 caracteres hexadecimales en minúsculas)","ID do servidor (64 caracteres hexadecimais minúsculos)","サーバー ID（小文字の 16 進数 64 文字）","서버 ID(소문자 16진수 64자)"],
+["Host Ed25519 public key (64 hexadecimal characters)","Öffentlicher Ed25519-Hostschlüssel (64 Hexadezimalzeichen)","Clé publique Ed25519 de l'hôte (64 caractères hexadécimaux)","Clave pública Ed25519 del host (64 caracteres hexadecimales)","Chave pública Ed25519 do anfitrião (64 caracteres hexadecimais)","ホスト Ed25519 公開鍵（16 進数 64 文字）","호스트 Ed25519 공개 키(16진수 64자)"],
+["Obtain both values independently from your administrator and host. The page does not discover or trust unknown devices automatically.","Beide Werte unabhängig von Administrator und Host beziehen. Diese Seite erkennt unbekannte Geräte nicht automatisch und vertraut ihnen nicht.","Obtenez les deux valeurs indépendamment auprès de l'administrateur et de l'hôte. Cette page ne découvre ni n'approuve automatiquement les appareils inconnus.","Obtenga ambos valores de forma independiente del administrador y del host. La página no descubre ni confía automáticamente en dispositivos desconocidos.","Obtenha ambos os valores de forma independente junto do administrador e anfitrião. A página não descobre nem confia automaticamente em dispositivos desconhecidos.","両方の値を管理者とホストから独立した方法で入手してください。このページは未知の端末を自動検出したり信頼したりしません。","두 값을 관리자와 호스트에게서 독립적으로 받으세요. 이 페이지는 알 수 없는 기기를 자동 검색하거나 신뢰하지 않습니다."],
+["Your browser device ID","Ihre Browser-Geräte-ID","Identifiant de votre appareil dans le navigateur","ID de su dispositivo en el navegador","ID do seu dispositivo no navegador","自分のブラウザー端末 ID","내 브라우저 기기 ID"],
+["Your browser public key","Ihr öffentlicher Browserschlüssel","Votre clé publique du navigateur","Su clave pública del navegador","A sua chave pública do navegador","自分のブラウザー公開鍵","내 브라우저 공개 키"],
+["Manage browser identity","Browseridentität verwalten","Gérer l'identité du navigateur","Gestionar identidad del navegador","Gerir identidade do navegador","ブラウザー ID を管理","브라우저 신원 관리"],
+["Request screen and input permission (experimental).","Bildschirm- und Eingabeberechtigung anfordern (experimentell).","Demander l'autorisation d'écran et de saisie (expérimental).","Solicitar permiso de pantalla y entrada (experimental).","Pedir autorização de ecrã e entrada (experimental).","画面と入力の権限を要求する（試験的機能）。","화면 및 입력 권한 요청(실험적)."],
+["Request up to five minutes (separate host approval).","Bis zu fünf Minuten anfordern (separate Hostfreigabe).","Demander jusqu'à cinq minutes (autorisation distincte de l'hôte).","Solicitar hasta cinco minutos (autorización separada del host).","Pedir até cinco minutos (autorização separada do anfitrião).","最大 5 分を要求する（ホストの個別承認が必要）。","최대 5분 요청(별도 호스트 승인)."],
+["I verified the identities and request one read-only session (up to 30 seconds after approval).","Ich habe die Identitäten geprüft und fordere eine Sitzung nur zur Ansicht an (bis zu 30 Sekunden nach Freigabe).","J'ai vérifié les identités et demande une session en lecture seule (jusqu'à 30 secondes après autorisation).","He verificado las identidades y solicito una sesión de solo lectura (hasta 30 segundos tras la aprobación).","Verifiquei as identidades e peço uma sessão só de leitura (até 30 segundos após aprovação).","双方の ID を確認し、閲覧専用セッションを 1 回要求します（承認後最大 30 秒）。","신원을 확인했으며 읽기 전용 세션 1회를 요청합니다(승인 후 최대 30초)."],
+["Remote screen","Entfernter Bildschirm","Écran distant","Pantalla remota","Ecrã remoto","リモート画面","원격 화면"],
+["Approved remote screen","Freigegebener entfernter Bildschirm","Écran distant autorisé","Pantalla remota autorizada","Ecrã remoto autorizado","承認済みリモート画面","승인된 원격 화면"],
+["Next display","Nächster Bildschirm","Écran suivant","Siguiente pantalla","Ecrã seguinte","次の画面","다음 화면"],
+["No active screen sharing","Keine aktive Bildschirmfreigabe","Aucun partage d'écran actif","No hay pantalla compartida activa","Nenhuma partilha de ecrã ativa","画面共有なし","활성 화면 공유 없음"],
+["Frames","Frames","Images","Fotogramas","Fotogramas","フレーム","프레임"],
+["Resolution","Auflösung","Résolution","Resolución","Resolução","解像度","해상도"],
+["Remaining","Verbleibend","Temps restant","Tiempo restante","Tempo restante","残り時間","남은 시간"],
+["Input method","Eingabemethode","Mode de saisie","Método de entrada","Método de entrada","入力方式","입력 방식"],
+["Mouse / physical keyboard","Maus / physische Tastatur","Souris / clavier physique","Ratón / teclado físico","Rato / teclado físico","マウス / 物理キーボード","마우스 / 물리 키보드"],
+["Touch · left click","Touch · Linksklick","Tactile · clic gauche","Táctil · clic izquierdo","Tátil · clique esquerdo","タッチ · 左クリック","터치 · 왼쪽 클릭"],
+["Touch · drag","Touch · Ziehen","Tactile · glisser","Táctil · arrastrar","Tátil · arrastar","タッチ · ドラッグ","터치 · 드래그"],
+["Touch · right click","Touch · Rechtsklick","Tactile · clic droit","Táctil · clic derecho","Tátil · clique direito","タッチ · 右クリック","터치 · 오른쪽 클릭"],
+["Touch · scroll","Touch · Scrollen","Tactile · défilement","Táctil · desplazamiento","Tátil · deslocamento","タッチ · スクロール","터치 · 스크롤"],
+["Enable input","Eingabe aktivieren","Activer la saisie","Activar entrada","Ativar entrada","入力を有効化","입력 활성화"],
+["Release input","Eingabe freigeben","Libérer la saisie","Liberar entrada","Libertar entrada","入力を解除","입력 해제"],
+["Input disabled; focus the remote screen only after activation.","Eingabe deaktiviert; den entfernten Bildschirm erst nach Aktivierung fokussieren.","Saisie désactivée ; placez le focus sur l'écran distant uniquement après activation.","Entrada desactivada; enfoque la pantalla remota solo tras activarla.","Entrada desativada; foque o ecrã remoto apenas após a ativação.","入力無効。入力を有効化してからリモート画面にフォーカスしてください。","입력 비활성화. 활성화 후에만 원격 화면에 포커스하세요."],
+["Stream quality","Streamqualität","Qualité du flux","Calidad de transmisión","Qualidade da transmissão","映像品質","스트림 품질"],
+["Auto","Automatisch","Auto","Automática","Automática","自動","자동"],
+["Full","Voll","Maximale","Máxima","Máxima","最高","최고"],
+["Balanced","Ausgewogen","Équilibrée","Equilibrada","Equilibrada","バランス","균형"],
+["Low","Niedrig","Faible","Baja","Baixa","低","낮음"],
+["Apply","Anwenden","Appliquer","Aplicar","Aplicar","適用","적용"],
+["Transport: —","Transport: —","Transport : —","Transporte: —","Transporte: —","接続方式：—","연결 방식: —"],
+["No approved displays","Keine freigegebenen Bildschirme","Aucun écran autorisé","No hay pantallas autorizadas","Nenhum ecrã autorizado","承認済みディスプレイなし","승인된 디스플레이 없음"],
+["Uses operator-approved ICE endpoints only; no default server, automatic reconnect or background viewing. Leaving or hiding this page disconnects. The host can revoke sharing independently.","Nur vom Betreiber freigegebene ICE-Endpunkte; kein Standardserver, keine automatische Wiederverbindung oder Hintergrundansicht. Verlassen oder Ausblenden dieser Seite trennt die Verbindung. Der Host kann die Freigabe unabhängig widerrufen.","Uniquement les points ICE autorisés par l'opérateur ; aucun serveur par défaut, aucune reconnexion automatique ni visualisation en arrière-plan. Quitter ou masquer cette page déconnecte la session. L'hôte peut révoquer le partage indépendamment.","Solo puntos ICE autorizados por el operador; sin servidor predeterminado, reconexión automática ni visualización en segundo plano. Salir u ocultar esta página desconecta la sesión. El host puede revocar la compartición de forma independiente.","Apenas endpoints ICE autorizados pelo operador; sem servidor predefinido, religação automática ou visualização em segundo plano. Sair ou ocultar esta página termina a ligação. O anfitrião pode revogar a partilha de forma independente.","運営者が承認した ICE 接続先のみを使用します。既定サーバー、自動再接続、バックグラウンド閲覧はありません。このページを離れるか非表示にすると切断されます。ホストは独立して共有を取り消せます。","운영자가 승인한 ICE 엔드포인트만 사용합니다. 기본 서버, 자동 재연결 및 백그라운드 보기는 없습니다. 이 페이지를 떠나거나 숨기면 연결이 끊깁니다. 호스트는 독립적으로 공유를 취소할 수 있습니다."],
+["Saved details never authorize a session. Verify both identities independently.","Gespeicherte Daten autorisieren keine Sitzung. Beide Identitäten unabhängig prüfen.","Les données enregistrées n'autorisent jamais une session. Vérifiez indépendamment les deux identités.","Los datos guardados nunca autorizan una sesión. Verifique ambas identidades de forma independiente.","Os dados guardados nunca autorizam uma sessão. Verifique ambas as identidades de forma independente.","保存情報はセッションを承認しません。双方の ID を独立して確認してください。","저장된 정보는 세션을 승인하지 않습니다. 양쪽 신원을 독립적으로 확인하세요."],
+["Local connection storage unavailable or invalid. Manual connections remain available.","Lokaler Verbindungsspeicher nicht verfügbar oder ungültig. Manuelle Verbindungen bleiben möglich.","Stockage local des connexions indisponible ou invalide. Les connexions manuelles restent possibles.","Almacenamiento local de conexiones no disponible o no válido. Las conexiones manuales siguen disponibles.","Armazenamento local de ligações indisponível ou inválido. As ligações manuais continuam disponíveis.","ローカル接続ストレージが利用できないか無効です。手動接続は引き続き可能です。","로컬 연결 저장소를 사용할 수 없거나 잘못되었습니다. 수동 연결은 계속 가능합니다."],
+["Connection details were not changed: ","Verbindungsdaten wurden nicht geändert: ","Détails de connexion non modifiés : ","Datos de conexión no modificados: ","Dados de ligação não alterados: ","接続情報は変更されませんでした：","연결 정보가 변경되지 않았습니다: "],
+["Checking configuration and capabilities","Konfiguration und Funktionen werden geprüft","Vérification de la configuration et des capacités","Comprobando configuración y capacidades","A verificar a configuração e capacidades","設定と機能を確認中","설정 및 기능 확인 중"],
+["Connection unavailable: ","Verbindung nicht verfügbar: ","Connexion indisponible : ","Conexión no disponible: ","Ligação indisponível: ","接続不可：","연결 불가: "],
+["Required browser capabilities verified locally (not a remote session).","Erforderliche Browserfunktionen lokal geprüft (keine Fernsitzung).","Capacités requises du navigateur vérifiées localement (pas de session distante).","Capacidades requeridas del navegador verificadas localmente (no es una sesión remota).","Capacidades necessárias do navegador verificadas localmente (não é uma sessão remota).","必要なブラウザー機能をローカルで確認しました（リモートセッションではありません）。","필요한 브라우저 기능을 로컬에서 확인했습니다(원격 세션이 아님)."],
+["Local compatibility check failed. No connection attempted.","Lokale Kompatibilitätsprüfung fehlgeschlagen. Kein Verbindungsversuch.","Échec de la vérification de compatibilité locale. Aucune tentative de connexion.","Falló la comprobación de compatibilidad local. No se intentó conectar.","Falha na verificação de compatibilidade local. Não foi tentada nenhuma ligação.","ローカル互換性確認に失敗しました。接続は試行していません。","로컬 호환성 검사에 실패했습니다. 연결을 시도하지 않았습니다."],
+["Ready. Enter the independently verified identities.","Bereit. Unabhängig geprüfte Identitäten eingeben.","Prêt. Saisissez les identités vérifiées indépendamment.","Listo. Introduzca las identidades verificadas de forma independiente.","Pronto. Introduza as identidades verificadas de forma independente.","準備完了。独立して確認した ID を入力してください。","준비 완료. 독립적으로 확인한 신원을 입력하세요."],
+["Create a browser identity first.","Zuerst eine Browseridentität erstellen.","Créez d'abord une identité du navigateur.","Cree primero una identidad del navegador.","Crie primeiro uma identidade do navegador.","先にブラウザー ID を作成してください。","먼저 브라우저 신원을 생성하세요."],
+["Configuration or local identity unavailable. Recheck or manage identity.","Konfiguration oder lokale Identität nicht verfügbar. Erneut prüfen oder Identität verwalten.","Configuration ou identité locale indisponible. Revérifiez ou gérez l'identité.","Configuración o identidad local no disponible. Vuelva a comprobar o gestione la identidad.","Configuração ou identidade local indisponível. Verifique novamente ou faça a gestão da identidade.","設定またはローカル ID が利用できません。再確認するか ID を管理してください。","설정 또는 로컬 신원을 사용할 수 없습니다. 다시 확인하거나 신원을 관리하세요."],
+["I verified the identities and request one {scope} session (up to {duration}). Separate host approval is required.","Ich habe die Identitäten geprüft und fordere eine Sitzung mit {scope} an (bis zu {duration}). Separate Hostfreigabe erforderlich.","J'ai vérifié les identités et demande une session ({scope}) de {duration} maximum. Une autorisation distincte de l'hôte est requise.","He verificado las identidades y solicito una sesión de {scope} (hasta {duration}). Se requiere autorización separada del host.","Verifiquei as identidades e peço uma sessão de {scope} (até {duration}). É necessária autorização separada do anfitrião.","双方の ID を確認し、{scope}のセッションを 1 回要求します（最大 {duration}）。ホストの個別承認が必要です。","신원을 확인했으며 {scope} 세션 1회를 요청합니다(최대 {duration}). 별도의 호스트 승인이 필요합니다."],
+["screen AND input","Bildschirm UND Eingabe","écran ET saisie","pantalla Y entrada","ecrã E entrada","画面および入力","화면 및 입력"],
+["read-only","Nur-Ansicht","lecture seule","solo lectura","só leitura","閲覧専用","읽기 전용"],
+["five minutes","fünf Minuten","cinq minutes","cinco minutos","cinco minutos","5 分","5분"],
+["30 seconds","30 Sekunden","30 secondes","30 segundos","30 segundos","30 秒","30초"],
+["Transport: ","Transport: ","Transport : ","Transporte: ","Transporte: ","接続方式：","연결 방식: "],
+["TURN relay","TURN-Relay","Relais TURN","Relé TURN","Relay TURN","TURN リレー","TURN 릴레이"],
+["Direct","Direkt","Direct","Directo","Direto","直接接続","직접 연결"],
+["Verifying","Wird geprüft","Vérification","Verificando","A verificar","確認中","확인 중"],
+["All {count} approved displays","Alle {count} freigegebenen Bildschirme","Les {count} écrans autorisés","Las {count} pantallas autorizadas","Todos os {count} ecrãs autorizados","承認済み全 {count} 画面","승인된 디스플레이 {count}개 모두"],
+["Display {index} of {count}","Bildschirm {index} von {count}","Écran {index} sur {count}","Pantalla {index} de {count}","Ecrã {index} de {count}","画面 {index} / {count}","디스플레이 {index} / {count}"],
+["Host quality: ","Hostqualität: ","Qualité de l'hôte : ","Calidad del host: ","Qualidade do anfitrião: ","ホスト画質：","호스트 품질: "],
+[" — applying"," — wird angewendet"," — application en cours"," — aplicando"," — a aplicar"," — 適用中"," — 적용 중"],
+[" — input disabled at reduced resolution"," — Eingabe bei reduzierter Auflösung deaktiviert"," — saisie désactivée à résolution réduite"," — entrada desactivada con resolución reducida"," — entrada desativada com resolução reduzida"," — 低解像度では入力無効"," — 낮은 해상도에서 입력 비활성화"],
+["Awaiting host status","Warten auf Hoststatus","En attente de l'état de l'hôte","Esperando estado del host","A aguardar estado do anfitrião","ホスト状態を待機中","호스트 상태 대기 중"],
+["Input active — keep focus on the remote screen. Leaving it releases input.","Eingabe aktiv — Fokus auf dem entfernten Bildschirm halten. Beim Verlassen wird die Eingabe freigegeben.","Saisie active — gardez le focus sur l'écran distant. Le quitter libère la saisie.","Entrada activa: mantenga el foco en la pantalla remota. Al salir se libera la entrada.","Entrada ativa — mantenha o foco no ecrã remoto. Sair liberta a entrada.","入力有効 — リモート画面にフォーカスを維持してください。離れると入力が解除されます。","입력 활성 — 원격 화면에 포커스를 유지하세요. 벗어나면 입력이 해제됩니다."],
+["Input disabled; click Enable input again to resume.","Eingabe deaktiviert; zum Fortsetzen erneut aktivieren.","Saisie désactivée ; cliquez de nouveau sur Activer la saisie pour reprendre.","Entrada desactivada; pulse Activar entrada otra vez para reanudar.","Entrada desativada; clique novamente em Ativar entrada para retomar.","入力無効。再開するには「入力を有効化」をもう一度押してください。","입력 비활성화. 재개하려면 입력 활성화를 다시 누르세요."],
+["Verifying local identity","Lokale Identität wird geprüft","Vérification de l'identité locale","Verificando identidad local","A verificar identidade local","ローカル ID を確認中","로컬 신원 확인 중"],
+["Waiting for explicit host screen and input approval","Warten auf ausdrückliche Hostfreigabe für Bildschirm und Eingabe","En attente d'une autorisation explicite de l'hôte pour l'écran et la saisie","Esperando autorización explícita del host para pantalla y entrada","A aguardar autorização explícita do anfitrião para ecrã e entrada","ホストによる画面と入力の明示的な承認を待機中","호스트의 화면 및 입력 명시적 승인 대기 중"],
+["Waiting for host read-only approval","Warten auf Hostfreigabe nur zur Ansicht","En attente de l'autorisation de lecture seule de l'hôte","Esperando autorización de solo lectura del host","A aguardar autorização de só leitura do anfitrião","ホストの閲覧専用承認を待機中","호스트의 읽기 전용 승인 대기 중"],
+["Waiting for explicit host screen and input approval — up to 5 minutes","Warten auf ausdrückliche Hostfreigabe für Bildschirm und Eingabe — bis zu 5 Minuten","En attente d'une autorisation explicite de l'hôte pour l'écran et la saisie — jusqu'à 5 minutes","Esperando autorización explícita del host para pantalla y entrada — hasta 5 minutos","A aguardar autorização explícita do anfitrião para ecrã e entrada — até 5 minutos","ホストによる画面と入力の明示的な承認を待機中 — 最大 5 分","호스트의 화면 및 입력 명시적 승인 대기 중 — 최대 5분"],
+["Waiting for host read-only approval — up to 5 minutes","Warten auf Hostfreigabe nur zur Ansicht — bis zu 5 Minuten","En attente de l'autorisation de lecture seule de l'hôte — jusqu'à 5 minutes","Esperando autorización de solo lectura del host — hasta 5 minutos","A aguardar autorização de só leitura do anfitrião — até 5 minutos","ホストの閲覧専用承認を待機中 — 最大 5 分","호스트의 읽기 전용 승인 대기 중 — 최대 5분"],
+["Authenticating encrypted route","Verschlüsselte Route wird authentifiziert","Authentification de la route chiffrée","Autenticando ruta cifrada","A autenticar rota cifrada","暗号化経路を認証中","암호화 경로 인증 중"],
+["Negotiating authenticated video transport","Authentifizierter Videotransport wird ausgehandelt","Négociation du transport vidéo authentifié","Negociando transporte de vídeo autenticado","A negociar transporte de vídeo autenticado","認証済み映像転送をネゴシエーション中","인증된 영상 전송 협상 중"],
+["Waiting for approved host screen","Warten auf freigegebenen Hostbildschirm","En attente de l'écran autorisé de l'hôte","Esperando pantalla autorizada del host","A aguardar ecrã autorizado do anfitrião","ホストの承認済み画面を待機中","승인된 호스트 화면 대기 중"],
+["Connected — input disabled until explicitly enabled","Verbunden — Eingabe bis zur ausdrücklichen Aktivierung deaktiviert","Connecté — saisie désactivée jusqu'à activation explicite","Conectado — entrada desactivada hasta su activación explícita","Ligado — entrada desativada até ativação explícita","接続済み — 明示的に有効化するまで入力無効","연결됨 — 명시적으로 활성화할 때까지 입력 비활성화"],
+["Connected — read only","Verbunden — nur Ansicht","Connecté — lecture seule","Conectado — solo lectura","Ligado — só leitura","接続済み — 閲覧専用","연결됨 — 읽기 전용"],
+["Disconnecting","Wird getrennt","Déconnexion…","Desconectando","A desligar","切断中","연결 끊는 중"],
+["Disconnected — host confirmed","Getrennt — Host hat bestätigt","Déconnecté — confirmé par l'hôte","Desconectado — confirmado por el host","Desligado — confirmado pelo anfitrião","切断済み — ホストが確認","연결 끊김 — 호스트 확인 완료"],
+["Show tools","Werkzeuge anzeigen","Afficher les outils","Mostrar herramientas","Mostrar ferramentas","ツールを表示","도구 표시"],
+["Hide tools","Werkzeuge ausblenden","Masquer les outils","Ocultar herramientas","Ocultar ferramentas","ツールを隠す","도구 숨기기"],
+["Session tools","Sitzungswerkzeuge","Outils de session","Herramientas de sesión","Ferramentas da sessão","セッションツール","세션 도구"],
+["UI translations: {translated}/{total}. Technical diagnostics may be in English.","UI-Übersetzungen: {translated}/{total}. Technische Diagnosen können auf Englisch erscheinen.","Traductions de l'interface : {translated}/{total}. Les diagnostics techniques peuvent être en anglais.","Traducciones de interfaz: {translated}/{total}. Los diagnósticos técnicos pueden aparecer en inglés.","Traduções da interface: {translated}/{total}. Os diagnósticos técnicos podem estar em inglês.","UI 翻訳：{translated}/{total}。技術診断は英語の場合があります。","UI 번역: {translated}/{total}. 기술 진단은 영어로 표시될 수 있습니다."]
 ]);
 
 export const LANGUAGE_KEY="remote-ex.controller.language.v1";
 const SETTINGS_KEY="remote-ex.controller.language-settings.v1";
-export const LANGUAGES=Object.freeze(["system","en","zh"]);
+const EXTRA_LANGUAGES=Object.freeze(["de","fr","es","pt","ja","ko"]);
+export const LANGUAGES=Object.freeze(["system","en","zh",...EXTRA_LANGUAGES]);
+const dictionaries=Object.create(null);
+dictionaries.en=Object.freeze(Object.fromEntries(Object.keys(ZH).map(k=>[k,k])));
+dictionaries.zh=ZH;
+for(const [index,code] of EXTRA_LANGUAGES.entries()){
+    dictionaries[code]=Object.freeze(Object.fromEntries(EXTRA_ROWS.map(row=>[row[0],row[index+1]])));
+}
+Object.freeze(dictionaries);
 let locale="en";
 export function resolveLanguage(preference,preferred=[]){
-    if(preference==="en"||preference==="zh")return preference;
-    for(const value of preferred){const p=String(value).toLowerCase().split(/[-_]/)[0];if(p==="zh"||p==="en")return p;}
+    if(Object.hasOwn(dictionaries,preference))return preference;
+    for(const value of preferred){const p=String(value).toLowerCase().split(/[-_]/)[0];if(Object.hasOwn(dictionaries,p))return p;}
     return "en";
 }
-export function uiText(english,values){
-    const value=locale==="zh"&&Object.hasOwn(ZH,english)?ZH[english]:english;
+export function localeCoverage(language=locale){
+    const dict=dictionaries[resolveLanguage(language)];
+    return {translated:Object.keys(ZH).filter(k=>typeof dict[k]==="string"&&dict[k].length>0).length,total:Object.keys(ZH).length};
+}
+export function localeText(language,english,values){
+    const dictionary=dictionaries[resolveLanguage(language)];
+    const value=Object.hasOwn(dictionary,english)?dictionary[english]:english;
     return values?value.replace(/\{([A-Za-z]+)\}/g,(whole,key)=>Object.hasOwn(values,key)?String(values[key]):whole):value;
 }
+export function uiText(english,values){return localeText(locale,english,values);}
 export function applyLanguage(){
     let preference="system";
     try{const stored=localStorage.getItem(LANGUAGE_KEY);if(LANGUAGES.includes(stored))preference=stored;}catch{}
     locale=resolveLanguage(preference,navigator.languages?.length?navigator.languages:[navigator.language]);
-    document.documentElement.lang=locale==="zh"?"zh-CN":"en";
+    document.documentElement.lang=locale==="zh"?"zh-CN":locale;
     // Fixed HTML only, before user/device data is rendered. No innerHTML.
-    if(locale==="zh"){
+    if(locale!=="en"){
+        const dictionary=dictionaries[locale];
         document.title=uiText(document.title);
         const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
         for(let node=walker.nextNode();node;node=walker.nextNode()){
             if(node.parentElement?.closest("script,style"))continue;
             const raw=node.nodeValue,trimmed=raw?.trim();
-            if(trimmed&&Object.hasOwn(ZH,trimmed))node.nodeValue=raw.replace(trimmed,uiText(trimmed));
+            if(trimmed&&Object.hasOwn(dictionary,trimmed))node.nodeValue=raw.replace(trimmed,uiText(trimmed));
         }
         for(const element of document.querySelectorAll("[placeholder],[aria-label]")){
-            for(const name of ["placeholder","aria-label"]){const v=element.getAttribute(name);if(v&&Object.hasOwn(ZH,v))element.setAttribute(name,uiText(v));}
+            for(const name of ["placeholder","aria-label"]){const v=element.getAttribute(name);if(v&&Object.hasOwn(dictionary,v))element.setAttribute(name,uiText(v));}
         }
     }
     return preference;

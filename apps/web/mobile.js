@@ -1,13 +1,14 @@
 import {probeCapabilities,compatibilityGuidance} from "./capabilities.js";
 import {readIdentity} from "./identity.js";
 import {BOOK_KEY,readBook,forEndpoint,connectionKey,HISTORY_KEY,readHistory} from "./connection-book.js";
-import {applyAppearance,setAppearance,selectForReview,applyLanguage,setLanguage,takeSettingsPage,uiText as t} from "./controller-ui.js";
+import {applyAppearance,setAppearance,selectForReview,applyLanguage,setLanguage,takeSettingsPage,localeCoverage,uiText as t} from "./controller-ui.js";
 const $=id=>document.getElementById(id);
 const status=$("mobile-status"),checks=$("mobile-checks"),open=$("mobile-connect"),policy=$("mobile-policy"),blocker=$("mobile-blocker");
 const search=$("mobile-device-search"),theme=$("mobile-theme"),recheck=$("mobile-recheck");
 let configuredEndpoint=null,ready=false,running=false,rows=[];
 theme.value=applyAppearance();
 $("mobile-language").value=applyLanguage();
+$("language-coverage").textContent=t("UI translations: {translated}/{total}. Technical diagnostics may be in English.",localeCoverage());
 $("mobile-language").addEventListener("change",()=>{if(setLanguage($("mobile-language").value))location.reload();else $("language-status").textContent=t("Language preference could not be saved.");});
 theme.addEventListener("change",()=>{$("appearance-status").textContent=setAppearance(theme.value)?"":t("Theme applies to this page; local preferences unavailable.");});
 const panels=[...document.querySelectorAll("[data-home-panel]")];
