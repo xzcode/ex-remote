@@ -35,7 +35,8 @@ cleanup() {
         if [[ "$owned_serial" = 1 ]]; then
             adb_run 8s logcat -d -s RemoteEXOfflineSmoke:I '*:S' | tail -n 18 || true
             if [[ "$phase" = framework-ready || "$phase" = prepare-device || "$phase" = install-client || "$phase" = install-test ]]; then
-                adb_run 8s logcat -d -b system -b crash -s AndroidRuntime:E SystemServer:E PackageManager:E PackageInstaller:E '*:S' | tail -n 35 || true
+                adb_run 8s logcat -d -b crash -t 120 | tail -n 75 || true
+                adb_run 8s logcat -d -b system -t 300 | grep -Ei 'system_server|SystemServer|PackageManager|PackageInstaller|FATAL|watchdog|installd|vold|DeadObject|Broken pipe' | tail -n 50 || true
             fi
         fi
         if [[ -n "$log" && -f "$log" ]]; then
@@ -174,7 +175,10 @@ if [[ "$ready" != 1 ]]; then echo "Android system boot deadline exceeded"; exit 
 printf 'REMOTE EX ANDROID BOOT READY: %ss\n' "$((SECONDS-started))"
 mark framework-ready
 # boot_completed alone is insufficient when system_server is restarting.
-framework_end=$((SECONDS+100))
+framework_end=$((SECONDS+160))
+# A 37.0 system_server restart survived the old three-sample gate but
+# died during installation. Require a longer continuous stable window.
+required_stable=8
 stable_pid=
 stable_count=0
 while ((SECONDS<framework_end)); do
@@ -187,15 +191,15 @@ while ((SECONDS<framework_end)); do
         adb_run 8s shell service check window 2>/dev/null | grep -q 'Service window: found' &&
         adb_run 8s shell am get-current-user 2>/dev/null | grep -Eq '^0[[:space:]]*$'; then
         if [[ "$stable_pid" = "$pid" ]]; then stable_count=$((stable_count+1)); else stable_count=1; stable_pid="$pid"; fi
-        printf 'REMOTE EX ANDROID FRAMEWORK: pid=%s stable=%s/3\n' "$pid" "$stable_count"
-        if ((stable_count>=3)); then break; fi
+        printf 'REMOTE EX ANDROID FRAMEWORK: pid=%s stable=%s/%s\n' "$pid" "$stable_count" "$required_stable"
+        if ((stable_count>=required_stable)); then break; fi
     else
         stable_count=0; stable_pid=
         printf '%s\n' 'REMOTE EX ANDROID FRAMEWORK: waiting for stable system services'
     fi
     sleep 4
 done
-if ((stable_count<3)); then echo "Android framework readiness deadline exceeded"; exit 1; fi
+if ((stable_count<required_stable)); then echo "Android framework readiness deadline exceeded"; exit 1; fi
 mark prepare-device
 adb_run 15s shell getprop ro.build.version.sdk
 adb_run 15s shell getprop ro.build.version.release
