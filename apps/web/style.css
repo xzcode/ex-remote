@@ -55,3 +55,6 @@
 .session-live .view-tools .inspection-tools{order:1}.session-live .view-tools .metrics{order:2}.session-live .view-tools .session-tools{order:3}
 
 .history-row{display:flex;gap:10px;align-items:center;padding:14px 0;border-bottom:1px solid var(--border);min-width:0}.history-row:last-child{border:0}.history-row .saved-name{min-width:0}.history-outcome{font-size:11px;color:var(--muted)}.history-outcome[data-outcome="ended"]{color:var(--ok)}.history-review{max-width:120px;flex:0 0 auto;font-size:12px;white-space:normal}.history-management>button{width:100%;color:var(--error)}.history-management p{margin:8px 0 0}.history-management #history-clear-confirm{color:var(--error)}
+
+/* Localized labels may be longer than English; keep equal-width navigation and wrap safely. */
+.mobile-nav button{min-width:0;padding-inline:3px}.mobile-nav button span{max-width:100%;overflow-wrap:anywhere;line-height:1.15;text-align:center}.controller-shell .capability-list li>span{min-width:0;overflow-wrap:anywhere}.controller-shell .viewer-header-actions button{max-width:100%;white-space:normal;overflow-wrap:anywhere}

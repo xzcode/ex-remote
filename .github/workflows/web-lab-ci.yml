@@ -72,6 +72,7 @@ jobs:
           node --check input.js
           node --check touch.js
           node --check mobile.js
+          node test-controller-locales.mjs
           node --check capabilities.js
           node --check wasm-loader.js
           npm run test:wasm-loader

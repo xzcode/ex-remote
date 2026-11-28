@@ -88,6 +88,39 @@ try{
     assert(await page.locator("#view-tools-toggle").isHidden());
     assert(!(await page.locator("#view-consent").isChecked()));
     await snap("mobile-review-zh");
+    // All six additional languages use the actual settings navigation,
+    // persist after reload and preserve saved-device labels and fresh consent.
+    for(const [lang,heading,consent] of [
+        ["de","Einstellungen",/30 Sekunden.*Hostfreigabe/],
+        ["fr","Paramètres",/30 secondes.*autorisation distincte/],
+        ["es","Configuración",/30 segundos.*autorización separada/],
+        ["pt","Definições",/30 segundos.*autorização separada/],
+        ["ja","設定",/30 秒.*個別承認/],
+        ["ko","설정",/30초.*호스트 승인/]
+    ]){
+        await page.goto(url+"/mobile.html");
+        await page.locator('.mobile-nav [data-home-target="home-settings"]').click();
+        await page.locator("#mobile-language").selectOption(lang);
+        await page.waitForFunction(expected=>document.documentElement.lang===expected&&!document.querySelector("#home-settings").hidden,lang,{timeout:45000});
+        assert(await page.getByRole("heading",{name:heading,exact:true}).isVisible());
+        assert.match(await page.locator("#language-coverage").textContent(),/217\/217/);
+        assert.equal(await page.locator("html").getAttribute("data-theme"),"gray");
+        assert(await fits());
+        await snap("mobile-settings-"+lang);
+        await page.waitForFunction(()=>!document.querySelector("#mobile-connect").hidden,null,{timeout:45000});
+        await page.locator('.mobile-nav [data-home-target="home-devices"]').click();
+        assert(await page.locator("#mobile-devices").getByText("CI-only saved device").isVisible());
+        await page.locator("#mobile-devices .saved-row").click();
+        await page.waitForURL(url+"/view.html");
+        await page.waitForFunction(()=>document.querySelector("#view-status").dataset.state==="idle"&&!document.querySelector("#view-recheck").disabled,null,{timeout:45000});
+        assert.equal(await page.locator("html").getAttribute("lang"),lang);
+        assert.equal(await page.locator("#view-server").inputValue(),"01".repeat(32));
+        assert.equal(await page.locator("#view-host").inputValue(),"02".repeat(32));
+        assert.match(await page.locator("#consent-label").textContent(),consent);
+        for(const id of ["view-control","view-extended","view-consent"])assert(!(await page.locator("#"+id).isChecked()));
+        assert(await page.locator("#view-connect").isDisabled());assert(await fits());
+        await snap("mobile-review-"+lang);
+    }
     assert.deepEqual(sockets,[]);assert.deepEqual(outside,[]);
     console.log("PASS M7 mobile navigation, real empty/saved book, appearance persistence, one-shot review without consent or socket, portrait/landscape width");
 }finally{await browser?.close();await new Promise(r=>server.close(r));}

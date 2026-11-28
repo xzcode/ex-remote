@@ -214,3 +214,9 @@ M7 follow-up: 857ab1b Web integrated keyboard/dispatcher and actual isolated X11
 M7 local inspection: zoom/pan 100–300%, pinch and fit/reset, explicit exit before remote input reactivation. No protocol expansion; real browser tests pending, physical mobile and Linux WebKit remain blocked independently.
 
 M7 mobile History tab: explicit opt-in, bounded local records, decoded-session evidence, fresh review of matching saved devices and independent clear. 6e1cc36 Web integration passed; new CI pending. No release.
+
+## M7 mobile localization and acceptance update (2026-11-29)
+
+Web run 46152248223 passed the history and authenticated integration gates. WebKit run 46152248158 passed visible green/blue receiver pixels from an independent isolated X11 source, authenticated connection, disconnect and route closure. This is Linux WebKit evidence, not physical iOS Safari acceptance. Android modern 37.0 normal-page-size run 46152248203 failed inside system services during installation; APK build, API 36 legacy check and iOS simulator launch passed. The next supported lane prioritizes reviewed 36.1 normal-page-size and sustained framework readiness; modern cryptographic capability requirements are unchanged.
+
+The shared mobile controller now supports system or eight explicit languages (en, zh, de, fr, es, pt, ja, ko), all 217 fixed UI dictionary keys including consent and safety guidance, and a visible coverage indicator. Unknown technical diagnostics remain English. No runtime network translation, no translated device labels, no native shell/OS localization claim. Added locale coverage/placeholder checks and actual Chromium settings, saved-device and fresh-consent regression for the six newly supported languages. Latest CI and physical devices remain to be verified. No release.
