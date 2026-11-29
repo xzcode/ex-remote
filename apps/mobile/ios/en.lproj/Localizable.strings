@@ -1,0 +1,11 @@
+"offline_candidate" = "Offline candidate — no reviewed HTTPS controller configured.";
+"reviewed_controller" = "Reviewed controller: %@. Open explicitly. Device enrollment and host approval are separate.";
+"open_controller" = "Open controller";
+"disconnect" = "Disconnect";
+"controller_opened" = "Controller opened. No incoming phone control or background session.";
+"disconnected" = "Disconnected. Open manually to start again.";
+"foreground_stopped" = "Session stopped when the app left the foreground.";
+"background_stopped" = "Session stopped in background.";
+"session_closed" = "Session closed.";
+"web_content_stopped" = "Web content stopped. Reopen manually.";
+"load_failed" = "Cannot load reviewed HTTPS controller. Check TLS and site configuration.";

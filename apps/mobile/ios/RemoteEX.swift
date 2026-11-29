@@ -26,13 +26,13 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
     func sceneWillResignActive(_ scene: UIScene) {
         // Close the foreground web session, do not keep displaying its last frame.
-        controller?.stop("Session stopped when the app left the foreground.")
+        controller?.stop(NSLocalizedString("foreground_stopped", comment: ""))
     }
     func sceneDidEnterBackground(_ scene: UIScene) {
-        controller?.stop("Session stopped in background.")
+        controller?.stop(NSLocalizedString("background_stopped", comment: ""))
     }
     func sceneDidDisconnect(_ scene: UIScene) {
-        controller?.stop("Session closed.")
+        controller?.stop(NSLocalizedString("session_closed", comment: ""))
     }
 }
 
@@ -79,18 +79,22 @@ final class Controller: UIViewController, WKNavigationDelegate, WKUIDelegate {
         title.font = .preferredFont(forTextStyle: .headline)
         status.font = .preferredFont(forTextStyle: .body)
         status.numberOfLines = 0
-        status.text = origin == nil ? "Offline candidate — no reviewed HTTPS controller configured." :
-            "Reviewed controller: \(origin!.origin). Open explicitly. Device enrollment and host approval are separate."
-        openButton.setTitle("Open controller", for: .normal)
+        status.adjustsFontForContentSizeCategory = true
+        title.adjustsFontForContentSizeCategory = true
+        status.text = origin == nil ? NSLocalizedString("offline_candidate", comment: "") :
+            String(format: NSLocalizedString("reviewed_controller", comment: ""), origin!.origin)
+        openButton.setTitle(NSLocalizedString("open_controller", comment: ""), for: .normal)
         openButton.isEnabled = origin != nil
         openButton.addTarget(self, action: #selector(openController), for: .touchUpInside)
-        stopButton.setTitle("Disconnect", for: .normal)
+        stopButton.setTitle(NSLocalizedString("disconnect", comment: ""), for: .normal)
         stopButton.isEnabled = false
         stopButton.addTarget(self, action: #selector(disconnect), for: .touchUpInside)
         stopButton.isHidden = true
         stopButton.tintColor = .systemRed
+        stopButton.titleLabel?.numberOfLines = 0
+        stopButton.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
         var openStyle = UIButton.Configuration.filled()
-        openStyle.title = "Open controller"
+        openStyle.title = NSLocalizedString("open_controller", comment: "")
         openStyle.cornerStyle = .medium
         openButton.configuration = openStyle
         let header = UIStackView(arrangedSubviews: [title, UIView(), stopButton])
@@ -146,10 +150,10 @@ final class Controller: UIViewController, WKNavigationDelegate, WKUIDelegate {
         landing.isHidden = true
         stopButton.isHidden = false
         stopButton.isEnabled = true
-        status.text = "Controller opened. No incoming phone control or background session."
+        status.text = NSLocalizedString("controller_opened", comment: "")
         w.load(URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData))
     }
-    @objc private func disconnect() { stop("Disconnected. Open manually to start again.") }
+    @objc private func disconnect() { stop(NSLocalizedString("disconnected", comment: "")) }
     func stop(_ message: String) {
         guard isViewLoaded else { return }
         if let w = web {
@@ -188,9 +192,9 @@ final class Controller: UIViewController, WKNavigationDelegate, WKUIDelegate {
         decisionHandler(.deny)
     }
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-        if webView === web { stop("Web content stopped. Reopen manually.") }
+        if webView === web { stop(NSLocalizedString("web_content_stopped", comment: "")) }
     }
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
-        if webView === web { stop("Cannot load reviewed HTTPS controller. Check TLS and site configuration.") }
+        if webView === web { stop(NSLocalizedString("load_failed", comment: "")) }
     }
 }

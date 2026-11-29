@@ -1,0 +1,11 @@
+"offline_candidate" = "オフライン候補版 — 確認済みの HTTPS コントローラーが設定されていません。";
+"reviewed_controller" = "確認済みのコントローラー：%@。手動で開いてください。デバイス登録とホストの承認は別々に必要です。";
+"open_controller" = "コントローラーを開く";
+"disconnect" = "切断";
+"controller_opened" = "コントローラーを開きました。スマートフォンの被制御やバックグラウンドセッションには対応していません。";
+"disconnected" = "切断しました。再開するには手動で開いてください。";
+"foreground_stopped" = "アプリがフォアグラウンドを離れたためセッションを停止しました。";
+"background_stopped" = "バックグラウンドでセッションを停止しました。";
+"session_closed" = "セッションを終了しました。";
+"web_content_stopped" = "Web コンテンツが停止しました。手動で開き直してください。";
+"load_failed" = "確認済みの HTTPS コントローラーを読み込めません。TLS とサイトの設定を確認してください。";

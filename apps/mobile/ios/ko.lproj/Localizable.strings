@@ -1,0 +1,11 @@
+"offline_candidate" = "오프라인 후보 버전 — 검토된 HTTPS 컨트롤러가 구성되지 않았습니다.";
+"reviewed_controller" = "검토된 컨트롤러: %@. 직접 여세요. 장치 등록과 호스트 승인은 별도입니다.";
+"open_controller" = "컨트롤러 열기";
+"disconnect" = "연결 끊기";
+"controller_opened" = "컨트롤러를 열었습니다. 휴대전화의 수신 제어나 백그라운드 세션은 지원하지 않습니다.";
+"disconnected" = "연결이 끊겼습니다. 다시 시작하려면 직접 여세요.";
+"foreground_stopped" = "앱이 포그라운드를 벗어나 세션이 중지되었습니다.";
+"background_stopped" = "백그라운드에서 세션이 중지되었습니다.";
+"session_closed" = "세션이 종료되었습니다.";
+"web_content_stopped" = "Web 콘텐츠가 중지되었습니다. 직접 다시 여세요.";
+"load_failed" = "검토된 HTTPS 컨트롤러를 불러올 수 없습니다. TLS 및 사이트 구성을 확인하세요.";

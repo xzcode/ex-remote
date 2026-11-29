@@ -95,7 +95,7 @@ public final class MainActivity extends Activity {
     }
     private void start(){
         if(web!=null)return;
-        try{headers=loadHeaders();}catch(Exception e){error("Bundled client configuration unavailable.");return;}
+        try{headers=loadHeaders();}catch(Exception e){error(getString(R.string.configuration_unavailable));return;}
         final WebView w=new WebView(this);
         web=w;
         WebView.setWebContentsDebuggingEnabled(false);
@@ -122,7 +122,7 @@ public final class MainActivity extends Activity {
             @Override public WebResourceResponse shouldInterceptRequest(WebView view,WebResourceRequest request){return asset(request);}
             @Override public void onReceivedSslError(WebView view,SslErrorHandler handler,SslError error){handler.cancel();}
             @Override public boolean onRenderProcessGone(WebView view,RenderProcessGoneDetail detail){
-                if(web==view){destroyClient();error("WebView stopped. Reopen the application to start a fresh session.");}
+                if(web==view){destroyClient();error(getString(R.string.renderer_stopped));}
                 return true;
             }
         });

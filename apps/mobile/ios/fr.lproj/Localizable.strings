@@ -1,0 +1,11 @@
+"offline_candidate" = "Version de test hors ligne — aucun contrôleur HTTPS vérifié configuré.";
+"reviewed_controller" = "Contrôleur vérifié : %@. Ouvrez-le explicitement. L’enregistrement de l’appareil et l’autorisation de l’hôte sont distincts.";
+"open_controller" = "Ouvrir le contrôleur";
+"disconnect" = "Déconnecter";
+"controller_opened" = "Contrôleur ouvert. Aucun contrôle entrant du téléphone ni session en arrière-plan.";
+"disconnected" = "Déconnecté. Ouvrez manuellement pour recommencer.";
+"foreground_stopped" = "Session arrêtée lorsque l’application a quitté le premier plan.";
+"background_stopped" = "Session arrêtée en arrière-plan.";
+"session_closed" = "Session fermée.";
+"web_content_stopped" = "Contenu Web arrêté. Rouvrez manuellement.";
+"load_failed" = "Impossible de charger le contrôleur HTTPS vérifié. Vérifiez TLS et la configuration du site.";

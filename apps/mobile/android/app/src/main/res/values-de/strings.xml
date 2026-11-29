@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="configuration_unavailable">Die integrierte Client-Konfiguration ist nicht verfügbar.</string>
+    <string name="renderer_stopped">WebView wurde beendet. Öffnen Sie die App erneut, um eine neue Sitzung zu starten.</string>
+</resources>

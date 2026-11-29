@@ -1,0 +1,11 @@
+"offline_candidate" = "Offline-Testversion — kein geprüfter HTTPS-Controller konfiguriert.";
+"reviewed_controller" = "Geprüfter Controller: %@. Manuell öffnen. Geräteregistrierung und Hostfreigabe erfolgen getrennt.";
+"open_controller" = "Controller öffnen";
+"disconnect" = "Trennen";
+"controller_opened" = "Controller geöffnet. Keine eingehende Telefonsteuerung oder Hintergrundsitzung.";
+"disconnected" = "Getrennt. Zum Neustart manuell öffnen.";
+"foreground_stopped" = "Sitzung beendet, da die App den Vordergrund verlassen hat.";
+"background_stopped" = "Sitzung im Hintergrund beendet.";
+"session_closed" = "Sitzung geschlossen.";
+"web_content_stopped" = "Webinhalt beendet. Bitte manuell erneut öffnen.";
+"load_failed" = "Geprüfter HTTPS-Controller kann nicht geladen werden. TLS und Website-Konfiguration prüfen.";

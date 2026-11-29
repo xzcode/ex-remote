@@ -1,0 +1,11 @@
+"offline_candidate" = "Versión de prueba sin conexión: no hay un controlador HTTPS revisado configurado.";
+"reviewed_controller" = "Controlador revisado: %@. Ábrelo manualmente. El registro del dispositivo y la aprobación del anfitrión son independientes.";
+"open_controller" = "Abrir controlador";
+"disconnect" = "Desconectar";
+"controller_opened" = "Controlador abierto. No hay control entrante del teléfono ni sesiones en segundo plano.";
+"disconnected" = "Desconectado. Abre manualmente para empezar de nuevo.";
+"foreground_stopped" = "Sesión detenida al salir la aplicación del primer plano.";
+"background_stopped" = "Sesión detenida en segundo plano.";
+"session_closed" = "Sesión cerrada.";
+"web_content_stopped" = "El contenido web se ha detenido. Vuelve a abrirlo manualmente.";
+"load_failed" = "No se puede cargar el controlador HTTPS revisado. Comprueba TLS y la configuración del sitio.";

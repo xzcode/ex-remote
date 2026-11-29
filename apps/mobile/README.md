@@ -43,3 +43,5 @@ Actual API 36 runtime with Android System WebView 133.0.6943.137 failed only the
 ### Controller interface languages
 
 Settings offers system preference or explicit English, Simplified Chinese, German, French, Spanish, Portuguese, Japanese, Korean. The shared mobile controller's 217 fixed interface strings cover navigation, identity, connection review, consent, session controls, history and safety guidance. Settings displays dictionary coverage; raw technical diagnostics may still be in English. The Android/iOS native shell and operating-system dialogs are not fully localized. Language selection is local only and never changes device pins, permissions, or network configuration. Browser locale and actual language-switch UI tests are part of the Web lab.
+
+Native shell localization uses the eight platform languages for Android native errors and iOS shell UI. Platform language and shared controller Settings are independent. Native compilation and resource/device acceptance pending.

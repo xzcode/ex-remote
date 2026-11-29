@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="configuration_unavailable">A configuração do cliente integrado não está disponível.</string>
+    <string name="renderer_stopped">O WebView parou. Reabra a aplicação para iniciar uma nova sessão.</string>
+</resources>

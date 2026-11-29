@@ -84,7 +84,12 @@ try{
     await page.locator("#view-server").fill("01".repeat(32));
     await page.locator("#view-host").fill("02".repeat(32));
     if(supported&&canStore){
-        assert.equal(await page.locator("#view-status").getAttribute("data-state"),"idle");
+        const directState=await page.locator("#view-status").getAttribute("data-state");
+        if(directState!=="idle"){
+            const gate=await page.locator("[data-capability]").evaluateAll(items=>items.map(i=>({id:i.dataset.capability,ok:i.dataset.pass==="true",code:i.dataset.code})));
+            console.log("WEBKIT_DIRECT_GATE "+JSON.stringify({state:directState,capabilities:gate.filter(x=>/^[a-z0-9_-]{1,32}$/.test(x.id??"")&&/^[A-Za-z_]{1,40}$/.test(x.code??""))}));
+        }
+        assert.equal(directState,"idle");
         await page.locator("#view-consent").check();assert(await page.locator("#view-connect").isEnabled());
         await page.locator("#view-recheck").click();
         await page.waitForFunction(()=>document.querySelector("#view-status").dataset.state==="idle"&&!document.querySelector("#view-recheck").disabled,null,{timeout:45000});

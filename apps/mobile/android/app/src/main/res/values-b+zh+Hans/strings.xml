@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="configuration_unavailable">内置客户端配置不可用。</string>
+    <string name="renderer_stopped">WebView 已停止，请重新打开应用以开始新会话。</string>
+</resources>

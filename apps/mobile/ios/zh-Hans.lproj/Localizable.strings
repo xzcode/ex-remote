@@ -1,0 +1,11 @@
+"offline_candidate" = "离线候选版本——尚未配置经过审核的 HTTPS 控制端。";
+"reviewed_controller" = "已审核的控制端：%@。请手动打开。设备登记与主机授权分别进行。";
+"open_controller" = "打开控制端";
+"disconnect" = "断开连接";
+"controller_opened" = "控制端已打开，不支持手机被控或后台会话。";
+"disconnected" = "连接已断开，请手动打开以重新开始。";
+"foreground_stopped" = "应用离开前台，会话已停止。";
+"background_stopped" = "会话在后台已停止。";
+"session_closed" = "会话已关闭。";
+"web_content_stopped" = "网页内容已停止，请手动重新打开。";
+"load_failed" = "无法加载已审核的 HTTPS 控制端，请检查 TLS 和站点配置。";
