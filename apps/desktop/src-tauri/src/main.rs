@@ -31,6 +31,7 @@ fn main() {
             update::open_release,
             update::verify_release_archive,
             viewer_locale::set_viewer_locale,
+            viewer_locale::set_viewer_theme,
             connection_check::server_preflight,
             server_profiles::server_profiles_list,
             server_profiles::server_profile_save,

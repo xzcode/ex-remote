@@ -12,6 +12,11 @@ type Row=[TextKey,string,string,string,string,string,string];
 // The settings page reports coverage; new untranslated keys fall back to
 // the original English until their translations are added.
 const rows:Row[]=[
+["catalogClearSearch","Suche leeren","Effacer la recherche","Borrar búsqueda","Limpar pesquisa","検索をクリア","검색 지우기"],
+["catalogAscending","Aufsteigend","Croissant","Ascendente","Ascendente","昇順","오름차순"],
+["catalogDescending","Absteigend","Décroissant","Descendente","Descendente","降順","내림차순"],
+["catalogClearSelection","Auswahl leeren","Effacer la sélection","Borrar selección","Limpar seleção","選択を解除","선택 지우기"],
+["catalogRemoveSelection","Aus Auswahl entfernen","Retirer de la sélection","Quitar de la selección","Remover da seleção","選択から除外","선택에서 제거"],
 ["catalogUp","Nach oben","Dossier parent","Subir","Subir","上へ","상위 폴더"],
 ["catalogSearch","Ordner durchsuchen","Rechercher dans le dossier","Buscar en carpeta","Pesquisar na pasta","フォルダー内を検索","폴더 검색"],
 ["catalogSort","Sortieren nach","Trier par","Ordenar por","Ordenar por","並べ替え","정렬"],

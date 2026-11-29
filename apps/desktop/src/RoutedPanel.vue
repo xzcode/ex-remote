@@ -263,7 +263,7 @@ onBeforeUnmount(()=>{disposed=true;stopDrop?.();if(timer!==undefined)window.clea
  <div v-if="mode==='manage'&&role==='controller'&&snapshot.catalog_ready" class="field">
   <label>{{ t("catalogTitle") }} ({{ snapshot.catalog?.length??0 }})</label>
   <input v-model="catalogQuery" :placeholder="t('deviceSearch')"/>
-  <div style="max-height:200px;overflow:auto;border:1px solid var(--border);border-radius:6px"><div v-for="{entry,index} in catalogRows" :key="index" style="padding:6px 8px;overflow-wrap:anywhere">{{ entry.directory?"▸":"·" }} {{ entry.parts.join("/") }} <span v-if="!entry.directory" class="muted">{{ entry.size }} B</span></div></div>
+  <FileCatalog :t="t" :entries="snapshot.catalog??[]" :selected="[]" :limit="1" :disabled="true" inspect-only/>
   <label>{{ t("manageAction") }}</label>
   <select v-model="operation" :disabled="busy||!managedEditable"><option value="create_folder">{{ t("manageCreateFolder") }}</option><option value="create_file">{{ t("manageCreateFile") }}</option><option value="rename">{{ t("manageRename") }}</option><option value="recycle">{{ t("manageRecycle") }}</option><option value="restore">{{ t("manageRestore") }}</option></select>
   <select v-if="manageFile" v-model="fileIndex" :disabled="busy||!managedEditable"><option :value="null">{{ t("select") }}</option><option v-for="{entry,index} in catalogRows.filter(x=>operation==='restore'?recoverable(x.entry.parts):!recoveryRoot(x.entry.parts))" :key="index" :value="index">{{ entry.parts.join("/") }}</option></select>
@@ -290,7 +290,7 @@ onBeforeUnmount(()=>{disposed=true;stopDrop?.();if(timer!==undefined)window.clea
     <section class="transfer-pane"><header><WorkspaceIcon name="remote"/><strong>{{ t("catalogLocal") }}</strong></header>
      <label>{{ t(mode==="catalog_batch"?"directoryDestination":"exchangeDestination") }}</label><input readonly :value="transferPath"/>
      <div class="catalog-selection"><strong>{{ t("catalogSelection") }} ({{ selectedCatalog.length }})</strong>
-      <div v-for="{entry,index} in selectedCatalog" :key="index" class="selected-file"><span>{{ entry.parts.join("/") }}</span><small>{{ entry.size.toLocaleString() }} B</small></div>
+      <div v-for="{entry,index} in selectedCatalog" :key="index" class="selected-file"><span>{{ entry.parts.join("/") }}</span><small>{{ entry.size.toLocaleString() }} B</small><button class="catalog-remove" :disabled="busy||!snapshot.active||snapshot.stage!=='connected'||snapshot.catalog_selected!=null" :aria-label="t('catalogRemoveSelection')+': '+entry.parts.join('/')" :title="t('catalogRemoveSelection')" @click="chooseCatalog(selectedCatalog.filter(r=>r.index!==index).map(r=>r.index))">×</button></div>
       <p v-if="!selectedCatalog.length" class="muted">{{ t("catalogChooseFiles") }}</p>
      </div>
      <button v-if="mode==='catalog_batch'" class="primary" :disabled="busy||!snapshot.active||snapshot.stage!=='connected'||batchChoice.length===0||snapshot.catalog_selected!=null" @click="command('routed_catalog_batch_select',{indexes:batchChoice,confirmed:true})">{{ t("catalogBatchDownload") }} ({{ batchChoice.length }}/4)</button>

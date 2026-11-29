@@ -52,6 +52,7 @@ pub(crate) fn media_command(path:&Path)->Command{
     #[allow(unused_mut)]
     let mut command=Command::new(path);
     command.env("REMOTE_EX_VIEWER_LOCALE",crate::viewer_locale::current().code());
+    command.env("REMOTE_EX_VIEWER_THEME",crate::viewer_locale::current_theme().code());
     #[cfg(windows)]
     {
         // Scope to this child. Do not modify global PATH, use a shell, or

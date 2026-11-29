@@ -58,7 +58,7 @@ jobs:
           from pathlib import Path
           from PIL import Image
           root=Path("build/viewer-preview")
-          for name in ("pc-session-light","pc-session-dark"):
+          for name in ("pc-session-light","pc-session-gray","pc-session-dark","pc-session-black"):
               with Image.open(root/(name+".ppm")) as im:
                   assert im.size == (1280,800)
                   im.save(root/(name+".png"))

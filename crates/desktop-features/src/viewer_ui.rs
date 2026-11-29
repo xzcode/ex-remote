@@ -1,6 +1,28 @@
 //! Pure native-viewer localization/layout data. No remote message supplies
 //! locale, labels, or local toolbar hit-testing geometry.
 use crate::viewport::Rect;
+/// Local presentation preference; never interpreted from a peer or protocol.
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+#[repr(u8)]
+pub enum Theme{System,Light,Gray,Dark,Black}
+impl Theme{
+    pub fn parse(s:&str)->Option<Self>{Some(match s{"system"=>Self::System,"light"=>Self::Light,"gray"=>Self::Gray,"dark"=>Self::Dark,"black"=>Self::Black,_=>return None})}
+    pub fn code(self)->&'static str{match self{Self::System=>"system",Self::Light=>"light",Self::Gray=>"gray",Self::Dark=>"dark",Self::Black=>"black"}}
+    pub fn from_index(i:u8)->Self{match i{1=>Self::Light,2=>Self::Gray,3=>Self::Dark,4=>Self::Black,_=>Self::System}}
+    pub fn resolve(self,os_dark:bool)->Self{match self{Self::System=>if os_dark{Self::Dark}else{Self::Light},theme=>theme}}
+}
+#[cfg(test)]
+mod theme_tests{
+    use super::Theme;
+    #[test]fn theme_roundtrip_and_system_only_resolution(){
+        for t in [Theme::System,Theme::Light,Theme::Gray,Theme::Dark,Theme::Black]{
+            assert_eq!(Theme::parse(t.code()),Some(t));assert_eq!(Theme::from_index(t as u8),t);
+            if t!=Theme::System{assert_eq!(t.resolve(false),t);assert_eq!(t.resolve(true),t);}
+        }
+        assert_eq!(Theme::System.resolve(false),Theme::Light);assert_eq!(Theme::System.resolve(true),Theme::Dark);
+        assert_eq!(Theme::parse("unknown"),None);assert_eq!(Theme::from_index(255),Theme::System);
+    }
+}
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 #[repr(u8)]
 pub enum Locale{En,Zh,De,Fr,Es,Pt,Ja,Ko}

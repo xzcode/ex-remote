@@ -1,14 +1,16 @@
 export type CatalogEntry={parts:string[];directory:boolean;size:number};
 export type CatalogRow={entry:CatalogEntry;index:number};
 export type CatalogSort="name"|"size";
+export type CatalogDirection="asc"|"desc";
 export function sameParts(a:readonly string[],b:readonly string[]):boolean{return a.length===b.length&&a.every((p,i)=>p===b[i]);}
-export function catalogRows(entries:readonly CatalogEntry[],folder:readonly string[],query:string,sort:CatalogSort="name"):CatalogRow[]{
+export function catalogRows(entries:readonly CatalogEntry[],folder:readonly string[],query:string,sort:CatalogSort="name",direction:CatalogDirection="asc"):CatalogRow[]{
+ const sign=direction==="desc"?-1:1;
  const prefix=(parts:string[])=>folder.every((p,i)=>parts[i]===p);
  const needle=query.trim().toLowerCase();
  return entries.map((entry,index)=>({entry,index})).filter(({entry:e})=>prefix(e.parts)&&e.parts.length>folder.length&&
     (needle?e.parts.slice(folder.length).join("/").toLowerCase().includes(needle):e.parts.length===folder.length+1))
    .sort((a,b)=>Number(b.entry.directory)-Number(a.entry.directory)||
-      (sort==="size"?a.entry.size-b.entry.size:0)||a.entry.parts.join("/").localeCompare(b.entry.parts.join("/"))||a.index-b.index);
+      sign*((sort==="size"&&!a.entry.directory?a.entry.size-b.entry.size:0)||a.entry.parts.join("/").localeCompare(b.entry.parts.join("/")))||a.index-b.index);
 }
 export function validFolder(entries:readonly CatalogEntry[],parts:readonly string[]):boolean{
  return parts.length===0||entries.some(e=>e.directory&&sameParts(e.parts,parts));

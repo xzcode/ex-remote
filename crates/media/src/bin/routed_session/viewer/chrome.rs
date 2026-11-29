@@ -1,15 +1,17 @@
 //! Local product chrome; no remote text, pixels or input actions.
 use super::{native_text,draw_text,draw_mark,fill_rect};
-use remote_ex_desktop_features::{viewport::Rect,viewer_ui::{Locale,Toolbar}};
+use remote_ex_desktop_features::{viewport::Rect,viewer_ui::{Locale,Theme,Toolbar}};
 
 #[derive(Clone,Copy)]
 struct Palette{bar:u32,line:u32,button:u32,hover:u32,disabled:u32,text:u32,muted:u32,accent:u32,active:u32,active_hover:u32,active_text:u32,red:u32,red_hover:u32,dot:u32}
-fn palette(dark:bool)->Palette{
-    if dark{Palette{bar:0x202733,line:0x394454,button:0x2b3544,hover:0x3b4c61,disabled:0x252c36,text:0xe6edf7,muted:0xa5b2c4,accent:0x87b4ed,active:0x284b3e,active_hover:0x315e4b,active_text:0x9ce3bb,red:0x963844,red_hover:0xb74954,dot:0x55c38e}}
+fn palette(theme:Theme)->Palette{
+    if theme==Theme::Black{Palette{bar:0x080808,line:0x303030,button:0x141414,hover:0x292929,disabled:0x101010,text:0xf1f1f1,muted:0xa2a2a2,accent:0x87b4ed,active:0x173929,active_hover:0x24503a,active_text:0x9ce3bb,red:0x963844,red_hover:0xb74954,dot:0x55c38e}}
+    else if theme==Theme::Gray{Palette{bar:0xdce1e7,line:0xbfc8d4,button:0xf6f7f9,hover:0xccdbee,disabled:0xe4e7ec,text:0x263547,muted:0x526075,accent:0x3465ad,active:0xd3e8dc,active_hover:0xc2e0cf,active_text:0x216345,red:0xb3404c,red_hover:0x99313d,dot:0x216345}}
+    else if theme==Theme::Dark{Palette{bar:0x202733,line:0x394454,button:0x2b3544,hover:0x3b4c61,disabled:0x252c36,text:0xe6edf7,muted:0xa5b2c4,accent:0x87b4ed,active:0x284b3e,active_hover:0x315e4b,active_text:0x9ce3bb,red:0x963844,red_hover:0xb74954,dot:0x55c38e}}
     else{Palette{bar:0xf5f7fa,line:0xd8e0ea,button:0xffffff,hover:0xe8eff8,disabled:0xecf0f4,text:0x293b50,muted:0x65758a,accent:0x3465ad,active:0xe2f1e9,active_hover:0xd1eadc,active_text:0x216345,red:0xb3404c,red_hover:0x99313d,dot:0x26966a}}
 }
 pub(super) struct State<'a>{
-    pub locale:Locale,pub dark:bool,pub allow_input:bool,pub input_enabled:bool,pub switching:bool,
+    pub locale:Locale,pub theme:Theme,pub allow_input:bool,pub input_enabled:bool,pub switching:bool,
     pub quality:u8,pub changing:bool,pub fullscreen:bool,pub hover:Option<u32>,
     pub frames:u32,pub dimensions:Option<(u32,u32)>,pub fps:f64,pub route:Option<&'a str>,
     pub rtt:Option<u32>,pub bitrate:Option<u64>,pub display:Option<(u8,u8)>,
@@ -31,7 +33,7 @@ fn text(buf:&mut[u32],w:u32,h:u32,r:Rect,s:&str,scale:u32,color:u32,font:Option<
     draw_text(buf,w,h,r.x,r.y+(r.height.saturating_sub(8*scale))/2,&s[..s.len().min(count)],scale,color);
 }
 pub(super) fn paint(buf:&mut[u32],w:u32,h:u32,bar:&Toolbar,scale:u32,font:Option<&native_text::Text>,s:&State<'_>){
-    let p=palette(s.dark);let scale=scale.clamp(1,3);
+    let p=palette(s.theme);let scale=scale.clamp(1,3);
     fill_rect(buf,w,h,Rect{x:0,y:0,width:w,height:bar.height},p.bar);
     if bar.height>0{fill_rect(buf,w,h,Rect{x:0,y:bar.height-1,width:w,height:1},p.line);}
     if bar.footer_height>0{
@@ -111,9 +113,9 @@ mod tests{
     fn product_chrome_preview(){
         let(w,h)=(1280,800);let bar=viewer_ui::toolbar(w,h,1,true,true);
         let font=native_text::start(Locale::En).recv_timeout(std::time::Duration::from_secs(20)).ok().flatten();
-        for dark in [false,true]{
+        for theme in [Theme::Light,Theme::Gray,Theme::Dark,Theme::Black]{
             let mut pixels=vec![0x101722;(w*h)as usize];
-            let s=State{locale:Locale::En,dark,allow_input:false,input_enabled:false,switching:false,quality:0,changing:false,fullscreen:false,hover:Some(1),frames:0,dimensions:None,fps:0.,route:None,rtt:None,bitrate:None,display:None};
+            let s=State{locale:Locale::En,theme,allow_input:false,input_enabled:false,switching:false,quality:0,changing:false,fullscreen:false,hover:Some(1),frames:0,dimensions:None,fps:0.,route:None,rtt:None,bitrate:None,display:None};
             let area=bar.picture_area(w,h);let picture=remote_ex_desktop_features::viewport::fit((960,540),area).unwrap();
             // Generated, deliberately abstract desktop geometry. This test
             // cannot capture the screen, access a peer or start a session.
@@ -125,12 +127,13 @@ mod tests{
             draw_text(&mut pixels,w,h,panel.x+24,panel.y+panel.height-40,"GENERATED PREVIEW - NO REMOTE SESSION",1,0x52667d);
             paint(&mut pixels,w,h,&bar,1,font.as_ref(),&s);
             let off=|r:Rect|((r.y+r.height/2)*w+r.x+r.width/2)as usize;
+            assert_eq!(pixels[0],palette(theme).bar);
             assert_ne!(pixels[0],pixels[off(picture)]);
             assert_ne!(pixels[off(bar.actions[0].unwrap())],pixels[off(bar.actions[1].unwrap())]);
             if let Ok(dir)=std::env::var("REMOTE_EX_VIEWER_PREVIEW_DIR"){
                 assert_eq!(std::env::var("RUNNER_ENVIRONMENT").as_deref(),Ok("github-hosted"));
                 use std::io::Write;
-                let name=if dark{"pc-session-dark.ppm"}else{"pc-session-light.ppm"};
+                let name=format!("pc-session-{}.ppm",theme.code());
                 let f=std::fs::File::create(std::path::Path::new(&dir).join(name)).unwrap();let mut out=std::io::BufWriter::new(f);
                 write!(out,"P6\n{w} {h}\n255\n").unwrap();
                 for p in pixels{out.write_all(&[(p>>16)as u8,(p>>8)as u8,p as u8]).unwrap();}

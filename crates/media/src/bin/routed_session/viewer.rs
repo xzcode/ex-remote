@@ -4,7 +4,7 @@ use super::*;
 use font8x8::{BASIC_FONTS,UnicodeFonts};
 use prost::Message as _;
 use remote_ex_desktop_features::viewport::{self,Rect};
-use remote_ex_desktop_features::viewer_ui::{self,Locale,Toolbar};
+use remote_ex_desktop_features::viewer_ui::{self,Locale,Theme,Toolbar};
 mod native_text;
 mod chrome;
 use remote_ex_protocol::{InputEnvelope,VERSION,input_envelope::Event,Key,PointerButton,PointerMove,Scroll,ReleaseAll};
@@ -27,7 +27,7 @@ struct Viewer<'a>{
     peer:&'a Peer,channel:&'a ControlChannel,session:[u8;16],geometry:Rect,
     allow_input:bool,input_enabled:bool,av:bool,volume:u8,screens:u8,view_index:Option<u8>,switch_pending:bool,
     window:Option<Rc<Window>>,surface:Option<Surface<Rc<Window>,Rc<Window>>>,
-    size:PhysicalSize<u32>,toolbar:Toolbar,dark_chrome:bool,locale:Locale,labels:Option<native_text::Text>,font_rx:Option<std::sync::mpsc::Receiver<Option<native_text::Text>>>,scale:u32,fit:Option<Rect>,last_cursor:Option<(f64,f64)>,
+    size:PhysicalSize<u32>,toolbar:Toolbar,theme:Theme,os_dark:bool,locale:Locale,labels:Option<native_text::Text>,font_rx:Option<std::sync::mpsc::Receiver<Option<native_text::Text>>>,scale:u32,fit:Option<Rect>,last_cursor:Option<(f64,f64)>,
     focused:bool,armed:bool,physical_keys:BTreeSet<u16>,physical_buttons:BTreeSet<u8>,
     sent_keys:BTreeSet<u16>,sent_buttons:BTreeSet<u8>,previous:Option<(u32,u32)>,seq:u64,
     pixels:Vec<u32>,frames:u32,metric_frames:u32,metric_bytes:u64,last_metric:Instant,last_frame:Instant,
@@ -143,7 +143,7 @@ impl Viewer<'_>{
         let(w,h)=(self.size.width,self.size.height);if w==0||h==0{return Ok(());}
         let config=self.peer.config();let scale=self.scale;
         let mut buffer=self.surface.as_mut().ok_or("Missing rendering surface")?.buffer_mut().map_err(error)?;
-        buffer.fill(0x101418);
+        buffer.fill(if self.theme.resolve(self.os_dark)==Theme::Black{0x000000}else{0x101418});
         if let Some(f)=self.fit{
             for y in f.y..f.y+f.height{
                 let sy=u64::from(y-f.y)*u64::from(config.height)/u64::from(f.height);
@@ -156,7 +156,7 @@ impl Viewer<'_>{
         let measured=self.last_transport.as_ref().filter(|(at,_)|at.elapsed()<Duration::from_secs(4)).map(|(_,s)|s);
         let dimensions=if self.frames==0{None}else if self.extended{self.actual_stream}else{Some((config.width,config.height))};
         chrome::paint(&mut buffer,w,h,&self.toolbar,scale,self.labels.as_ref(),&chrome::State{
-            locale:self.locale,dark:self.dark_chrome,allow_input:self.allow_input,input_enabled:self.input_enabled,
+            locale:self.locale,theme:self.theme.resolve(self.os_dark),allow_input:self.allow_input,input_enabled:self.input_enabled,
             switching:self.switch_pending,quality:self.quality_mode,changing:self.quality_pending.is_some(),
             fullscreen:self.window.as_ref().is_some_and(|w|w.fullscreen().is_some()),
             hover:if self.focused{self.last_cursor.and_then(|(x,y)|self.toolbar.hit(x,y))}else{None},
@@ -214,7 +214,7 @@ impl ApplicationHandler for Viewer<'_>{
             let context=softbuffer::Context::new(window.clone()).map_err(error)?;
             let surface=Surface::new(&context,window.clone()).map_err(error)?;
             let size=window.inner_size();
-            self.dark_chrome=matches!(window.theme(),Some(winit::window::Theme::Dark));
+            self.os_dark=matches!(window.theme(),Some(winit::window::Theme::Dark));
             self.window=Some(window);self.surface=Some(surface);self.layout(size)?;
             Ok(())
         })();
@@ -226,7 +226,7 @@ impl ApplicationHandler for Viewer<'_>{
             match event{
                 WindowEvent::CloseRequested=>el.exit(),
                 WindowEvent::Resized(size)=>self.layout(size)?,
-                WindowEvent::ThemeChanged(theme)=>{self.dark_chrome=theme==winit::window::Theme::Dark;if let Some(w)=&self.window{w.request_redraw();}},
+                WindowEvent::ThemeChanged(theme)=>{self.os_dark=theme==winit::window::Theme::Dark;if let Some(w)=&self.window{w.request_redraw();}},
                 WindowEvent::ScaleFactorChanged{..}=>{let size=self.window.as_ref().unwrap().inner_size();self.layout(size)?;}
                 WindowEvent::Focused(focused)=>{self.disarm()?;self.focused=focused;self.physical_keys.clear();self.physical_buttons.clear();self.last_cursor=None;}
                 WindowEvent::CursorLeft{..}=>{self.last_cursor=None;self.disarm()?;}
@@ -286,11 +286,12 @@ impl ApplicationHandler for Viewer<'_>{
 pub(super) fn run(peer:&Peer,channel:&ControlChannel,session:[u8;16],geometry:Geometry,allow_input:bool,screens:u8,av:bool,extended:bool)->MediaResult<(u32,bool)>{
     let c=peer.config();let now=Instant::now();
     let locale=std::env::var("REMOTE_EX_VIEWER_LOCALE").ok().as_deref().and_then(Locale::parse).unwrap_or(Locale::En);
+    let theme=std::env::var("REMOTE_EX_VIEWER_THEME").ok().as_deref().and_then(Theme::parse).unwrap_or(Theme::System);
     let font_rx=Some(native_text::start(locale));
     let event_loop:EventLoop<()>=EventLoop::new().map_err(error)?;
     let mut v=Viewer{peer,channel,session,geometry:Rect{x:geometry.x,y:geometry.y,width:geometry.width,height:geometry.height},
         allow_input,input_enabled:allow_input,av,volume:audio::VOLUME.load(Ordering::Acquire),screens,view_index:None,switch_pending:false,window:None,surface:None,size:PhysicalSize::new(0,0),
-        toolbar:viewer_ui::toolbar(0,0,1,false,false),dark_chrome:false,locale,labels:None,font_rx,scale:1,fit:None,last_cursor:None,focused:false,armed:false,physical_keys:BTreeSet::new(),physical_buttons:BTreeSet::new(),
+        toolbar:viewer_ui::toolbar(0,0,1,false,false),theme,os_dark:false,locale,labels:None,font_rx,scale:1,fit:None,last_cursor:None,focused:false,armed:false,physical_keys:BTreeSet::new(),physical_buttons:BTreeSet::new(),
         sent_keys:BTreeSet::new(),sent_buttons:BTreeSet::new(),previous:None,seq:0,pixels:vec![0;(c.width*c.height)as usize],
         frames:0,metric_frames:0,metric_bytes:0,last_metric:now,last_frame:now,stats:Default::default(),last_transport:None,started:now,
         heartbeat:now-Duration::from_secs(1),released:false,error:None,next_frame:now,fps:0.,extended,quality_mode:0,quality_pending:None,actual_stream:None};

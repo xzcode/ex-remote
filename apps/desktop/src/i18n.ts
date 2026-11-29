@@ -1,4 +1,9 @@
 export const en = {
+  catalogClearSearch:"Clear search",
+  catalogAscending:"Ascending",
+  catalogDescending:"Descending",
+  catalogClearSelection:"Clear selection",
+  catalogRemoveSelection:"Remove from selection",
   catalogUp:"Up",
   catalogSearch:"Search in folder",
   catalogSort:"Sort by",
@@ -121,6 +126,11 @@ export const en = {
 } as const;
 export type TextKey = keyof typeof en;
 export const zh: Record<TextKey, string> = {
+  catalogClearSearch:"清空搜索",
+  catalogAscending:"升序",
+  catalogDescending:"降序",
+  catalogClearSelection:"清空选择",
+  catalogRemoveSelection:"从选择中移除",
   catalogUp:"上一级",
   catalogSearch:"搜索当前目录",
   catalogSort:"排序",

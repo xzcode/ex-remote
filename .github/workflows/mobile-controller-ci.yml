@@ -8,6 +8,7 @@ on:
       - 'crates/security/**'
       - 'scripts/stage-mobile-client.mjs'
       - 'scripts/test-mobile-stage.mjs'
+      - 'scripts/ci/test-native-mobile-locales.py'
       - 'scripts/verify-mobile-stage.mjs'
       - 'scripts/test-mobile-verify.mjs'
       - 'scripts/configure-ios-controller.py'
@@ -42,6 +43,7 @@ jobs:
         run: |
           (cd apps/web && npm run test:touch && npm run test:policy-input && npm run test:session-policy && npm run test:connection-book && npm run test:wasm-loader && node --check mobile.js && node --check capabilities.js)
           node scripts/test-mobile-stage.mjs
+          python3 scripts/ci/test-native-mobile-locales.py
       - name: Build existing WASM session core
         run: |
           rustup target add wasm32-unknown-unknown
@@ -176,6 +178,8 @@ jobs:
               except FileExistsError: pass
               else: raise AssertionError("overwrite accepted")
           PY
+          python3 scripts/ci/test-native-mobile-locales.py
+          for strings in apps/mobile/ios/*.lproj/Localizable.strings; do plutil -lint "$strings"; done
           plutil -lint apps/mobile/ios/Info.plist
           plutil -lint apps/mobile/ios/RemoteEX.xcodeproj/project.pbxproj
       - name: Build unsigned offline simulator app
@@ -191,6 +195,8 @@ jobs:
           v=plistlib.loads(p.read_bytes())
           assert not v["RemoteEXControllerOrigin"] and not v["WKAppBoundDomains"]
           assert "NSAppTransportSecurity" not in v
+          for lang in ("en","zh-Hans","de","fr","es","pt","ja","ko"):
+              assert (p.parent / (lang+".lproj") / "Localizable.strings").is_file(), lang
           assert "UIBackgroundModes" not in v
           assert not any(k in v for k in ("NSCameraUsageDescription","NSMicrophoneUsageDescription"))
           PY
