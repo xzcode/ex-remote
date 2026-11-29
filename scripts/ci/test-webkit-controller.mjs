@@ -86,8 +86,11 @@ try{
     if(supported&&canStore){
         const directState=await page.locator("#view-status").getAttribute("data-state");
         if(directState!=="idle"){
-            const gate=await page.locator("[data-capability]").evaluateAll(items=>items.map(i=>({id:i.dataset.capability,ok:i.dataset.pass==="true",code:i.dataset.code})));
-            console.log("WEBKIT_DIRECT_GATE "+JSON.stringify({state:directState,capabilities:gate.filter(x=>/^[a-z0-9_-]{1,32}$/.test(x.id??"")&&/^[A-Za-z_]{1,40}$/.test(x.code??""))}));
+            const gate=await page.locator("#view-status").evaluate(e=>({phase:e.dataset.gatePhase??"",blockers:e.dataset.gateBlockers??""}));
+            assert(["configuration","capabilities","identity","local_review","ready"].includes(gate.phase));
+            const blockers=gate.blockers?JSON.parse(gate.blockers):[];
+            assert(Array.isArray(blockers)&&blockers.length<=6&&blockers.every(x=>typeof x==="string"&&/^(?:capability_report_invalid|(?:secure|ed25519|wasm|storage|webrtc|pointer): [A-Za-z_]{1,40})$/.test(x)));
+            console.log("WEBKIT_DIRECT_GATE "+JSON.stringify({state:directState,phase:gate.phase,blockers}));
         }
         assert.equal(directState,"idle");
         await page.locator("#view-consent").check();assert(await page.locator("#view-connect").isEnabled());

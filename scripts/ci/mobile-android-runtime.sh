@@ -123,7 +123,11 @@ mark emulator-start
 # than the legacy image's 120-second ADB deadline. Allocate a bounded
 # resource budget and distinguish ADB availability from Android boot.
 if [[ "$expectation" = supported ]]; then
-    gpu=swiftshader
+    # The 36.1 supported lane crashed in graphics initialization with the
+    # direct SwiftShader backend (hasReadColorBufferDma assertion).
+    # Use the official ANGLE-backed software mode for the next candidate.
+    # Keep all framework, installation and WebCrypto gates unchanged.
+    gpu=swangle
     boot_budget=420
     emulator_resources=(-memory 4096 -cores 4 -partition-size "$data_mb")
 else

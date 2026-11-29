@@ -128,20 +128,27 @@ window.addEventListener("storage",e=>{if(!active&&e.key===BOOK_KEY){consent.chec
 let loading=false;
 async function load(){
     if(loading||active)return;loading=true;compatible=false;consent.checked=false;
+    status.dataset.gatePhase="configuration";status.dataset.gateBlockers="";
     $("view-compat").textContent=t("Checking local browser capabilities…");
     state("checking",t("Checking configuration and capabilities"));controls();
     try{
         const r=await fetch("/view-config.json",{cache:"no-store"});if(!r.ok)throw Error("Viewer not enabled by operator");
         const v=await r.json();if(v.schema!==1||v.mode!=="direct-read-only")throw Error("Invalid viewer configuration");
         config=endpoint(v.endpoint).href;url.value=config;policy=normalizePolicy(v.ice);allowControl=v.control===true;$("control-option").hidden=!allowControl;control.checked=false;allowExtended=v.extended===true;$("extended-option").hidden=!allowExtended;extended.checked=false;
+        status.dataset.gatePhase="capabilities";
         const checks=await probeCapabilities(),blockers=capabilityBlockers(checks);
+        // Only fixed capability IDs/reason codes; no endpoints, pins or exception text.
+        status.dataset.gateBlockers=JSON.stringify(blockers);
         $("view-compat").textContent=blockers.length?t("Connection unavailable: ")+blockers.join("; ")+". "+t(compatibilityGuidance(checks)):t("Required browser capabilities verified locally (not a remote session).");
         if(blockers.length){identity=null;$("view-id").value="";$("view-public").value="";state("error",t("Local compatibility check failed. No connection attempted."));return;}
+        status.dataset.gatePhase="identity";
         identity=await readIdentity();compatible=true;
+        status.dataset.gatePhase="local_review";
         $("view-id").value=identity?.id??"";$("view-public").value=identity?hex(identity.pub):"";
         consent.checked=false;refreshBook();
         const selected=takeSelection();
         if(selected&&[...saved.options].some(o=>o.value===selected)){saved.value=selected;applySaved();}
+        status.dataset.gatePhase="ready";
         state("idle",identity?t("Ready. Enter the independently verified identities."):t("Create a browser identity first."));
     }catch(e){config=null;identity=null;compatible=false;$("view-id").value="";$("view-public").value="";$("view-compat").textContent=t("Configuration or local identity unavailable. Recheck or manage identity.");state("error",String(e.message??e));}finally{loading=false;controls();}
 }

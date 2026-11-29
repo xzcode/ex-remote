@@ -1,0 +1,36 @@
+#!/usr/bin/env python3
+"""Validate fixed native string coverage and Xcode resource registration."""
+import json
+import re
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+root = Path(__file__).resolve().parents[2]
+android = root / "apps/mobile/android/app/src/main"
+ios = root / "apps/mobile/ios"
+langs = ("en", "zh-Hans", "de", "fr", "es", "pt", "ja", "ko")
+java = (android / "java/com/remoteex/mobile/MainActivity.java").read_text(encoding="utf-8")
+android_keys = set(re.findall(r"R\.string\.(\w+)", java))
+assert android_keys == {"configuration_unavailable", "renderer_stopped"}
+swift = (ios / "RemoteEX.swift").read_text(encoding="utf-8")
+ios_keys = set(re.findall(r'NSLocalizedString\("(\w+)"', swift))
+assert len(ios_keys) == 11
+project = (ios / "RemoteEX.xcodeproj/project.pbxproj").read_text(encoding="utf-8")
+ids = re.findall(r"^\s*([A-F0-9]{24}) = \{", project, re.M)
+assert len(ids) == len(set(ids))
+assert "PBXVariantGroup" in project and "name = Localizable.strings" in project
+for lang in langs:
+    qualifier = "values" if lang == "en" else "values-b+zh+Hans" if lang == "zh-Hans" else "values-" + lang
+    strings = ET.parse(android / "res" / qualifier / "strings.xml").getroot()
+    assert len(strings) == len(android_keys) and {x.attrib["name"] for x in strings} == android_keys
+    assert all(x.text and x.text.strip() for x in strings)
+    path = f"{lang}.lproj/Localizable.strings"
+    lines = (ios / path).read_text(encoding="utf-8").splitlines()
+    pairs = [re.fullmatch(r'("[^"\n]+") = ("(?:[^"\\]|\\.)*");', line) for line in lines]
+    assert all(pairs), path
+    values = {json.loads(p[1]): json.loads(p[2]) for p in pairs}
+    assert len(lines) == len(ios_keys) and set(values) == ios_keys, path
+    assert all(values.values()) and values["reviewed_controller"].count("%@") == 1, path
+    assert all("%" not in v for k, v in values.items() if k != "reviewed_controller"), path
+    assert path in project, path
+print("PASS native locales: 8 Android / 8 iOS; keys, placeholders, Xcode resource links")
