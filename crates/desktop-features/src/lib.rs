@@ -16,5 +16,6 @@ pub mod bundle;
 pub mod runtime;
 
 pub mod updates;
+pub mod release_evidence;
 
 pub mod viewer_ui;

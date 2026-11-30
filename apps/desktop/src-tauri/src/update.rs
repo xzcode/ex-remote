@@ -84,3 +84,18 @@ pub async fn verify_release_archive(window:WebviewWindow,tag:String,asset_name:S
     let result=tauri::async_runtime::spawn_blocking(move||updates::check_archive(&path,&asset).map(|matches|ArchiveCheck{asset:asset.name,matches})).await.map_err(|_|"Archive verification interrupted")??;
     Ok(Some(result))
 }
+
+/// Offline consistency only. The two sibling evidence files are untrusted
+/// local data, not fetched metadata or proof of publisher identity.
+#[tauri::command]
+pub async fn verify_offline_release(window:WebviewWindow,confirmed:bool)->Result<Option<remote_ex_desktop_features::release_evidence::OfflineReport>,String>{
+    local(&window)?;
+    if !confirmed{return Err("Explicit offline package inspection required".into());}
+    if window.state::<crate::lan::SessionManager>().busy()||window.state::<crate::lan::RoutedManagers>().any_busy()||window.state::<crate::presence::PresenceManager>().busy(){return Err("Finish active sessions before verifying a package".into());}
+    if VERIFY_BUSY.compare_exchange(false,true,std::sync::atomic::Ordering::AcqRel,std::sync::atomic::Ordering::Acquire).is_err(){return Err("Archive verification already running".into());}
+    let _guard=BusyGuard;
+    let Some(file)=rfd::AsyncFileDialog::new().set_title("Remote EX — inspect offline release package").pick_file().await else{return Ok(None);};
+    if window.state::<crate::lan::SessionManager>().busy()||window.state::<crate::lan::RoutedManagers>().any_busy()||window.state::<crate::presence::PresenceManager>().busy(){return Err("Finish active sessions before verifying a package".into());}
+    let path=file.path().to_path_buf();
+    tauri::async_runtime::spawn_blocking(move||remote_ex_desktop_features::release_evidence::inspect(&path,std::env::consts::OS,std::env::consts::ARCH).map(Some)).await.map_err(|_|"Offline inspection interrupted")?
+}

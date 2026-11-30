@@ -13,6 +13,8 @@ import WorkspaceIcon from "./WorkspaceIcon.vue";
 import DeviceWorkspace from "./DeviceWorkspace.vue";
 import ProfileLibrary from "./ProfileLibrary.vue";
 import SessionSupport from "./SessionSupport.vue";
+import OfflineRelease from "./OfflineRelease.vue";
+import ReadinessPanel from "./ReadinessPanel.vue";
 
 type Theme = "system" | "light" | "gray" | "dark" | "black";
 type Page = "remote" | "lan" | "routed" | "devices" | "history" | "files" | "server" | "diagnostics" | "service" | "preferences";
@@ -184,6 +186,14 @@ function reviewDevice(peer:Target){
               <button class="quiet-link" :disabled="navLocked" @click="openRouted('controller')">{{ t("routedManual") }} <WorkspaceIcon name="chevron"/></button>
             </section>
           </div>
+          <section class="panel first-use">
+            <h2>{{ t("firstUseTitle") }}</h2><p class="muted">{{ t("firstUseNotice") }}</p>
+            <div class="first-use-steps">
+              <button :disabled="navLocked" @click="navigate('diagnostics')"><span class="first-use-number">1</span><span><strong>{{ t("readinessTitle") }}</strong><small>{{ t("firstUseCheck") }}</small></span><WorkspaceIcon name="chevron"/></button>
+              <button :disabled="navLocked" @click="navigate('server')"><span class="first-use-number">2</span><span><strong>{{ t("server") }}</strong><small>{{ t("firstUseServer") }}</small></span><WorkspaceIcon name="chevron"/></button>
+              <button :disabled="navLocked" @click="navigate('lan')"><span class="first-use-number">3</span><span><strong>{{ t("workspaceLan") }}</strong><small>{{ t("firstUseLan") }}</small></span><WorkspaceIcon name="chevron"/></button>
+            </div>
+          </section>
           <section class="panel quick-links">
             <h2>{{ t("workspaceShortcuts") }}</h2>
             <button v-for="item in pages.filter(p=>['devices','history','files','lan'].includes(p.key))" :key="item.key" class="workspace-link" :disabled="navLocked" @click="navigate(item.key)">
@@ -213,6 +223,7 @@ function reviewDevice(peer:Target){
           <SessionSupport :t="t"/>
         </template>
         <template v-else-if="active === 'diagnostics'">
+          <ReadinessPanel :t="t" :blocked="busy" @active="busy=$event" />
           <RuntimePanel :t="t" :blocked="busy" @active="busy=$event" />
           <SessionSupport :t="t" :blocked="busy"/>
           <section class="panel">
@@ -265,6 +276,7 @@ function reviewDevice(peer:Target){
           </section>
           <ProfileLibrary :t="t" :blocked="busy" @active="busy=$event" />
           <UpdatePanel :t="t" :blocked="busy" @active="busy=$event" />
+          <OfflineRelease :t="t" :blocked="busy" @active="busy=$event" />
         </template>
       </div>
       <footer class="footer">{{ buildLabel }}<span>{{ t("noRemote") }}</span></footer>

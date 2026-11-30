@@ -4,6 +4,7 @@ on:
     branches: [master]
     paths:
       - 'apps/desktop/src/**'
+      - 'apps/desktop/vite.config.ts'
       - 'scripts/ci/test-desktop-workspace.mjs'
       - 'scripts/ci/test-catalog-view.mjs'
       - 'scripts/ci/test-transfer-progress.mjs'

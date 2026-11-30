@@ -41,6 +41,12 @@ try{
     await page.getByRole("heading",{name:"Ready to connect"}).waitFor();
     assert(await page.locator("#quick-invite").isVisible());
     assert(await page.getByRole("button",{name:"Review invitation",exact:true}).isDisabled());
+    assert(await page.locator(".first-use").getByRole("heading",{name:"Getting started"}).isVisible());
+    await page.locator(".first-use-steps button").first().click();
+    const readiness=page.locator(".readiness-panel");
+    assert(await readiness.getByRole("heading",{name:"Platform readiness"}).isVisible());
+    assert(await readiness.getByRole("button",{name:"Check platform"}).isDisabled());
+    await goto("Remote control");
     assert(await fits());await snap("desktop-home-light");
     await goto("Trusted devices");assert(await page.getByRole("heading",{name:"Choose a saved server"}).isVisible());assert(await page.locator("#workspace-server-id").isDisabled());
     await goto("Connection history");assert(await page.getByRole("heading",{name:"Connection history",exact:true}).isVisible());
@@ -68,6 +74,9 @@ try{
     await support.locator("summary").click();
     assert.equal(await page.locator(".session-overview-head").textContent(),"SessionActive sessions: 0/3");
     await goto("Preferences");
+    const offline=page.locator(".offline-release");
+    assert(await offline.getByRole("heading",{name:"Offline package verification"}).isVisible());
+    assert(await offline.getByRole("button",{name:"Choose package"}).isDisabled());
     const library=page.locator(".profile-library");
     assert(await library.getByRole("heading",{name:"Server configuration library"}).isVisible());
     assert(await library.getByRole("button",{name:"Export JSON"}).isDisabled());

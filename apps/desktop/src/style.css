@@ -197,3 +197,11 @@ input:focus-visible,textarea:focus-visible,summary:focus-visible{outline:2px sol
 .support-row>div{display:flex;flex-direction:column;gap:3px;min-width:0;overflow-wrap:anywhere}
 .support-row small{color:var(--muted);font-size:11px}
 @media(max-width:620px){.support-row{grid-template-columns:1fr 1fr}.support-row>div:last-child{grid-column:1/-1}}
+
+/* M10 explicit first-use guidance and read-only delivery diagnostics. */
+.first-use-steps{display:grid;gap:7px}
+.first-use-steps button{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:10px;text-align:left;padding:10px;white-space:normal}
+.first-use-steps button>span:nth-child(2){display:flex;flex-direction:column;gap:4px;min-width:0;overflow-wrap:anywhere}
+.first-use-steps small{font-size:11px;color:var(--muted);font-weight:400}
+.first-use-number{display:grid;place-items:center;width:27px;height:27px;border:1px solid var(--border);border-radius:50%;font-variant-numeric:tabular-nums}
+.offline-release,.readiness-panel{min-width:0;overflow-wrap:anywhere}

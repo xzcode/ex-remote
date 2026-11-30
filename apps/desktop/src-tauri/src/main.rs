@@ -30,6 +30,7 @@ fn main() {
             update::open_help,
             update::open_release,
             update::verify_release_archive,
+            update::verify_offline_release,
             viewer_locale::set_viewer_locale,
             viewer_locale::set_viewer_theme,
             connection_check::server_preflight,
