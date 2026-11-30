@@ -12,6 +12,7 @@ type Row=[TextKey,string,string,string,string,string,string];
 // The settings page reports coverage; new untranslated keys fall back to
 // the original English until their translations are added.
 const rows:Row[]=[
+["sessionStatusUnavailable","Status nicht verfügbar","État indisponible","Estado no disponible","Estado indisponível","状態を取得できません","상태를 확인할 수 없음"],
 ["sessionWorking","In Bearbeitung…","Traitement…","Procesando…","A processar…","処理中…","처리 중…"],
 ["sessionActiveCount","Aktive Sitzungen","Sessions actives","Sesiones activas","Sessões ativas","アクティブなセッション","활성 세션"],
 ["transferWaiting","Warten auf Übertragung","En attente du transfert","Esperando transferencia","A aguardar transferência","転送待ち","전송 대기"],

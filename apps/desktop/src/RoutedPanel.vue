@@ -80,17 +80,18 @@ type Invitation={url:string;server_id:string;device_id:string;public_key:string;
 const snapshot=ref<Snapshot>({stage:"idle",active:false,local_key:null,device_id:null,detail:null,profile:"routed_test",input_released:false});
 watch(()=>snapshot.value.manage_token,()=>{reviewConfirmed.value=false;});
 watch(()=>snapshot.value.power_review?.token,()=>{powerConfirmed.value=false;});
-let timer:number|undefined,disposed=false,polling=false,revision=0;
+const pollUnavailable=ref(false);
+let timer:number|undefined,disposed=false,polling=false,revision=0,pollStartedAt=0;
 const statuses:Record<Stage,TextKey>={idle:"lanIdle",starting:"lanStarting",awaiting_approval:"lanAwaiting",connecting:"lanConnecting",listening:"lanListening",connected:"routedConnected",stopping:"controlStopping",passed:"controlEnded",failed:"lanFailed",canceled:"lanCanceled"};
 const statusKey=computed<TextKey>(()=>snapshot.value.armed&&snapshot.value.stage==="listening"?"armedWaiting":statuses[snapshot.value.stage]);
-const status=computed(()=>props.t(statusKey.value));
+const status=computed(()=>props.t(pollUnavailable.value?"sessionStatusUnavailable":statusKey.value));
 const modeLabels:Record<string,TextKey>={test:"secureTest",view:"screenView",control:"controlMode",av_view:"avView",av_control:"avControl",file:"exchangeFile",directory:"exchangeDirectory",catalog:"catalogMode",catalog_batch:"catalogBatchMode",manage:"manageMode",power:"powerMode",text:"exchangeText",png:"exchangeImage",clipboard_sync:"clipboardSync",audio:"audioMode"};
 const observedMode=computed(()=>snapshot.value.profile.replace(/^routed_/,"").replace(/_(host|controller)$/,""));
 const transferMode=computed(()=>["file","directory","catalog","catalog_batch","text","png"].includes(observedMode.value)&&snapshot.value.stage!=="idle");
 const transferLabel=computed<TextKey>(()=>modeLabels[observedMode.value]??"exchangeProgress");
 const canPauseTransfer=computed(()=>observedMode.value==="file"&&mode.value==="file"&&snapshot.value.active&&snapshot.value.stage==="connected"&&!snapshot.value.transfer_verified&&role.value===sender.value);
 const canStopTransfer=computed(()=>snapshot.value.active&&snapshot.value.stage!=="stopping");
-watch([snapshot,mode,busy],()=>emit("summary",{status:busy.value&&snapshot.value.stage==="idle"?"sessionWorking":statusKey.value,mode:modeLabels[snapshot.value.stage==="idle"?mode.value:observedMode.value]??"sessionProfile",active:snapshot.value.active,percent:transferMode.value?transferProgress(snapshot.value).percent:null}),{immediate:true});
+watch([snapshot,mode,busy,pollUnavailable],()=>emit("summary",{status:pollUnavailable.value?"sessionStatusUnavailable":busy.value&&snapshot.value.stage==="idle"?"sessionWorking":statusKey.value,mode:modeLabels[snapshot.value.stage==="idle"?mode.value:observedMode.value]??"sessionProfile",active:snapshot.value.active,percent:transferMode.value&&!pollUnavailable.value?transferProgress(snapshot.value).percent:null}),{immediate:true});
 const validHex=(s:string)=>/^[a-fA-F0-9]{64}$/.test(s.trim());
 const canPrepare=computed(()=>native&&!busy.value&&!snapshot.value.active&&url.value.trim().startsWith("wss://")&&validHex(serverId.value)&&(!isWayland.value||mode.value==="view"||mode.value==="test"||mode.value==="power"||mode.value==="control"&&(role.value==="controller"||!!platform.value?.portal_control))&&(!isDisplay.value||role.value==="controller"||(portalHost.value?!!platform.value?.wayland_portal&&!!platform.value.portal_sources.includes(portalSource.value)&&(mode.value!=="control"||portalSource.value==="monitor"&&platform.value.portal_control):displayId.value!==null))&&(!(["file","directory","catalog","catalog_batch"].includes(mode.value)||mode.value==="manage"&&role.value==="host")||!!transferPath.value.trim()));
 const canConfirm=computed(()=>!busy.value&&snapshot.value.stage==="awaiting_approval"&&!!snapshot.value.device_id&&validHex(peerId.value)&&validHex(peerKey.value)&&approved.value&&!submitted.value&&(!snapshot.value.armed||!!chosen.value&&trusted.value.some(d=>d.device_id===chosen.value&&d.public_key===peerKey.value))&&peerKey.value.trim().toLowerCase()!==snapshot.value.local_key);
@@ -103,13 +104,15 @@ watch([peerId,peerKey],()=>{approved.value=false;});
 watch(()=>snapshot.value.stage,s=>{if(s!=="awaiting_approval"){approved.value=false;submitted.value=false;}});
 watch(()=>busy.value||snapshot.value.active,v=>emit("active",v),{immediate:true});
 async function poll(){
- if(!native||disposed||busy.value||polling)return;polling=true;const stamp=revision;
- try{const s=await invoke<Snapshot>("routed_status",{slot:props.slot});if(!disposed&&revision===stamp&&s.profile.startsWith("routed_"))snapshot.value=s;}
- catch(e){if(!disposed)error.value=String(e);}finally{polling=false;}
+ if(!native||disposed||busy.value)return;
+ if(polling){if(performance.now()-pollStartedAt>3000)pollUnavailable.value=true;return;}
+ polling=true;pollStartedAt=performance.now();const stamp=revision;
+ try{const s=await invoke<Snapshot>("routed_status",{slot:props.slot});if(!disposed&&revision===stamp){if(s.profile.startsWith("routed_"))snapshot.value=s;pollUnavailable.value=false;}}
+ catch(e){if(!disposed&&revision===stamp){pollUnavailable.value=true;error.value=String(e);}}finally{polling=false;}
 }
 async function command(name:string,args:Record<string,unknown>={}){
  if(!native||busy.value)return;busy.value=true;revision++;error.value="";
- try{snapshot.value=await invoke<Snapshot>(name,{...args,slot:props.slot});}
+ try{snapshot.value=await invoke<Snapshot>(name,{...args,slot:props.slot});pollUnavailable.value=false;}
  catch(e){error.value=String(e);submitted.value=false;}finally{busy.value=false;}
 }
 async function prepareSlotIdentity(){
@@ -178,7 +181,7 @@ onBeforeUnmount(()=>{disposed=true;stopDrop?.();if(timer!==undefined)window.clea
 <section class="panel lan-panel" :class="{'file-workspace':props.initialMode==='file'}">
  <header class="preview-head"><h2>{{ t("routedTitle") }}</h2><span class="status" role="status">{{ status }}</span></header>
  <p>{{ t("routedDescription") }}</p>
- <TransferTask v-if="transferMode" :t="t" :snapshot="snapshot" :title="transferLabel" :busy="busy" :stale="!!error" :can-pause="canPauseTransfer" :can-stop="canStopTransfer" @pause="command('routed_transfer_pause',{paused:!snapshot.transfer_paused})" @stop="command('routed_disconnect')"/>
+ <TransferTask v-if="transferMode" :t="t" :snapshot="snapshot" :title="transferLabel" :busy="busy" :stale="pollUnavailable" :can-pause="canPauseTransfer" :can-stop="canStopTransfer" @pause="command('routed_transfer_pause',{paused:!snapshot.transfer_paused})" @stop="command('routed_disconnect')"/>
  <div v-if="props.initialMode==='file'" class="file-mode-bar">
   <button v-for="item in fileModes" :key="item.value" :aria-pressed="mode===item.value" :class="{selected:mode===item.value}" :disabled="busy||snapshot.active" @click="mode=item.value"><WorkspaceIcon name="files"/><span>{{ t(item.label) }}</span></button>
  </div>

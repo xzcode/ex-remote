@@ -1,4 +1,5 @@
 export const en = {
+  sessionStatusUnavailable:"Status unavailable",
   sessionWorking:"Working…",
   sessionActiveCount:"Active sessions",
   transferWaiting:"Waiting for transfer",
@@ -138,6 +139,7 @@ export const en = {
 } as const;
 export type TextKey = keyof typeof en;
 export const zh: Record<TextKey, string> = {
+  sessionStatusUnavailable:"状态暂不可用",
   sessionWorking:"处理中…",
   sessionActiveCount:"活跃会话",
   transferWaiting:"等待传输",
