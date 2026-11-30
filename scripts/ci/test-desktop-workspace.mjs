@@ -60,6 +60,12 @@ try{
     await slots.nth(0).click();assert.equal(await fileMode.inputValue(),"catalog_batch");
     await page.locator(".file-mode-bar:visible button").first().click();assert.equal(await fileMode.inputValue(),"file");
     assert.match(await slots.nth(0).textContent(),/File transfer/i);
+    const support=page.locator(".session-support");
+    await support.locator("summary").click();
+    assert(await support.getByRole("button",{name:"Collect local snapshot"}).isDisabled());
+    assert(await support.getByRole("button",{name:"Clear report"}).isDisabled());
+    assert.equal(await support.locator("textarea").count(),0);
+    await support.locator("summary").click();
     assert.equal(await page.locator(".session-overview-head").textContent(),"SessionActive sessions: 0/3");
     await goto("Preferences");
     const library=page.locator(".profile-library");

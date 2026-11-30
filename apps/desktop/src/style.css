@@ -189,3 +189,11 @@ input:focus-visible,textarea:focus-visible,summary:focus-visible{outline:2px sol
 @media(max-width:620px){.library-row{grid-template-columns:auto minmax(0,1fr)}.library-state{grid-column:2;text-align:left}}
 
 .history-review{font-size:11px;align-self:flex-start;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+
+/* Read-only support snapshot: never blocks session disconnect or input cleanup. */
+.session-support>summary{font-weight:650;cursor:pointer;overflow-wrap:anywhere}
+.session-support .field{margin-top:12px;min-width:0}
+.support-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:8px 0;border-bottom:1px solid var(--border)}
+.support-row>div{display:flex;flex-direction:column;gap:3px;min-width:0;overflow-wrap:anywhere}
+.support-row small{color:var(--muted);font-size:11px}
+@media(max-width:620px){.support-row{grid-template-columns:1fr 1fr}.support-row>div:last-child{grid-column:1/-1}}

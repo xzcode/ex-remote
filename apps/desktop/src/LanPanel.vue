@@ -22,6 +22,8 @@ const busy = ref(false);
 const approvalSent = ref(false);
 const error = ref("");
 const native = isTauri();
+const pollUnavailable=ref(native);
+let pollStartedAt=0;
 let timer: number | undefined;
 let pollBusy = false;
 let disposed = false;
@@ -32,6 +34,7 @@ const statusKeys: Record<Stage, TextKey> = {
   stopping: "controlStopping", passed: "lanPassed", failed: "lanFailed", canceled: "lanCanceled",
 };
 const statusLabel = computed(() => {
+  if(pollUnavailable.value)return props.t("sessionStatusUnavailable");
   if (snapshot.value.profile === "control" && snapshot.value.stage === "connected") return props.t("controlConnected");
   if (snapshot.value.profile === "control" && snapshot.value.stage === "passed") return props.t("controlEnded");
   if (snapshot.value.profile !== "diagnostic" && snapshot.value.stage === "connected") return props.t("viewConnected");
@@ -39,15 +42,15 @@ const statusLabel = computed(() => {
   return props.t(statusKeys[snapshot.value.stage]);
 });
 const keyLength = computed(() => snapshot.value.profile === "diagnostic" ? 64 : 128);
-const canApprove = computed(() => confirmed.value && peer.value.trim().length === keyLength.value && /^[a-fA-F0-9]+$/.test(peer.value.trim())
+const canApprove = computed(() => !pollUnavailable.value&&confirmed.value && peer.value.trim().length === keyLength.value && /^[a-fA-F0-9]+$/.test(peer.value.trim())
   && peer.value.trim().toLowerCase() !== snapshot.value.local_key && !approvalSent.value);
 const realProfile = computed(() => profile.value === "screen" || profile.value === "control");
-const canPrepare = computed(() => native && !busy.value && !snapshot.value.active && !!address.value.trim()
+const canPrepare = computed(() => native && !busy.value && !pollUnavailable.value && snapshot.value.stage==="idle" && !snapshot.value.active && !!address.value.trim()
   && (!realProfile.value || role.value !== "host" || selectedDisplay.value !== null));
 const description = computed(() => props.t(profile.value === "control" ? "controlDescription" : profile.value === "diagnostic" ? "lanDescription" : profile.value === "secure_test" ? "secureTestDescription" : "viewDescription"));
 const consentLabel = computed(() => props.t(snapshot.value.profile === "control" ? (role.value === "host" ? "controlHostConsent" : "controlControllerConsent") : snapshot.value.profile === "diagnostic" ? "lanConsent" : snapshot.value.profile === "secure_test" ? "secureTestConsent" : role.value === "host" ? "viewHostConsent" : "viewControllerConsent"));
 async function loadDisplays() {
-  if (!native || busy.value || snapshot.value.active) return;
+  if (!native || busy.value || pollUnavailable.value || snapshot.value.active) return;
   busy.value = true;
   error.value = "";
   selectedDisplay.value = null;
@@ -60,30 +63,38 @@ async function loadDisplays() {
   finally { busy.value = false; }
 }
 watch([profile, role], () => { selectedDisplay.value = null; displays.value = []; });
-watch(() => snapshot.value.active || busy.value, value => emit("active", value), { immediate: true });
+watch(() => snapshot.value.active || busy.value || pollUnavailable.value, value => emit("active", value), { immediate: true });
 watch(() => snapshot.value.stage, stage => {
   if (stage !== "awaiting_approval") { confirmed.value = false; peer.value = ""; approvalSent.value = false; }
 });
 async function poll() {
-  if (!native || disposed || busy.value || pollBusy) return;
-  pollBusy = true;
+  if (!native || disposed || busy.value) return;
+  if(pollBusy){if(performance.now()-pollStartedAt>3000)pollUnavailable.value=true;return;}
+  pollBusy = true;pollStartedAt=performance.now();
   const version = revision;
   try {
     const next = await invoke<Snapshot>("lan_status");
-    if (!disposed && version === revision) snapshot.value = next;
-  } catch (e) { if (!disposed) error.value = String(e); }
+    if (!disposed && version === revision) {snapshot.value = next;pollUnavailable.value=false;}
+  } catch { if (!disposed&&version===revision) pollUnavailable.value=true; }
   finally { pollBusy = false; }
 }
 async function action(command: string, args: Record<string, unknown> = {}) {
-  if (!native || busy.value) return;
+  if (!native || busy.value || pollUnavailable.value&&command!=="lan_disconnect") return;
   busy.value = true;
   revision++;
   error.value = "";
-  try { snapshot.value = await invoke<Snapshot>(command, args); }
+  try { snapshot.value = await invoke<Snapshot>(command, args);pollUnavailable.value=false; }
   catch (e) { error.value = String(e); if (command === "lan_confirm") approvalSent.value = false; }
   finally { busy.value = false; }
 }
+const canClear=computed(()=>native&&!busy.value&&!pollUnavailable.value&&!snapshot.value.active&&["passed","failed","canceled"].includes(snapshot.value.stage));
+async function clearFinished(){
+  if(!canClear.value)return;
+  await action("lan_clear_finished",{confirmed:true});
+  if(snapshot.value.stage==="idle"){peer.value="";confirmed.value=false;approvalSent.value=false;selectedDisplay.value=null;displays.value=[];preview.value=false;}
+}
 function prepare() {
+  if(!canPrepare.value)return;
   peer.value = "";
   confirmed.value = false;
   approvalSent.value = false;
@@ -111,6 +122,8 @@ onBeforeUnmount(() => {
   <section class="panel lan-panel">
     <header class="preview-head"><h2>{{ t("lanHeading") }}</h2><span class="status" aria-live="polite">{{ statusLabel }}</span></header>
     <p>{{ description }}</p>
+    <p v-if="pollUnavailable" class="view-notice" role="status">{{ t("sessionPollingNotice") }}</p>
+    <div v-if="!snapshot.active&&['passed','failed','canceled'].includes(snapshot.stage)" class="view-notice session-reset"><p>{{ t("sessionResetNotice") }}</p><button :disabled="!canClear" @click="clearFinished">{{ t("sessionReset") }}</button></div>
     <div v-if="snapshot.active && snapshot.profile === 'screen'" class="view-notice" role="status">
       {{ t(role === "host" ? "viewHostNotice" : "viewControllerNotice") }}
     </div>
@@ -119,30 +132,30 @@ onBeforeUnmount(() => {
     </div>
     <div class="field">
       <label for="lan-profile">{{ t("sessionProfile") }}</label>
-      <select id="lan-profile" v-model="profile" :disabled="snapshot.active || busy">
+      <select id="lan-profile" v-model="profile" :disabled="snapshot.active || busy || pollUnavailable">
         <option value="screen">{{ t("screenView") }}</option>
         <option value="control">{{ t("controlMode") }}</option>
         <option value="secure_test">{{ t("secureTest") }}</option>
         <option value="diagnostic">{{ t("lanHeading") }}</option>
       </select>
       <label for="lan-role">{{ t("lanRole") }}</label>
-      <select id="lan-role" v-model="role" :disabled="snapshot.active || busy">
+      <select id="lan-role" v-model="role" :disabled="snapshot.active || busy || pollUnavailable">
         <option value="controller">{{ t("lanController") }}</option><option value="host">{{ t("lanHost") }}</option>
       </select>
       <label for="lan-address">{{ t("lanAddress") }}</label>
-      <input id="lan-address" v-model="address" placeholder="192.168.1.10:47821" maxlength="64" :disabled="snapshot.active || busy" />
+      <input id="lan-address" v-model="address" placeholder="192.168.1.10:47821" maxlength="64" :disabled="snapshot.active || busy || pollUnavailable" />
       <template v-if="realProfile && role === 'host'">
         <label for="share-display">{{ t("display") }}</label>
         <div class="actions">
-          <select id="share-display" v-model="selectedDisplay" :disabled="snapshot.active || busy">
+          <select id="share-display" v-model="selectedDisplay" :disabled="snapshot.active || busy || pollUnavailable">
             <option :value="null" disabled>{{ t("select") }}</option>
             <option v-for="display in displays" :key="display.id" :value="display.id">{{ display.name }} · {{ display.width }} × {{ display.height }}</option>
           </select>
-          <button :disabled="snapshot.active || busy" @click="loadDisplays">{{ t("refresh") }}</button>
+          <button :disabled="snapshot.active || busy || pollUnavailable" @click="loadDisplays">{{ t("refresh") }}</button>
         </div>
         <p class="muted">{{ t(profile === "control" ? "controlPermission" : "viewPermission") }}</p>
       </template>
-      <label v-if="role === 'controller' && profile === 'diagnostic'" class="check-label"><input type="checkbox" v-model="preview" :disabled="snapshot.active || busy" />{{ t("lanPreview") }}</label>
+      <label v-if="role === 'controller' && profile === 'diagnostic'" class="check-label"><input type="checkbox" v-model="preview" :disabled="snapshot.active || busy || pollUnavailable" />{{ t("lanPreview") }}</label>
       <div class="actions">
         <button class="primary" :disabled="!canPrepare" @click="prepare">{{ t(profile === "control" ? "controlPrepare" : profile === "screen" ? "viewPrepare" : "lanPrepare") }}</button>
         <button :disabled="!snapshot.active || busy || snapshot.stage === 'stopping'" @click="action('lan_disconnect')">{{ t("lanDisconnect") }}</button>
@@ -154,8 +167,8 @@ onBeforeUnmount(() => {
       <template v-if="snapshot.stage === 'awaiting_approval'">
         <p class="muted">{{ t("lanVerify") }}</p>
         <label for="peer-key">{{ t("lanPeerKey") }}</label>
-        <input id="peer-key" v-model="peer"  :maxlength="keyLength" class="key-input" spellcheck="false" autocomplete="off" :disabled="busy || approvalSent" />
-        <label class="check-label"><input type="checkbox" v-model="confirmed" :disabled="busy || approvalSent" />{{ consentLabel }}</label>
+        <input id="peer-key" v-model="peer"  :maxlength="keyLength" class="key-input" spellcheck="false" autocomplete="off" :disabled="busy || pollUnavailable || approvalSent" />
+        <label class="check-label"><input type="checkbox" v-model="confirmed" :disabled="busy || pollUnavailable || approvalSent" />{{ consentLabel }}</label>
         <div class="actions"><button class="primary" :disabled="busy || !canApprove" @click="approve">{{ t("lanApprove") }}</button></div>
       </template>
     </div>

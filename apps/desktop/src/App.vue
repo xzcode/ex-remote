@@ -12,6 +12,7 @@ import UpdatePanel from "./UpdatePanel.vue";
 import WorkspaceIcon from "./WorkspaceIcon.vue";
 import DeviceWorkspace from "./DeviceWorkspace.vue";
 import ProfileLibrary from "./ProfileLibrary.vue";
+import SessionSupport from "./SessionSupport.vue";
 
 type Theme = "system" | "light" | "gray" | "dark" | "black";
 type Page = "remote" | "lan" | "routed" | "devices" | "history" | "files" | "server" | "diagnostics" | "service" | "preferences";
@@ -193,6 +194,7 @@ function reviewDevice(peer:Target){
         </template>
         <template v-else-if="active === 'lan'">
           <LanPanel :t="t" @active="lanActive = $event" />
+          <SessionSupport :t="t"/>
         </template>
         <template v-else-if="active === 'devices'||active === 'history'">
           <DeviceWorkspace :key="active" :section="active" :t="t" @active="libraryActive=$event" @server="navigate('server')" @review="reviewDevice"/>
@@ -203,13 +205,16 @@ function reviewDevice(peer:Target){
             <div class="session-tabs" role="group" :aria-label="t('sessionTab')"><button v-for="n in 3" :key="n" :class="{primary:currentSlot===n-1}" :aria-pressed="currentSlot===n-1" @click="currentSlot=n-1"><span class="session-tab-title"><i class="dot" :class="{live:slotSummary[n-1]?.active}"></i>{{ t("sessionTab") }} {{ n }}</span><small class="session-tab-mode">{{ slotSummary[n-1]?t(slotSummary[n-1]!.mode):t("lanIdle") }}</small><small class="session-tab-status">{{ slotSummary[n-1]?t(slotSummary[n-1]!.status):t("lanIdle") }}<span v-if="slotSummary[n-1]?.percent!=null"> · {{ slotSummary[n-1]!.percent }}%</span></small></button></div>
            </div>
           <p class="muted">{{ t("multiSessionNotice") }}</p>
+          <SessionSupport :t="t"/>
           <RoutedPanel v-for="n in 3" v-show="currentSlot===n-1" :key="active+'-'+n" :slot="n-1" :visible="currentSlot===n-1" :t="t" :initial-mode="active==='files'?'file':'view'" :initial-role="n===1?initialRole:'controller'" :initial-invitation="n===1?initialInvitation:''" :initial-peer="n===1?initialPeer:null" @active="slotActive[n-1]=$event" @summary="slotSummary[n-1]=$event" />
         </template>
         <template v-else-if="active === 'server'">
           <PresencePanel :t="t" @active="presenceActive = $event" />
+          <SessionSupport :t="t"/>
         </template>
         <template v-else-if="active === 'diagnostics'">
           <RuntimePanel :t="t" :blocked="busy" @active="busy=$event" />
+          <SessionSupport :t="t" :blocked="busy"/>
           <section class="panel">
             <h2>{{ t("diagTitle") }}</h2><p>{{ t("diagDescription") }}</p>
             <div class="field">
@@ -245,6 +250,7 @@ function reviewDevice(peer:Target){
         </template>
         <template v-else-if="active === 'service'">
           <ServicePanel :t="t" @active="serviceActive=$event" />
+          <SessionSupport :t="t"/>
         </template>
         <template v-else>
           <section class="panel">

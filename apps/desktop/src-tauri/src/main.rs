@@ -70,6 +70,8 @@ fn main() {
             lan::select_transfer_file,
             lan::inspect_transfer_checkpoint,
             lan::lan_status,
+            lan::lan_clear_finished,
+            lan::session_support_report,
             lan::lan_confirm,
             lan::lan_disconnect,
             presence::presence_start,

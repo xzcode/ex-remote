@@ -12,6 +12,13 @@ type Row=[TextKey,string,string,string,string,string,string];
 // The settings page reports coverage; new untranslated keys fall back to
 // the original English until their translations are added.
 const rows:Row[]=[
+["supportTitle", "Sitzungsdiagnose", "Diagnostic des sessions", "Diagnóstico de sesiones", "Diagnóstico de sessões", "セッション診断", "세션 진단"],
+["supportNotice", "Lokalen LAN-, drei Sitzungsslots und Registrierungsstatus lesen. Keine Adressen, Geräte-IDs, Schlüssel, Pfade, Inhalte oder Rohfehler. Kein automatischer Versand oder Speicherung.", "Lire l’état LAN, des trois sessions et de l’inscription. Sans adresses, ID d’appareils, clés, chemins, contenus ni erreurs brutes. Aucun envoi ni enregistrement automatique.", "Leer el estado LAN, de tres sesiones y del registro. Sin direcciones, ID de dispositivos, claves, rutas, contenido ni errores sin procesar. Sin envío ni guardado automático.", "Ler o estado LAN, das três sessões e do registo. Sem endereços, IDs, chaves, caminhos, conteúdos ou erros brutos. Sem envio ou gravação automática.", "LAN、3つのセッション枠と登録状態を読み取ります。アドレス、デバイスID、鍵、パス、内容、元のエラーは含みません。自動送信や保存は行いません。", "LAN, 세 세션 슬롯 및 등록 상태를 읽습니다. 주소, 기기 ID, 키, 파일 경로, 내용과 원본 오류는 포함하지 않습니다. 자동 전송이나 저장을 하지 않습니다."],
+["supportCollect", "Lokalen Status erfassen", "Capturer l’état local", "Recopilar estado local", "Recolher estado local", "ローカル状態を取得", "로컬 상태 수집"],
+["supportClear", "Bericht löschen", "Effacer le rapport", "Borrar informe", "Limpar relatório", "レポートを消去", "보고서 지우기"],
+["supportUnavailable", "Lokaler Sitzungsstatus nicht verfügbar. Kein Bericht erstellt.", "État local indisponible. Aucun rapport généré.", "Estado local no disponible. No se generó informe.", "Estado local indisponível. Nenhum relatório gerado.", "ローカル状態を取得できず、レポートは生成されませんでした。", "로컬 세션 상태를 가져올 수 없어 보고서가 생성되지 않았습니다."],
+["supportSnapshot", "Erfasster Status; Messwerte sind zuletzt gemeldete Werte, keine Live-Daten.", "Instantané capturé ; dernières mesures rapportées, pas un état en direct.", "Instantánea capturada; últimos valores informados, no datos en directo.", "Estado capturado; últimos valores comunicados, não dados em direto.", "取得時点のスナップショットです。数値は最終報告値で、リアルタイムではありません。", "수집된 스냅샷입니다. 측정값은 마지막 보고값이며 실시간 상태가 아닙니다."],
+["supportWorker", "Nativer Worker läuft noch", "Tâche native toujours active", "Tarea nativa aún activa", "Tarefa nativa ainda ativa", "ネイティブ処理は実行中", "네이티브 작업 실행 중"],
 ["deviceSort", "Geräte sortieren", "Trier les appareils", "Ordenar dispositivos", "Ordenar dispositivos", "デバイスの並べ替え", "기기 정렬"],
 ["deviceSortFavorite", "Favoriten zuerst", "Favoris d’abord", "Favoritos primero", "Favoritos primeiro", "お気に入り優先", "즐겨찾기 우선"],
 ["deviceSortName", "Name A–Z", "Nom A–Z", "Nombre A–Z", "Nome A–Z", "名前順", "이름순"],

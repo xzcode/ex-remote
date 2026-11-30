@@ -1,4 +1,11 @@
 export const en = {
+  supportTitle:"Session diagnostics",
+  supportNotice:"Read the local LAN, three routed slots and registration state. The report excludes addresses, device IDs, keys, file paths, contents and raw error messages. Nothing is sent or saved automatically.",
+  supportCollect:"Collect local snapshot",
+  supportClear:"Clear report",
+  supportUnavailable:"Unable to collect local session state. No report generated.",
+  supportSnapshot:"Captured snapshot; measurements are last reported values, not live status.",
+  supportWorker:"Native worker still running",
   deviceSort:"Sort devices",
   deviceSortFavorite:"Favorites first",
   deviceSortName:"Name A–Z",
@@ -213,6 +220,13 @@ export const en = {
 } as const;
 export type TextKey = keyof typeof en;
 export const zh: Record<TextKey, string> = {
+  supportTitle:"会话诊断",
+  supportNotice:"读取本机 LAN、三个远控槽位和注册状态。报告不包含地址、设备 ID、密钥、文件路径、内容或原始错误消息；不会自动发送或保存。",
+  supportCollect:"采集本机状态快照",
+  supportClear:"清除报告",
+  supportUnavailable:"无法获取本机会话状态，未生成报告。",
+  supportSnapshot:"已采集的快照；数值为最近上报值，不代表实时状态。",
+  supportWorker:"原生进程管理任务尚在运行",
   deviceSort:"设备排序",
   deviceSortFavorite:"收藏优先",
   deviceSortName:"按名称排序",

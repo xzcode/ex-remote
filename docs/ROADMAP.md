@@ -13,7 +13,7 @@
 | M6 | Web、移动主控、管理端及多中继 | 浏览器主控与共享移动端实现候选；Chromium、Linux WebKit 实际集成已验证，移动真机仍待验收 | 各平台独立验收 |
 | M7 | 产品界面、主题、多语言与交互 | 桌面及共享移动端产品界面已实现，阶段验收记录见 M7_ACCEPTANCE.md；最新原生/物理验收仍开放 | 对应平台集成与实际设备验证 |
 | M8 | 稳定性、连接诊断、实用传输及设备验收 | 五个计划内开发工作包完成，e45cf15 八项 CI 全部通过；真实设备仍待验；见 M8_STABILITY.md | 真实设备与发行门槛 |
-| M9 | 本地运营工作流、配置迁移、诊断与交付 | 首批实现：服务器 JSON 配置库、冲突核对、设备排序与历史筛选；Linux 原生和前端通过，最新 CI 待验 | 对应平台集成、真实设备及发行验收 |
+| M9 | 本地运营工作流、配置迁移、诊断与交付 | 计划内功能实现完成：配置库、设备/历史筛选、本机会话诊断、LAN 异常保护；Linux 原生 18 项、前端及 550 键八语言通过，最新 CI 待验 | 对应平台集成、真实设备及发行验收 |
 
 ## M0 执行顺序
 M0.1 产品文档与模块边界；M0.2 媒体引擎和原生渲染 spike；M0.3 平台采集/输入权限 spike；M0.4 构建打包及依赖许可证审查；M0.5 ADR、协议 schema 与版本锁定。
@@ -280,3 +280,7 @@ Completed all five scoped development work packages: staged WSS diagnostics with
 ## M9 first integrated batch (2026-11-30)
 
 M8 final e45cf15 completed all eight CI workflows, including Windows/macOS builds and Linux X11. New M9 configuration-only JSON library provides native export, read-only import preview, explicit row selection and atomic insert-only import with conflict and capacity checks. Device list sorting and scoped session/transfer history filters with current-pin fresh review. Linux native 17 tests, Vue production build, Chromium workspace and 543 keys in eight languages passed. [M9 operations](M9_OPERATIONS.md) records evidence and remaining scope. No new remote authorization, service deployment or release intent.
+
+## M9 implementation closeout (2026-11-30)
+
+Implemented the remaining local support snapshot/JSON, structured WSS preflight report view, LAN polling safety and explicit terminal-session cleanup, and initial server-profile load recovery. Native report uses a fixed redacted projection of LAN, three routed slots and presence; no raw snapshot, addresses, keys, paths, contents or automatic export. Actual local native desktop check and 18/18 tests passed; Vue build, Chromium workspace, catalog/transfer regression, 550 keys in eight languages passed. First M9 22689e9 desktop, Linux and workspace passed, development builds pending at inspection. See [M9 operations](M9_OPERATIONS.md). Planned feature development complete, latest native CI/physical/modern Android/signing/license gates remain open; no alpha.3 release marker change.

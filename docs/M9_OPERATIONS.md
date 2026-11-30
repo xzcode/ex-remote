@@ -1,15 +1,15 @@
-# M9 local operations and portability — first integrated batch (2026-11-30)
+# M9 local operations and portability — implementation closeout (2026-11-30)
 
 ## Scope
 
-M9 is the operator-workflow and delivery refinement after M8. This batch implements portable server configuration and improved device/history workflows; it is not a new remote access protocol or a claim of all physical acceptance.
+M9 is the operator-workflow and delivery refinement after M8. The M9 batches implement portable server configuration, device/history workflows and local support diagnostics; it is not a new remote access protocol or a claim of all physical acceptance.
 
 | Work package | State |
 |---|---|
 | M9.1 Server configuration library and reviewed portability | Implemented; Linux native tests and actual frontend build passed |
 | M9.2 Device and history workspace usability | Implemented: search, sort, filters, matching trusted-peer review |
-| M9.3 Session/diagnostic usability | Next batch; preserve existing explicit grants and closed diagnostic codes |
-| M9.4 Cross-platform integration and delivery | Current batch CI pending; physical acceptance and release authorization separate |
+| M9.3 Session/diagnostic usability | Implemented: read-only local support snapshots, preflight JSON view, LAN stale-state protection and safe terminal cleanup |
+| M9.4 Cross-platform integration and delivery | Local native/production frontend regression and delivery notes complete; latest cross-platform CI, physical acceptance and release authorization separate |
 
 ## Configuration library
 
@@ -36,3 +36,15 @@ M8 final source e45cf15 passed all eight workflows:
 M9 first batch: actual Linux native cargo check and 17/17 desktop tests passed, including real JSON file roundtrip, nonregular-file/overwrite refusal, strict schema, independent confirmation, duplicate/conflict preview, transactional rollback and capacity. Actual Vue/TypeScript production build and Chromium workspace passed, including visible library and disabled native-only controls in the nonnative browser. All 543 desktop keys in eight languages, transfer/catalog regression and preview-note gate passed. The actual platform-native file picker interaction and latest Windows/macOS package builds remain CI/device acceptance; this is not a successful native file dialog test. New M9 CI pending. No release marker or production service changed.
 
 Mobile remains separate: prior iOS offline smoke and Android legacy refusal/recovery passed, modern Android emulator failed before app installation; supported physical mobile and desktop input/media remain open. Alpha.3 desktop release notes updated, no authorization marker changed. Do not infer a published release from a successful development build.
+
+## Local session support and safe LAN recovery
+
+The explicit Session diagnostics panel is available in the LAN, routed/file, server-registration, service and local-diagnostics workspaces. A request reads the actual native LAN manager, three routed slots and presence manager, without launching any process, taking a screenshot, accessing file content, registering a device or sending a network request. The report is a fixed native allowlist, not the raw session snapshot: schema/build/platform, stage/profile, active and worker-running flags, observed input-release marker, limited state flags, bounded last-reported route/media/network counters while connected, transfer progress/integrity and checkpoint sizes, and registration counters. It excludes peer/local public or private keys, device/server IDs, endpoints, paths, filenames, catalog, raw errors, review tokens, credentials and content. Invalid values are discarded. Inactive sessions do not present their previous route/RTT/bitrate as current. The UI labels the result as a captured snapshot, supports clearing it and viewing selectable JSON for manual copying. Nothing is automatically persisted or uploaded. It remains a read-only local action during a session, without blocking Disconnect. A structured WSS preflight can also expose only its existing fixed reason code and measured timing values as selectable JSON; editing the endpoint/CA invalidates that report.
+
+LAN now follows the existing routed/presence polling safety model: until a native observation arrives, or if a poll fails or remains unanswered for three seconds, the UI suspends new session/approval actions and retains the disconnect entry for a last-known active session. A later successful native poll clears the unavailable flag. Finished LAN results must be explicitly cleared before another preparation; the native manager refuses to dismiss an active or still-running worker. No automatic reconnection or reuse of old consent. The server profile selector now retries its initial read after the parent becomes available, addressing the earlier initial-status lock preventing automatic list loading.
+
+## Final M9 implementation evidence and pending acceptance
+
+First M9 revision 22689e9 passed [Windows/macOS desktop checks](https://github.com/xzcode/remote-ex/actions/runs/46362863045), [workspace](https://github.com/xzcode/remote-ex/actions/runs/46362863054) and [Linux X11](https://github.com/xzcode/remote-ex/actions/runs/46362863044); full [Windows/macOS development builds](https://github.com/xzcode/remote-ex/actions/runs/46362863038) were still running at this inspection.
+
+Final M9 batch: actual Ubuntu native Rust check and 18/18 desktop tests passed, including support projection redaction with sentinel strings, invalid metrics, terminal network-field omission and all three native slots. Prior real WSS, transfer, SQLite and configuration backup tests remain applicable; the native suite includes the configuration backup and transfer-history regression. Vue/TypeScript production build and actual Chromium workspace (report entry, refusal without native IPC, configuration library, navigation/layout) passed. The browser fixture does not simulate live sessions or native file dialogs. All eight desktop dictionaries contain 550 keys; catalog/transfer projection, release-note preflight and git diff checks passed. Native snapshot report is not a performance or OS permission check. Latest same-commit native packages and cross-platform integration remain pending. M9 planned implementation complete; physical device/modern Android runtime, signing, license review and explicit alpha.3 publication gates remain open. No release marker or production service changed.

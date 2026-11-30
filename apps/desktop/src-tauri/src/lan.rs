@@ -91,6 +91,61 @@ impl Default for Snapshot {
     }
 }
 
+/// Local support evidence is an explicit allowlist, never a serialized
+/// Snapshot. The latter contains keys, paths, catalog and peer details.
+#[derive(Debug,Serialize)]
+struct SessionEvidence{
+    slot:Option<u8>,stage:Stage,profile:Profile,active:bool,worker_running:bool,
+    input_release_observed:bool,extended:bool,privacy_paused:bool,service_running:bool,
+    route:Option<&'static str>,decoded_fps:Option<f64>,decoded_bps:Option<u64>,
+    network_bps:Option<u64>,rtt_ms:Option<u32>,loss_pct:Option<f64>,
+    transfer_done:Option<u64>,transfer_total:Option<u64>,transfer_verified:bool,
+    transfer_paused:bool,checkpoint_saved:Option<u64>,resume_offset:Option<u64>,
+}
+impl SessionEvidence{
+    fn from_snapshot(s:&Snapshot,slot:Option<u8>,worker_running:bool)->Self{
+        // No current-throughput claim: these are last reported measurements.
+        // Inactive snapshots retain transfer receipts, not live network data.
+        let connected=s.stage==Stage::Connected&&s.active;
+        let (done,total)=match(s.transfer_done,s.transfer_total){
+            (Some(d),Some(t)) if d<=t&&t<=remote_ex_desktop_features::exchange::MAX_FILE=>(Some(d),Some(t)),
+            _=>(None,None),
+        };
+        Self{slot,stage:s.stage,profile:s.profile,active:s.active,worker_running,
+            input_release_observed:s.input_released,extended:s.extended,privacy_paused:s.privacy_paused,service_running:s.service_running,
+            route:if connected{match s.route_type.as_deref(){Some("direct")=>Some("direct"),Some("relay")=>Some("relay"),_=>None}}else{None},
+            decoded_fps:s.decoded_fps.filter(|v|connected&&v.is_finite()&&(0.0..=120.0).contains(v)),
+            decoded_bps:s.decoded_bps.filter(|v|connected&&*v<=20_000_000_000),
+            network_bps:s.network_bps.filter(|v|connected&&*v<=100_000_000_000),
+            rtt_ms:s.rtt_ms.filter(|v|connected&&*v<=120_000),
+            loss_pct:s.loss_pct.filter(|v|connected&&v.is_finite()&&(0.0..=100.0).contains(v)),
+            transfer_done:done,transfer_total:total,transfer_verified:s.transfer_verified,
+            transfer_paused:s.active&&s.transfer_paused,
+            checkpoint_saved:s.checkpoint_saved.filter(|v|*v>0&&*v<=remote_ex_desktop_features::exchange::MAX_FILE),
+            resume_offset:s.resume_offset.filter(|v|*v>0&&*v<=remote_ex_desktop_features::exchange::MAX_FILE)}
+    }
+}
+#[derive(Serialize)]
+pub struct SupportReport{
+    schema:u32,app_version:&'static str,platform:&'static str,architecture:&'static str,
+    build_commit:Option<&'static str>,lan:SessionEvidence,routed:[SessionEvidence;3],
+    registration:crate::presence::SupportEvidence,
+}
+fn support_report(manager:&SessionManager,managers:&RoutedManagers,presence:&crate::presence::PresenceManager)->SupportReport{
+    let slots=locked(&managers.slots);
+    let routed=std::array::from_fn(|i|SessionEvidence::from_snapshot(&slots.sessions[i].snapshot(),Some(i as u8),slots.sessions[i].busy()));
+    SupportReport{schema:1,app_version:env!("CARGO_PKG_VERSION"),platform:std::env::consts::OS,architecture:std::env::consts::ARCH,
+        build_commit:option_env!("REMOTE_EX_BUILD_COMMIT").filter(|s|s.len()==40&&s.bytes().all(|b|b.is_ascii_hexdigit())),
+        lan:SessionEvidence::from_snapshot(&manager.snapshot(),None,manager.busy()),routed,registration:presence.support_evidence()}
+}
+#[tauri::command]
+pub fn session_support_report(window:WebviewWindow,manager:State<'_,SessionManager>,managers:State<'_,RoutedManagers>,presence:State<'_,crate::presence::PresenceManager>,confirmed:bool)->Result<SupportReport,String>{
+    require_main(&window)?;
+    if !confirmed{return Err("Explicit local diagnostic report request required".into());}
+    // Read-only, safe during a session; no new network or media activity.
+    Ok(support_report(&manager,&managers,&presence))
+}
+
 fn locked<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|p| p.into_inner())
 }
@@ -881,6 +936,12 @@ pub fn lan_status(window: WebviewWindow, manager: State<'_, SessionManager>) -> 
     require_main(&window)?; Ok(manager.snapshot())
 }
 #[tauri::command]
+pub fn lan_clear_finished(window:WebviewWindow,manager:State<'_,SessionManager>,confirmed:bool)->Result<Snapshot,String>{
+    require_main(&window)?;
+    if !confirmed{return Err("Explicit local result dismissal required".into());}
+    manager.clear_finished()
+}
+#[tauri::command]
 pub fn lan_prepare(window: WebviewWindow, manager: State<'_, SessionManager>, managers:State<'_,RoutedManagers>, role: String, address: String, preview: bool, profile: String, display_id: Option<u32>) -> Result<Snapshot, String> {
     require_main(&window)?;
     // Hold the routed registry lock across the LAN start to prevent races.
@@ -1143,6 +1204,31 @@ pub fn lan_disconnect(window: WebviewWindow, manager: State<'_, SessionManager>)
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn support_evidence_is_bounded_and_excludes_sensitive_snapshot_fields(){
+        let mut s=Snapshot{stage:Stage::Connected,active:true,profile:Profile::RoutedControl,
+            local_key:Some("SECRET_LOCAL_KEY".into()),detail:Some("SECRET_ERROR_PATH".into()),
+            device_id:Some("SECRET_DEVICE".into()),peer_id:Some("SECRET_PEER".into()),
+            server_scope:Some("SECRET_SERVER".into()),manage_token:Some("SECRET_TOKEN".into()),
+            catalog:vec![remote_ex_desktop_features::directory::Entry{parts:vec!["SECRET_FILENAME".into()],directory:false,size:42}],
+            stream_quality:Some("SECRET_FORMAT".into()),route_type:Some("SECRET_ROUTE".into()),
+            decoded_fps:Some(f64::NAN),network_bps:Some(u64::MAX),loss_pct:Some(101.0),
+            transfer_done:Some(9),transfer_total:Some(3),checkpoint_saved:Some(u64::MAX),
+            ..Snapshot::default()};
+        let report=SessionEvidence::from_snapshot(&s,Some(1),true);
+        let json=serde_json::to_string(&report).unwrap();
+        assert!(!json.contains("SECRET"));assert!(report.route.is_none());
+        assert!(report.decoded_fps.is_none()&&report.network_bps.is_none()&&report.loss_pct.is_none());
+        assert!(report.transfer_done.is_none()&&report.transfer_total.is_none()&&report.checkpoint_saved.is_none());
+        s.route_type=Some("relay".into());s.rtt_ms=Some(24);s.decoded_fps=Some(29.5);
+        let report=SessionEvidence::from_snapshot(&s,Some(1),true);
+        assert_eq!(report.route,Some("relay"));assert_eq!(report.rtt_ms,Some(24));assert_eq!(report.decoded_fps,Some(29.5));
+        s.stage=Stage::Failed;s.active=false;
+        let ended=SessionEvidence::from_snapshot(&s,Some(1),false);
+        assert!(ended.route.is_none()&&ended.rtt_ms.is_none()&&ended.decoded_fps.is_none());
+        let all=support_report(&SessionManager::default(),&RoutedManagers::default(),&crate::presence::PresenceManager::default());
+        let json=serde_json::to_value(all).unwrap();assert_eq!(json["routed"].as_array().unwrap().len(),3);assert_eq!(json["schema"],1);
+    }
     #[test]
     fn clear_finished_preserves_active_and_drops_terminal_results(){
         let manager=SessionManager::default();

@@ -68,7 +68,13 @@ async fn worker(inner:Arc<Mutex<Inner>>,endpoint:Endpoint,persistent:bool,reconn
         }
     }).await
 }
+#[derive(Serialize)]
+pub(crate) struct SupportEvidence{stage:Stage,active:bool,retries:u8,heartbeats:u32,declined_requests:u32}
 impl PresenceManager{
+    pub(crate) fn support_evidence(&self)->SupportEvidence{
+        let inner=locked(&self.inner);let s=&inner.snapshot;
+        SupportEvidence{stage:s.stage,active:s.active,retries:s.retries,heartbeats:s.heartbeats,declined_requests:s.declined_requests}
+    }
     fn snapshot(&self)->Snapshot{locked(&self.inner).snapshot.clone()}
     fn start(&self,url:&str,server_id:&str,development:bool,persistent:bool,storage_consent:bool,reconnect:bool,ca_path:Option<String>)->Result<Snapshot,String>{
         if development&&ca_path.is_some(){return Err("Private CA requires WSS".into());}

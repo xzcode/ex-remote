@@ -6,7 +6,7 @@ type Profile={label:string;url:string;server_id:string};
 const props=defineProps<{t:(key:TextKey)=>string;disabled:boolean;url:string;serverId:string}>();
 const emit=defineEmits<{apply:[profile:Profile]}>();
 const native=isTauri(),rows=ref<Profile[]>([]),selected=ref(""),label=ref(""),confirmSave=ref(false),confirmRemove=ref(false),busy=ref(false),error=ref("");
-let disposed=false;
+let disposed=false,loaded=false;
 const original=ref<Profile|null>(null),editLabel=ref(""),editUrl=ref(""),editConfirmed=ref(false);
 const canEdit=computed(()=>native&&!props.disabled&&!busy.value&&!!original.value&&editConfirmed.value&&editLabel.value.trim().length>0&&editUrl.value.trim().startsWith("wss://"));
 function cancelEdit(){original.value=null;editLabel.value="";editUrl.value="";editConfirmed.value=false;}
@@ -23,7 +23,7 @@ async function task(fn:()=>Promise<Profile[]>){
  catch(e){if(!disposed)error.value=String(e);}
  finally{if(!disposed)busy.value=false;}
 }
-function refresh(){return task(()=>invoke<Profile[]>("server_profiles_list"));}
+function refresh(){return task(async()=>{const data=await invoke<Profile[]>("server_profiles_list");loaded=true;return data;});}
 function save(){
  if(!canSave.value)return;
  const p={label:label.value.trim(),url:props.url.trim(),server_id:props.serverId.trim().toLowerCase()};
@@ -36,7 +36,7 @@ function saveEdit(){
  return task(async()=>{const rows=await invoke<Profile[]>("server_profile_edit",{previous,profile,confirmed:true});if(!disposed)cancelEdit();return rows;});
 }
 function remove(){const p=chosen.value;if(!p||!confirmRemove.value||props.disabled||busy.value)return;return task(()=>invoke<Profile[]>("server_profile_remove",{serverId:p.server_id,confirmed:true}));}
-onMounted(()=>void refresh());onBeforeUnmount(()=>{disposed=true;});
+onMounted(()=>void refresh());watch(()=>props.disabled,disabled=>{if(!disabled&&!loaded)void refresh();});onBeforeUnmount(()=>{disposed=true;});
 </script>
 <template>
  <details class="server-profiles">
