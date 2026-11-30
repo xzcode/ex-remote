@@ -1,5 +1,7 @@
 # Remote EX
 
+<img src="assets/ex-brand/icon.png" width="80" height="80" alt="Remote EX logo" />
+
 跨平台、可私有化部署的远程桌面工具。Remote EX 自主研发客户端、服务端和业务协议，使用成熟底层库，不基于 RustDesk 等完整产品进行 fork。
 
 **当前状态：已发布 [v0.1.0-alpha.2](https://github.com/xzcode/remote-ex/releases/tag/v0.1.0-alpha.2)（6a42d6e），七项 CI 全部通过，三平台六种安装/便携档案及两份校验记录已上传。M8 计划内功能已实现，e45cf15 八项跨平台 CI 通过；M9 计划内功能已实现，1a00782 四项跨平台 CI 通过；M10 计划内交付功能已实现（首次使用、平台检查、离线核验、安装自检、发行审查），最新安装器 CI 待验。alpha.3 未发布，真实设备、签名及分发审查仍未关闭。**

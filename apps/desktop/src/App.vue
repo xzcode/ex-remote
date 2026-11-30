@@ -152,7 +152,7 @@ function reviewDevice(peer:Target){
 <template>
   <div class="app-shell">
     <aside class="sidebar">
-      <header class="brand"><span class="brand-icon"><WorkspaceIcon name="remote"/></span><div><strong>Remote EX</strong><small>{{ t("development") }}</small></div></header>
+      <header class="brand"><span class="brand-icon" style="background:none;border:0;padding:0;box-shadow:none"><img src="/ex-brand.png" alt="" style="width:100%;height:100%;object-fit:contain;display:block;background:none;border:0;padding:0;box-shadow:none" /></span><div><strong>Remote EX</strong><small>{{ t("development") }}</small></div></header>
       <nav :aria-label="t('workspace')">
         <template v-for="group in (['workspace','management'] as const)" :key="group">
           <div class="nav-group">{{ t(group) }}</div>

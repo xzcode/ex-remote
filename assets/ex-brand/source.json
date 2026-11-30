@@ -1,0 +1,72 @@
+{
+  "brand_version": "1.0",
+  "revision": "v1.0.0-rollout.1",
+  "repository": "xzcode/ex-brand",
+  "commit": "7086bb1e6c74a72b023703cd52630376118e7777",
+  "product": "remote-ex",
+  "native_sha256": "247ff1627728eb5c47db3a6b58f922dc49b17dad0add1c00a710e67a2e6ae854",
+  "quality": "approved source-derived raster exports; not native HD",
+  "files": {
+    "assets/ex-brand/icon.png": {
+      "sha256": "247ff1627728eb5c47db3a6b58f922dc49b17dad0add1c00a710e67a2e6ae854",
+      "source": "icons/remote-ex/native.png"
+    },
+    "apps/desktop/src-tauri/icons/32x32.png": {
+      "sha256": "41e350e8c5f4e0d719248e29c84e43b5b680e1c89f4b9c5662fa8d0a12ab7eb5",
+      "source": "icons/remote-ex/32.png"
+    },
+    "apps/desktop/src-tauri/icons/128x128.png": {
+      "sha256": "dbb30aae44aa25c6893573716d87f0c0f5f90d65a8dd3bad04a44eeed03b9980",
+      "source": "icons/remote-ex/128.png"
+    },
+    "apps/desktop/src-tauri/icons/128x128@2x.png": {
+      "sha256": "ac9bd9dafeefa5e49651af6b353261b080238dff3463c15a9a704a78ca979fac",
+      "source": "icons/remote-ex/256.png"
+    },
+    "apps/desktop/src-tauri/icons/icon.ico": {
+      "sha256": "9a53354159fc67b0a76098dfeb29d7eb8031def1fcffc9174cc9c565dd540f96",
+      "source": "icons/remote-ex/icon.ico"
+    },
+    "apps/desktop/src-tauri/icons/icon.icns": {
+      "sha256": "7886c13512a53b446eca9b416cd46ab529b71f21323f19a999f585da440b954e",
+      "source": "icons/remote-ex/icon.icns"
+    },
+    "apps/desktop/src-tauri/icons/icon.png": {
+      "sha256": "41e350e8c5f4e0d719248e29c84e43b5b680e1c89f4b9c5662fa8d0a12ab7eb5",
+      "source": "icons/remote-ex/32.png"
+    },
+    "apps/desktop/public/ex-brand.png": {
+      "sha256": "247ff1627728eb5c47db3a6b58f922dc49b17dad0add1c00a710e67a2e6ae854",
+      "source": "icons/remote-ex/native.png"
+    },
+    "apps/web/public/ex-brand.png": {
+      "sha256": "247ff1627728eb5c47db3a6b58f922dc49b17dad0add1c00a710e67a2e6ae854",
+      "source": "icons/remote-ex/native.png"
+    },
+    "apps/mobile/android/app/src/main/res/mipmap-mdpi/ex_brand_launcher.png": {
+      "sha256": "5e4903833b56c4c1f9d2d287bea3f1e42d648365d241aae7f332257dfad5a89f",
+      "source": "Android launcher density export from locked native PNG"
+    },
+    "apps/mobile/android/app/src/main/res/mipmap-hdpi/ex_brand_launcher.png": {
+      "sha256": "2237f85eb54171ee3e35c308278d6e7835a79eec8159255b87dea667cc539f1d",
+      "source": "Android launcher density export from locked native PNG"
+    },
+    "apps/mobile/android/app/src/main/res/mipmap-xhdpi/ex_brand_launcher.png": {
+      "sha256": "1e488e6fc5b28e3c499f52d2fe9c9f436756b3d8901fed735db8eae6bb0df000",
+      "source": "Android launcher density export from locked native PNG"
+    },
+    "apps/mobile/android/app/src/main/res/mipmap-xxhdpi/ex_brand_launcher.png": {
+      "sha256": "f078464942dd2fb1981b3d6154fec75ba8be8b5e0ce69519ae3277b0417eacab",
+      "source": "Android launcher density export from locked native PNG"
+    },
+    "apps/mobile/android/app/src/main/res/mipmap-xxxhdpi/ex_brand_launcher.png": {
+      "sha256": "16e19d37d1d9ca8a19ae6d6597eed57f71644340dff36cb94cf1a9294650e0b2",
+      "source": "Android launcher density export from locked native PNG"
+    },
+    "apps/mobile/ios/Assets.xcassets/AppIcon.appiconset/AppIcon.png": {
+      "sha256": "27321b617d70d1ea9dbd541e68aeb18e2fdbb061ee50a27d6e3773d7e297984f",
+      "source": "iOS opaque export: same locked artwork with dark transparent-canvas matte"
+    }
+  },
+  "notes": "All product logos use the same locked artwork. Existing system status/notification glyphs are not product logos. Android and iOS launcher resources are source-wired; actual mobile packaging/display remains to be tested."
+}
