@@ -9,6 +9,7 @@ import android.os.SystemClock;
 import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.WebView;
+import android.widget.Button;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -52,6 +53,33 @@ public final class OfflineSmoke extends Instrumentation {
     }
     private WebView web(Activity a) throws Exception {
         return main(() -> findWeb(a.findViewById(android.R.id.content)));
+    }
+    private static Button findRetry(View v,String label){
+        if(v instanceof Button && label.contentEquals(((Button)v).getText()))return (Button)v;
+        if(v instanceof ViewGroup){
+            ViewGroup group=(ViewGroup)v;
+            for(int i=0;i<group.getChildCount();i++){
+                Button button=findRetry(group.getChildAt(i),label);
+                if(button!=null)return button;
+            }
+        }
+        return null;
+    }
+    private WebView recoverBlockedPage(Activity a,WebView old) throws Exception {
+        // Test-only navigation to a deliberately absent same-origin path.
+        // The production asset allowlist must return 403 and detach the WebView.
+        main(()->{old.loadUrl("https://appassets.androidplatform.net/offline-test-not-allowed.html");return null;});
+        until(()->web(a)==null && main(()->findRetry(a.findViewById(android.R.id.content),a.getString(R.string.retry_controller))!=null),15,
+            "Blocked main page did not show native recovery");
+        main(()->{
+            Button retry=findRetry(a.findViewById(android.R.id.content),a.getString(R.string.retry_controller));
+            require(retry!=null&&retry.isEnabled(),"Manual recovery unavailable");
+            require(retry.performClick(),"Manual recovery action failed");return null;
+        });
+        WebView fresh=landing(a);
+        require(fresh!=old,"Recovery reused failed WebView");
+        progress("native_recovery_verified");
+        return fresh;
     }
     private Activity launch() {
         Intent i = new Intent(Intent.ACTION_MAIN);
@@ -142,6 +170,8 @@ public final class OfflineSmoke extends Instrumentation {
         try {
             WebView first = landing(a);
             if(!lastSupported){
+                first=recoverBlockedPage(a,first);
+                require(!lastSupported,"Legacy recovery unexpectedly enabled unsupported capabilities");
                 progress("legacy_identity_refusal");
                 navigate(first, IDENTITY);
                 require(yes(first, "document.querySelector('#identity-status').dataset.state==='unsupported' && document.querySelector('#identity-create').disabled && !document.querySelector('#device-id').value && document.querySelector('#identity-support').textContent.includes('NotSupportedError')"), "Legacy identity creation not blocked");
@@ -156,6 +186,10 @@ public final class OfflineSmoke extends Instrumentation {
             js(first, "document.querySelector('#identity-create').click(); true");
             saved = identity(first);
             progress("identity_created");
+            first=recoverBlockedPage(a,first);
+            require(lastSupported,"Recovered WebView lost required capabilities");
+            navigate(first,IDENTITY);
+            require(saved.equals(identity(first)),"Native recovery replaced the enrolled identity");
             // Ordinary foreground transition, not a fabricated lifecycle callback.
             main(() -> {
                 Intent home = new Intent(Intent.ACTION_MAIN);
@@ -195,8 +229,8 @@ public final class OfflineSmoke extends Instrumentation {
             require("legacy".equals(expectation)||"supported".equals(expectation),"Invalid runtime expectation");
             boolean supported=fullSmoke();
             result.putString("stream", supported
-                ? "\nPASS REMOTE EX ANDROID OFFLINE RUNTIME: installed WebView, secure origin, crypto/WASM capabilities, persistent identity, background destruction, fresh landing, explicit deletion\n"
-                : "\nPASS REMOTE EX ANDROID LEGACY REFUSAL: known missing Ed25519; connection and identity creation blocked; controller unavailable\n");
+                ? "\nPASS REMOTE EX ANDROID OFFLINE RUNTIME: installed WebView, secure origin, crypto/WASM capabilities, persistent identity, native failure recovery, background destruction, fresh landing, explicit deletion\n"
+                : "\nPASS REMOTE EX ANDROID LEGACY REFUSAL: known missing Ed25519; connection and identity creation blocked; native failure recovery verified; controller unavailable\n");
             finish(Activity.RESULT_OK, result);
         } catch (Throwable e) {
             result.putString("stream", "\nFAIL REMOTE EX ANDROID OFFLINE RUNTIME: " + e.getClass().getSimpleName() + ": " + e.getMessage() + "\n");

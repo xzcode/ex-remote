@@ -2,4 +2,7 @@
 <resources>
     <string name="configuration_unavailable">Bundled client configuration unavailable.</string>
     <string name="renderer_stopped">WebView stopped. Reopen the application to start a fresh session.</string>
+    <string name="retry_controller">Try again</string>
+    <string name="webview_unavailable">The system WebView could not start. Update or enable Android System WebView or Chrome using your device’s official update channel.</string>
+    <string name="load_failed">The bundled controller page could not load. Try opening the controller again.</string>
 </resources>

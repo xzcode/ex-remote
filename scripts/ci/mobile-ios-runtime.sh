@@ -23,23 +23,18 @@ except subprocess.TimeoutExpired:
 PY
 }
 mark list-devices
-device="$(simctl 45 list devices available -j | python3 -c '
-import json,sys
-d=json.load(sys.stdin)["devices"]
-def version(k):
-    return tuple(int(x) for x in k.rsplit("iOS-",1)[-1].split("-") if x.isdigit())
-for runtime in sorted((k for k in d if "iOS-" in k),key=version,reverse=True):
-    for v in d[runtime]:
-        if v.get("isAvailable") and v.get("name","").startswith("iPhone") and v.get("state")=="Shutdown":
-            print(v["udid"]);sys.exit(0)
-raise SystemExit("No available shutdown iPhone simulator")
-')"
+# Cold simulator runtime mounts can delay the first simctl call.
+device="$(simctl 180 list devices available -j | python3 scripts/ci/select-ios-device.py)"
 test -n "$device"
 cleanup() {
     local rc=$?
     trap - EXIT INT TERM
     set +e
-    if [[ "$rc" != 0 ]]; then printf 'FAIL REMOTE EX IOS PHASE: %s (exit %s)\n' "$phase" "$rc"; fi
+    if [[ "$rc" != 0 ]]; then
+        printf 'FAIL REMOTE EX IOS PHASE: %s (exit %s)\n' "$phase" "$rc"
+        simctl 15 list devices available | grep -F "$device" || true
+        simctl 15 spawn "$device" launchctl list 2>/dev/null | grep -Ei 'springboard|installd|launchservices' | head -n 15 || true
+    fi
     simctl 15 terminate "$device" "$bundle" >/dev/null 2>&1 || true
     simctl 20 uninstall "$device" "$bundle" >/dev/null 2>&1 || true
     simctl 45 shutdown "$device" >/dev/null 2>&1 || true
@@ -52,11 +47,33 @@ mark boot
 simctl 90 boot "$device"
 mark bootstatus
 simctl 600 bootstatus "$device" -b
+mark framework-ready
+# Booted alone is not proof that LaunchServices and install services respond.
+# Require three consecutive successful real service queries before installing.
+stable=0
+for _ in $(seq 1 9); do
+    if simctl 15 spawn "$device" launchctl list >/dev/null 2>&1 &&
+        apps="$(simctl 20 listapps "$device" 2>/dev/null)" &&
+        grep -Fq 'com.apple.Preferences' <<<"$apps"; then
+        stable=$((stable+1))
+        printf 'REMOTE EX IOS FRAMEWORK: stable=%s/3\n' "$stable"
+        if ((stable>=3)); then break; fi
+    else
+        stable=0
+        printf '%s\n' 'REMOTE EX IOS FRAMEWORK: waiting for app services'
+    fi
+    sleep 4
+done
+if ((stable<3)); then echo "iOS application services not ready"; exit 1; fi
 mark install
-simctl 90 install "$device" "$app"
+simctl 120 install "$device" "$app"
+mark verify-install
+container="$(simctl 30 get_app_container "$device" "$bundle" app)"
+test -n "$container"
+test -f "$container/RemoteEX"
 launch_check() {
     local result pid
-    result="$(simctl 45 launch "$device" "$bundle")"
+    result="$(simctl 60 launch "$device" "$bundle")"
     pid="$(printf '%s\n' "$result" | awk -v app="$bundle:" '$1 == app && $2 ~ /^[0-9]+$/ {print $2}')"
     test -n "$pid"
     for _ in 1 2 3; do

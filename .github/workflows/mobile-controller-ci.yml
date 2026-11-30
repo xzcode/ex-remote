@@ -16,6 +16,7 @@ on:
       - 'scripts/ci/android-storage-kib.py'
       - 'scripts/ci/select-android-image.py'
       - 'scripts/ci/mobile-ios-runtime.sh'
+      - 'scripts/ci/select-ios-device.py'
       - '.github/workflows/mobile-controller-ci.yml'
   workflow_dispatch:
 permissions:
@@ -151,8 +152,10 @@ jobs:
           bash scripts/ci/mobile-android-runtime.sh
 
   ios:
-    runs-on: macos-latest
-    timeout-minutes: 30
+    # Separate the simulator smoke from the moving macos-latest image.
+    # This standard Arm64 runner has a reviewed older iOS runtime.
+    runs-on: macos-15
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
       - name: Check offline and configured iOS manifests
@@ -179,11 +182,14 @@ jobs:
               else: raise AssertionError("overwrite accepted")
           PY
           python3 scripts/ci/test-native-mobile-locales.py
+          python3 scripts/ci/select-ios-device.py --self-test
           for strings in apps/mobile/ios/*.lproj/Localizable.strings; do plutil -lint "$strings"; done
           plutil -lint apps/mobile/ios/Info.plist
           plutil -lint apps/mobile/ios/RemoteEX.xcodeproj/project.pbxproj
       - name: Build unsigned offline simulator app
         run: |
+          uname -m
+          xcodebuild -version
           xcodebuild -project apps/mobile/ios/RemoteEX.xcodeproj -scheme RemoteEX -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build/ios-derived CODE_SIGNING_ALLOWED=NO build
           test -f build/ios-derived/Build/Products/Debug-iphonesimulator/RemoteEX.app/RemoteEX
       - name: Inspect simulator candidate
@@ -209,5 +215,5 @@ jobs:
           retention-days: 14
 
       - name: iOS actual offline install and launch on disposable simulator
-        timeout-minutes: 18
+        timeout-minutes: 24
         run: bash scripts/ci/mobile-ios-runtime.sh

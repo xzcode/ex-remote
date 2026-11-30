@@ -11,7 +11,7 @@ ios = root / "apps/mobile/ios"
 langs = ("en", "zh-Hans", "de", "fr", "es", "pt", "ja", "ko")
 java = (android / "java/com/remoteex/mobile/MainActivity.java").read_text(encoding="utf-8")
 android_keys = set(re.findall(r"R\.string\.(\w+)", java))
-assert android_keys == {"configuration_unavailable", "renderer_stopped"}
+assert android_keys == {"configuration_unavailable", "renderer_stopped", "retry_controller", "webview_unavailable", "load_failed"}
 swift = (ios / "RemoteEX.swift").read_text(encoding="utf-8")
 ios_keys = set(re.findall(r'NSLocalizedString\("(\w+)"', swift))
 assert len(ios_keys) == 11

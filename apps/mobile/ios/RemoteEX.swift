@@ -197,4 +197,9 @@ final class Controller: UIViewController, WKNavigationDelegate, WKUIDelegate {
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
         if webView === web { stop(NSLocalizedString("load_failed", comment: "")) }
     }
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        // A committed navigation can fail too. Do not leave an inert or
+        // stale web surface visible; reopening always needs a local action.
+        if webView === web { stop(NSLocalizedString("load_failed", comment: "")) }
+    }
 }

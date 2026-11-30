@@ -2,4 +2,7 @@
 <resources>
     <string name="configuration_unavailable">内蔵クライアントの設定を利用できません。</string>
     <string name="renderer_stopped">WebView が停止しました。アプリを開き直して新しいセッションを開始してください。</string>
+    <string name="retry_controller">再試行</string>
+    <string name="webview_unavailable">システム WebView を起動できませんでした。端末の公式更新チャネルから Android System WebView または Chrome を有効化または更新してください。</string>
+    <string name="load_failed">内蔵コントローラーのページを読み込めませんでした。もう一度お試しください。</string>
 </resources>

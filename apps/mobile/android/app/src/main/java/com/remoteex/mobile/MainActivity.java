@@ -1,7 +1,8 @@
 package com.remoteex.mobile;
 
 import android.app.Activity;
-import android.graphics.Color;
+import android.util.TypedValue;
+import android.view.Gravity;
 import android.net.Uri;
 import android.net.http.SslError;
 import android.os.Bundle;
@@ -12,11 +13,15 @@ import android.webkit.RenderProcessGoneDetail;
 import android.webkit.SslErrorHandler;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceError;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import org.json.JSONObject;
 import java.io.ByteArrayInputStream;
@@ -44,20 +49,52 @@ public final class MainActivity extends Activity {
     private FrameLayout root;
     private WebView web;
     private Map<String,String> headers;
+    private boolean resumed=false;
     @Override public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         root = new FrameLayout(this);
-        root.setBackgroundColor(Color.WHITE);
+        TypedValue background=new TypedValue();
+        if(getTheme().resolveAttribute(android.R.attr.colorBackground,background,true)){
+            root.setBackgroundColor(background.data);
+        }
         root.setOnApplyWindowInsetsListener((v,insets) -> {
             v.setPadding(insets.getSystemWindowInsetLeft(),insets.getSystemWindowInsetTop(),insets.getSystemWindowInsetRight(),insets.getSystemWindowInsetBottom());
             return insets.consumeSystemWindowInsets();
         });
         setContentView(root);
     }
-    private void error(String text) {
+    private int dp(int value){return Math.round(value*getResources().getDisplayMetrics().density);}
+    private void error(int message) {
+        // No WebView survives a failure. Recovery is an explicit local action
+        // that opens the fixed landing page; it never reconnects a peer.
+        if(!resumed||isFinishing()||isDestroyed())return;
         root.removeAllViews();
-        TextView label=new TextView(this);label.setText(text);label.setPadding(24,24,24,24);root.addView(label);
+        ScrollView scroll=new ScrollView(this);
+        scroll.setFillViewport(true);
+        LinearLayout panel=new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setGravity(Gravity.CENTER_VERTICAL);
+        panel.setPadding(dp(24),dp(24),dp(24),dp(24));
+        TextView title=new TextView(this);
+        title.setText("Remote EX");title.setTextSize(22);
+        TextView label=new TextView(this);
+        label.setText(message);label.setTextSize(16);
+        label.setPadding(0,dp(12),0,dp(20));
+        label.setAccessibilityLiveRegion(android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        Button retry=new Button(this);
+        retry.setText(R.string.retry_controller);
+        retry.setMinHeight(dp(48));
+        retry.setOnClickListener(v->{if(resumed&&web==null)start();});
+        panel.addView(title);
+        panel.addView(label);
+        panel.addView(retry,new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT));
+        scroll.addView(panel,new ScrollView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT));
+        root.addView(scroll,new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.MATCH_PARENT));
+    }
+    private void loadFailed(WebView source){
+        // Defer destruction until the navigation callback has returned.
+        root.post(()->{if(resumed&&web==source){destroyClient();error(R.string.load_failed);}});
     }
     private Map<String,String> loadHeaders() throws Exception {
         try(InputStream stream=getAssets().open("headers.json")){
@@ -94,8 +131,12 @@ public final class MainActivity extends Activity {
         try{return response(type,200,"OK",getAssets().open(name));}catch(Exception e){return denied();}
     }
     private void start(){
-        if(web!=null)return;
-        try{headers=loadHeaders();}catch(Exception e){error(getString(R.string.configuration_unavailable));return;}
+        if(!resumed||isFinishing()||isDestroyed()||web!=null)return;
+        try{headers=loadHeaders();}catch(Exception e){error(R.string.configuration_unavailable);return;}
+        try{startClient();}
+        catch(RuntimeException e){destroyClient();error(R.string.webview_unavailable);}
+    }
+    private void startClient(){
         final WebView w=new WebView(this);
         web=w;
         WebView.setWebContentsDebuggingEnabled(false);
@@ -121,8 +162,14 @@ public final class MainActivity extends Activity {
             }
             @Override public WebResourceResponse shouldInterceptRequest(WebView view,WebResourceRequest request){return asset(request);}
             @Override public void onReceivedSslError(WebView view,SslErrorHandler handler,SslError error){handler.cancel();}
+            @Override public void onReceivedError(WebView view,WebResourceRequest request,WebResourceError failure){
+                if(request.isForMainFrame())loadFailed(view);
+            }
+            @Override public void onReceivedHttpError(WebView view,WebResourceRequest request,WebResourceResponse failure){
+                if(request.isForMainFrame())loadFailed(view);
+            }
             @Override public boolean onRenderProcessGone(WebView view,RenderProcessGoneDetail detail){
-                if(web==view){destroyClient();error(getString(R.string.renderer_stopped));}
+                if(web==view){destroyClient();error(R.string.renderer_stopped);}
                 return true;
             }
         });
@@ -134,12 +181,19 @@ public final class MainActivity extends Activity {
     private void destroyClient(){
         WebView w=web;web=null;
         if(w==null)return;
-        root.removeView(w);w.stopLoading();w.onPause();w.destroy();
+        root.removeView(w);
+        // A partially initialized or terminated renderer can reject these
+        // calls. Detach it first and attempt destruction independently.
+        try{w.stopLoading();}catch(RuntimeException ignored){}
+        try{w.onPause();}catch(RuntimeException ignored){}
+        // Do not conceal a failed destroy: normal Activity execution must
+        // not continue as if cleanup succeeded.
+        w.destroy();
         // Origin-local IndexedDB remains. No session is automatically restored.
     }
-    @Override protected void onResume(){super.onResume();start();}
-    @Override protected void onPause(){destroyClient();super.onPause();}
-    @Override protected void onDestroy(){destroyClient();super.onDestroy();}
+    @Override protected void onResume(){super.onResume();resumed=true;start();}
+    @Override protected void onPause(){resumed=false;destroyClient();super.onPause();}
+    @Override protected void onDestroy(){resumed=false;destroyClient();super.onDestroy();}
     @Override public void onBackPressed(){
         if(web!=null&&!HOME.equals(web.getUrl())){destroyClient();start();return;}
         super.onBackPressed();

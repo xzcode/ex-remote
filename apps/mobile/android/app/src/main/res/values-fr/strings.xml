@@ -2,4 +2,7 @@
 <resources>
     <string name="configuration_unavailable">La configuration du client intégré est indisponible.</string>
     <string name="renderer_stopped">WebView a été arrêté. Rouvrez l’application pour démarrer une nouvelle session.</string>
+    <string name="retry_controller">Réessayer</string>
+    <string name="webview_unavailable">Le WebView système n’a pas pu démarrer. Activez ou mettez à jour Android System WebView ou Chrome via le canal officiel de votre appareil.</string>
+    <string name="load_failed">La page intégrée du contrôleur n’a pas pu être chargée. Réessayez.</string>
 </resources>

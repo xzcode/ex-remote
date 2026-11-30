@@ -123,19 +123,20 @@ mark emulator-start
 # than the legacy image's 120-second ADB deadline. Allocate a bounded
 # resource budget and distinguish ADB availability from Android boot.
 if [[ "$expectation" = supported ]]; then
-    # The 36.1 supported lane crashed in graphics initialization with the
-    # direct SwiftShader backend (hasReadColorBufferDma assertion).
-    # Use the official ANGLE-backed software mode for the next candidate.
-    # Keep all framework, installation and WebCrypto gates unchanged.
+    # 36.1 failed with the same guest graphics assertion under both
+    # SwiftShader and swangle. Retain swangle and vary only the optional
+    # Vulkan feature, using the documented emulator troubleshooting option.
+    # This affects the disposable emulator, not app or WebView security.
     gpu=swangle
     boot_budget=420
-    emulator_resources=(-memory 4096 -cores 4 -partition-size "$data_mb")
+    emulator_resources=(-memory 4096 -cores 4 -partition-size "$data_mb" -feature -Vulkan)
 else
     gpu=swiftshader_indirect
     boot_budget=270
     emulator_resources=()
 fi
 printf 'REMOTE EX ANDROID BOOT: gpu=%s budget=%ss\n' "$gpu" "$boot_budget"
+bounded 15s "$ANDROID_HOME/emulator/emulator" -version
 bounded 15s "$ANDROID_HOME/emulator/emulator" -accel-check
 bounded 15s adb start-server
 started=$SECONDS
@@ -185,9 +186,22 @@ framework_end=$((SECONDS+160))
 required_stable=8
 stable_pid=
 stable_count=0
+last_seen_pid=
+restarts=0
 while ((SECONDS<framework_end)); do
     kill -0 "$emulator_pid" || exit 1
     pid="$(adb_run 5s shell pidof system_server 2>/dev/null | tr -d '\r' || true)"
+    if [[ "$pid" =~ ^[0-9]+$ ]]; then
+        if [[ -n "$last_seen_pid" && "$last_seen_pid" != "$pid" ]]; then restarts=$((restarts+1)); fi
+        last_seen_pid="$pid"
+        if [[ "$expectation" = supported ]] && ((restarts>=3)); then
+            crash="$(adb_run 8s logcat -d -b crash -t 120 2>/dev/null || true)"
+            if grep -Fq 'hasReadColorBufferDma' <<<"$crash"; then
+                echo "Android graphics framework repeatedly restarted before application installation"
+                exit 1
+            fi
+        fi
+    fi
     if [[ "$pid" =~ ^[0-9]+$ ]] &&
         [[ "$(adb_run 5s shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" = 1 ]] &&
         adb_run 8s shell pm path android 2>/dev/null | grep -q '^package:' &&
@@ -267,7 +281,7 @@ install_candidate "$testapk"
 adb_run 10s shell df -k /data
 mark instrumentation
 set +e
-adb_run 220s shell am instrument -w -r -e expectation "$expectation" com.remoteex.mobile.test/com.remoteex.mobile.OfflineSmoke | tee "$result"
+adb_run 270s shell am instrument -w -r -e expectation "$expectation" com.remoteex.mobile.test/com.remoteex.mobile.OfflineSmoke | tee "$result"
 status=$?
 set -e
 adb_run 10s logcat -d -s RemoteEXOfflineSmoke:I '*:S' | tail -n 18 || true

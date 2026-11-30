@@ -2,4 +2,7 @@
 <resources>
     <string name="configuration_unavailable">内置客户端配置不可用。</string>
     <string name="renderer_stopped">WebView 已停止，请重新打开应用以开始新会话。</string>
+    <string name="retry_controller">重试</string>
+    <string name="webview_unavailable">系统 WebView 无法启动。请通过设备官方更新渠道启用或更新 Android System WebView 或 Chrome。</string>
+    <string name="load_failed">内置控制端页面无法加载，请重试。</string>
 </resources>
