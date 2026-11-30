@@ -91,3 +91,9 @@ See the [official Releases page](https://github.com/xzcode/remote-ex/releases) f
 
 
 The alpha.2 release is now published; see the verified record in PREVIEW_RELEASE.md. M6 features below are newer source candidates, not present in the existing alpha.2 binaries.
+
+## 11. M7 desktop release readiness and update panel
+
+The updated desktop release panel identifies the local platform/architecture and labels matching installer and portable packages separately. File verification records the result per asset for the current checked release only; changing release channel or refreshing metadata clears results. Canceling the file picker does not count as verification. No background update check, automatic installation or publisher-signature assertion. The panel also opens the existing fixed official installation guide.
+
+The prepared alpha.3 preview is desktop-only (not yet published). The same-commit gate now requires eight workflows, including the built workspace visual acceptance. See PREVIEW_RELEASE.md and the actual official Releases page; do not confuse Actions artifacts or mobile source code with published packages.

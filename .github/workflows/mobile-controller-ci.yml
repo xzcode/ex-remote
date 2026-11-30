@@ -133,6 +133,10 @@ jobs:
           cmdline-tools-version: '12266719'
           packages: 'platform-tools'
           log-accepted-android-sdk-licenses: 'false'
+      - name: Install emulator host runtime dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libpulse0
       - uses: actions/download-artifact@v4
         with:
           name: Remote-EX-Android-offline-debug-candidate

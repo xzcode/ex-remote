@@ -8,6 +8,9 @@ on:
       - 'scripts/ci/test-catalog-view.mjs'
       - 'scripts/ci/test-transfer-progress.mjs'
       - '.github/workflows/workspace-ui-ci.yml'
+      - '.github/preview-release.json'
+      - '.github/release-notes/**'
+      - 'scripts/ci/check-preview-notes.py'
   workflow_dispatch:
 permissions:
   contents: read
@@ -31,6 +34,7 @@ jobs:
       - name: Check all eight desktop dictionaries and real catalog projection
         run: |
           python3 scripts/ci/check_locales.py
+          python3 scripts/ci/check-preview-notes.py
           node --experimental-strip-types scripts/ci/test-catalog-view.mjs
           node --experimental-strip-types scripts/ci/test-transfer-progress.mjs
       - name: Install pinned browser tooling

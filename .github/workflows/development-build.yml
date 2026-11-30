@@ -6,6 +6,8 @@ on:
     paths:
       - '.github/workflows/development-build.yml'
       - '.github/preview-release.json'
+      - 'apps/desktop/**'
+      - 'crates/desktop-features/**'
       - 'scripts/ci/install-gstreamer.*'
       - 'scripts/ci/check_bundle.py'
       - 'crates/media/src/bin/routed_session/viewer/**'

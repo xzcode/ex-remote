@@ -136,3 +136,13 @@ input:focus-visible,textarea:focus-visible,summary:focus-visible{outline:2px sol
 .transfer-metrics strong{font-size:13px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .transfer-task p{margin:0}
 @media(max-width:620px){.session-tabs button{padding:6px}.session-tab-title{font-size:12px}.transfer-metrics{grid-template-columns:1fr}}
+
+/* Release metadata is scoped to the checked channel and asset, not a
+   persistent installation or publisher trust decision. */
+.update-asset{display:grid;gap:9px;min-width:0;padding:13px;border:1px solid var(--border);border-radius:7px;background:var(--soft)}
+.update-asset-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.update-asset-heading>div{min-width:0}
+.update-asset-heading>span{flex-shrink:0;font-variant-numeric:tabular-nums}
+.update-asset .asset-name{font-size:12px;overflow-wrap:anywhere;margin-top:3px}
+.update-asset p{margin:0;overflow-wrap:anywhere}
+.update-help{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
