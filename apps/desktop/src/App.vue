@@ -28,6 +28,9 @@ const theme = ref<Theme>(preference("remote-ex.theme", ["system", "light", "gray
 const active = ref<Page>("remote");
 const lanActive = ref(false);
 const currentSlot=ref(0),slotActive=ref([false,false,false]);
+type SlotSummary={status:TextKey;mode:TextKey;active:boolean;percent:number|null};
+const slotSummary=ref<(SlotSummary|null)[]>([null,null,null]);
+const liveSlots=computed(()=>slotSummary.value.filter(s=>s?.active).length);
 const routedActive=computed(()=>slotActive.value.some(Boolean));
 const serviceActive=ref(false);
 const sessionActive=computed(()=>lanActive.value||routedActive.value||serviceActive.value);
@@ -111,7 +114,7 @@ function imageLoaded(event: Event) {
 }
 function navigate(page: Page) {
   if (navLocked.value || page===active.value) return;
-  initialInvitation.value="";initialRole.value="controller";initialPeer.value=null;currentSlot.value=0;
+  initialInvitation.value="";initialRole.value="controller";initialPeer.value=null;currentSlot.value=0;slotSummary.value=[null,null,null];
   if (active.value === "diagnostics" && page !== "diagnostics") clearPreview();
   error.value = "";
   active.value = page;
@@ -194,9 +197,12 @@ function reviewDevice(peer:Target){
           <DeviceWorkspace :key="active" :section="active" :t="t" @active="libraryActive=$event" @server="navigate('server')" @review="reviewDevice"/>
         </template>
         <template v-else-if="active === 'routed'||active === 'files'">
-          <div class="actions session-tabs"><button v-for="n in 3" :key="n" :class="{primary:currentSlot===n-1}" @click="currentSlot=n-1">{{ t("sessionTab") }} {{ n }}<span v-if="slotActive[n-1]"> ●</span></button></div>
+          <div class="session-overview">
+            <div class="session-overview-head"><strong>{{ t("sessionTab") }}</strong><span class="muted">{{ t("sessionActiveCount") }}: {{ liveSlots }}/3</span></div>
+            <div class="session-tabs" role="group" :aria-label="t('sessionTab')"><button v-for="n in 3" :key="n" :class="{primary:currentSlot===n-1}" :aria-pressed="currentSlot===n-1" @click="currentSlot=n-1"><span class="session-tab-title"><i class="dot" :class="{live:slotSummary[n-1]?.active}"></i>{{ t("sessionTab") }} {{ n }}</span><small class="session-tab-mode">{{ slotSummary[n-1]?t(slotSummary[n-1]!.mode):t("lanIdle") }}</small><small class="session-tab-status">{{ slotSummary[n-1]?t(slotSummary[n-1]!.status):t("lanIdle") }}<span v-if="slotSummary[n-1]?.percent!=null"> · {{ slotSummary[n-1]!.percent }}%</span></small></button></div>
+           </div>
           <p class="muted">{{ t("multiSessionNotice") }}</p>
-          <RoutedPanel v-for="n in 3" v-show="currentSlot===n-1" :key="active+'-'+n" :slot="n-1" :visible="currentSlot===n-1" :t="t" :initial-mode="active==='files'?'file':'view'" :initial-role="n===1?initialRole:'controller'" :initial-invitation="n===1?initialInvitation:''" :initial-peer="n===1?initialPeer:null" @active="slotActive[n-1]=$event" />
+          <RoutedPanel v-for="n in 3" v-show="currentSlot===n-1" :key="active+'-'+n" :slot="n-1" :visible="currentSlot===n-1" :t="t" :initial-mode="active==='files'?'file':'view'" :initial-role="n===1?initialRole:'controller'" :initial-invitation="n===1?initialInvitation:''" :initial-peer="n===1?initialPeer:null" @active="slotActive[n-1]=$event" @summary="slotSummary[n-1]=$event" />
         </template>
         <template v-else-if="active === 'server'">
           <PresencePanel :t="t" @active="presenceActive = $event" />

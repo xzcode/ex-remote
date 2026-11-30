@@ -12,6 +12,18 @@ type Row=[TextKey,string,string,string,string,string,string];
 // The settings page reports coverage; new untranslated keys fall back to
 // the original English until their translations are added.
 const rows:Row[]=[
+["sessionWorking","In Bearbeitung…","Traitement…","Procesando…","A processar…","処理中…","처리 중…"],
+["sessionActiveCount","Aktive Sitzungen","Sessions actives","Sesiones activas","Sessões ativas","アクティブなセッション","활성 세션"],
+["transferWaiting","Warten auf Übertragung","En attente du transfert","Esperando transferencia","A aguardar transferência","転送待ち","전송 대기"],
+["transferMoving","Übertragung läuft","Transfert en cours","Transfiriendo","A transferir","転送中","전송 중"],
+["transferVerifying","Integritätsbestätigung ausstehend","En attente de confirmation d’intégrité","Esperando confirmación de integridad","A aguardar confirmação de integridade","整合性の確認待ち","무결성 확인 대기"],
+["transferComplete","Übertragung bestätigt","Transfert vérifié","Transferencia verificada","Transferência verificada","転送確認済み","전송 확인됨"],
+["transferFailed","Übertragung fehlgeschlagen","Échec du transfert","Transferencia fallida","Falha na transferência","転送失敗","전송 실패"],
+["transferUnconfirmed","Sitzung ohne Übertragungsbestätigung beendet","Session terminée sans confirmation du transfert","Sesión finalizada sin confirmar transferencia","Sessão terminada sem confirmação da transferência","転送確認なしで終了","전송 확인 없이 종료"],
+["transferBytes","Übertragen / Gesamt","Transféré / total","Transferido / total","Transferido / total","転送済み / 合計","전송량 / 전체"],
+["transferSpeed","Beobachtete Rate","Débit observé","Velocidad observada","Velocidade observada","観測速度","관측 속도"],
+["transferEta","Geschätzte Restzeit","Temps restant estimé","Tiempo restante estimado","Tempo restante estimado","推定残り時間","예상 남은 시간"],
+["transferStale","Aktueller Status nicht verfügbar; Rate und Restzeit ausgeblendet.","État récent indisponible ; débit et durée masqués.","Estado reciente no disponible; velocidad y tiempo ocultos.","Estado recente indisponível; velocidade e tempo ocultados.","最新状態を取得できないため速度と時間を非表示にしました。","최신 상태를 확인할 수 없어 속도와 시간 예측을 숨겼습니다."],
 ["catalogClearSearch","Suche leeren","Effacer la recherche","Borrar búsqueda","Limpar pesquisa","検索をクリア","검색 지우기"],
 ["catalogAscending","Aufsteigend","Croissant","Ascendente","Ascendente","昇順","오름차순"],
 ["catalogDescending","Absteigend","Décroissant","Descendente","Descendente","降順","내림차순"],

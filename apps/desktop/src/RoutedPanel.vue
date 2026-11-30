@@ -8,6 +8,9 @@ import ServerPreflight from "./ServerPreflight.vue";
 import FileCatalog from "./FileCatalog.vue";
 import WorkspaceIcon from "./WorkspaceIcon.vue";
 import {selectedRows} from "./catalog-view";
+import TransferTask from "./TransferTask.vue";
+import {transferProgress} from "./transfer-progress";
+type SlotSummary={status:TextKey;mode:TextKey;active:boolean;percent:number|null};
 type Stage="idle"|"starting"|"awaiting_approval"|"connecting"|"listening"|"connected"|"stopping"|"passed"|"failed"|"canceled";
 type CatalogEntry={parts:string[];directory:boolean;size:number};
 type Change={op:'create_folder';parent:number|null;name:string}|{op:'create_file';parent:number|null;name:string}|{op:'rename';index:number;name:string}|{op:'recycle';index:number}|{op:'restore';index:number;parent:number|null;name:string};
@@ -18,7 +21,7 @@ type Snapshot={privacy_available?:boolean;privacy_paused?:boolean;privacy_pendin
 type Device={device_id:string;public_key:string;label:string};
 type Display={id:number;name:string;width:number;height:number;primary:boolean};
 const props=defineProps<{t:(key:TextKey)=>string;slot:number;visible:boolean;initialMode?:"view"|"file";initialRole?:"host"|"controller";initialInvitation?:string;initialPeer?:{url:string;server_id:string;device_id:string;public_key:string}|null}>();
-const emit=defineEmits<{active:[value:boolean]}>();
+const emit=defineEmits<{active:[value:boolean];summary:[value:SlotSummary]}>();
 const native=isTauri(),role=ref<"host"|"controller">(props.initialRole??"controller"),mode=ref<"test"|"view"|"control"|"file"|"text"|"png"|"audio"|"directory"|"clipboard_sync"|"catalog"|"catalog_batch"|"av_view"|"av_control"|"manage"|"power">(props.initialMode??"view");
 type PlatformCaps={os:string;desktop_session:string;portal_sources:string[];portal_version:number|null;portal_detail:string|null;wayland_portal:boolean;portal_control:boolean};
 const platform=ref<PlatformCaps|null>(null),portalSource=ref("");
@@ -79,7 +82,15 @@ watch(()=>snapshot.value.manage_token,()=>{reviewConfirmed.value=false;});
 watch(()=>snapshot.value.power_review?.token,()=>{powerConfirmed.value=false;});
 let timer:number|undefined,disposed=false,polling=false,revision=0;
 const statuses:Record<Stage,TextKey>={idle:"lanIdle",starting:"lanStarting",awaiting_approval:"lanAwaiting",connecting:"lanConnecting",listening:"lanListening",connected:"routedConnected",stopping:"controlStopping",passed:"controlEnded",failed:"lanFailed",canceled:"lanCanceled"};
-const status=computed(()=>props.t(snapshot.value.armed&&snapshot.value.stage==="listening"?"armedWaiting":statuses[snapshot.value.stage]));
+const statusKey=computed<TextKey>(()=>snapshot.value.armed&&snapshot.value.stage==="listening"?"armedWaiting":statuses[snapshot.value.stage]);
+const status=computed(()=>props.t(statusKey.value));
+const modeLabels:Record<string,TextKey>={test:"secureTest",view:"screenView",control:"controlMode",av_view:"avView",av_control:"avControl",file:"exchangeFile",directory:"exchangeDirectory",catalog:"catalogMode",catalog_batch:"catalogBatchMode",manage:"manageMode",power:"powerMode",text:"exchangeText",png:"exchangeImage",clipboard_sync:"clipboardSync",audio:"audioMode"};
+const observedMode=computed(()=>snapshot.value.profile.replace(/^routed_/,"").replace(/_(host|controller)$/,""));
+const transferMode=computed(()=>["file","directory","catalog","catalog_batch","text","png"].includes(observedMode.value)&&snapshot.value.stage!=="idle");
+const transferLabel=computed<TextKey>(()=>modeLabels[observedMode.value]??"exchangeProgress");
+const canPauseTransfer=computed(()=>observedMode.value==="file"&&mode.value==="file"&&snapshot.value.active&&snapshot.value.stage==="connected"&&!snapshot.value.transfer_verified&&role.value===sender.value);
+const canStopTransfer=computed(()=>snapshot.value.active&&snapshot.value.stage!=="stopping");
+watch([snapshot,mode,busy],()=>emit("summary",{status:busy.value&&snapshot.value.stage==="idle"?"sessionWorking":statusKey.value,mode:modeLabels[snapshot.value.stage==="idle"?mode.value:observedMode.value]??"sessionProfile",active:snapshot.value.active,percent:transferMode.value?transferProgress(snapshot.value).percent:null}),{immediate:true});
 const validHex=(s:string)=>/^[a-fA-F0-9]{64}$/.test(s.trim());
 const canPrepare=computed(()=>native&&!busy.value&&!snapshot.value.active&&url.value.trim().startsWith("wss://")&&validHex(serverId.value)&&(!isWayland.value||mode.value==="view"||mode.value==="test"||mode.value==="power"||mode.value==="control"&&(role.value==="controller"||!!platform.value?.portal_control))&&(!isDisplay.value||role.value==="controller"||(portalHost.value?!!platform.value?.wayland_portal&&!!platform.value.portal_sources.includes(portalSource.value)&&(mode.value!=="control"||portalSource.value==="monitor"&&platform.value.portal_control):displayId.value!==null))&&(!(["file","directory","catalog","catalog_batch"].includes(mode.value)||mode.value==="manage"&&role.value==="host")||!!transferPath.value.trim()));
 const canConfirm=computed(()=>!busy.value&&snapshot.value.stage==="awaiting_approval"&&!!snapshot.value.device_id&&validHex(peerId.value)&&validHex(peerKey.value)&&approved.value&&!submitted.value&&(!snapshot.value.armed||!!chosen.value&&trusted.value.some(d=>d.device_id===chosen.value&&d.public_key===peerKey.value))&&peerKey.value.trim().toLowerCase()!==snapshot.value.local_key);
@@ -167,6 +178,7 @@ onBeforeUnmount(()=>{disposed=true;stopDrop?.();if(timer!==undefined)window.clea
 <section class="panel lan-panel" :class="{'file-workspace':props.initialMode==='file'}">
  <header class="preview-head"><h2>{{ t("routedTitle") }}</h2><span class="status" role="status">{{ status }}</span></header>
  <p>{{ t("routedDescription") }}</p>
+ <TransferTask v-if="transferMode" :t="t" :snapshot="snapshot" :title="transferLabel" :busy="busy" :stale="!!error" :can-pause="canPauseTransfer" :can-stop="canStopTransfer" @pause="command('routed_transfer_pause',{paused:!snapshot.transfer_paused})" @stop="command('routed_disconnect')"/>
  <div v-if="props.initialMode==='file'" class="file-mode-bar">
   <button v-for="item in fileModes" :key="item.value" :aria-pressed="mode===item.value" :class="{selected:mode===item.value}" :disabled="busy||snapshot.active" @click="mode=item.value"><WorkspaceIcon name="files"/><span>{{ t(item.label) }}</span></button>
  </div>
@@ -259,7 +271,6 @@ onBeforeUnmount(()=>{disposed=true;stopDrop?.();if(timer!==undefined)window.clea
  <div v-if="snapshot.stage==='connected'&&isDisplay" class="field"><label>{{ t("networkStats") }}</label><p class="muted">{{ t("networkBitrate") }}: {{ snapshot.network_bps==null?"—":(snapshot.network_bps/1000000).toFixed(2)+" Mb/s" }} · RTT: {{ snapshot.rtt_ms==null?"—":snapshot.rtt_ms+" ms" }} · {{ t("networkLoss") }}: {{ snapshot.loss_pct==null?"—":snapshot.loss_pct.toFixed(2)+"%" }} · {{ t("networkRoute") }}: {{ snapshot.route_type==="relay"?"TURN":snapshot.route_type==="direct"?"P2P":"—" }}</p></div>
  <p v-if="snapshot.extended&&snapshot.stream_quality" class="muted">{{ t("streamRequested") }}: {{ snapshot.stream_quality }} · {{ t("streamActual") }}: {{ snapshot.stream_decoded??"—" }}</p>
  <p v-if="snapshot.decoded_fps!=null" class="muted">{{ t("decodedFps") }}: {{ snapshot.decoded_fps.toFixed(1) }} · {{ t("decodedThroughput") }}: {{ ((snapshot.decoded_bps??0)/1000000).toFixed(1) }} Mb/s</p>
- <div v-if="snapshot.transfer_total!=null" class="field"><label>{{ t("exchangeProgress") }}: {{ snapshot.transfer_done??0 }} / {{ snapshot.transfer_total }} B</label><progress :max="Math.max(1,snapshot.transfer_total)" :value="snapshot.transfer_done??0"/></div><div v-if="mode==='file'&&snapshot.stage==='connected'&&!snapshot.transfer_verified" class="actions"><span v-if="snapshot.transfer_paused" class="muted">{{ t("exchangePaused") }}</span><button v-if="role===sender" :disabled="busy" @click="command('routed_transfer_pause',{paused:!snapshot.transfer_paused})">{{ t(snapshot.transfer_paused?"exchangeResume":"exchangePause") }}</button></div><p v-if="snapshot.transfer_verified" class="muted">{{ t("exchangeVerified") }}</p>
  <div v-if="mode==='manage'&&role==='controller'&&snapshot.catalog_ready" class="field">
   <label>{{ t("catalogTitle") }} ({{ snapshot.catalog?.length??0 }})</label>
   <input v-model="catalogQuery" :placeholder="t('deviceSearch')"/>

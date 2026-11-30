@@ -51,7 +51,16 @@ try{
     assert(await page.locator(".transfer-panes:visible").getByText("Local device",{exact:true}).isVisible());
     assert(await page.locator(".transfer-panes:visible").getByText("Remote device",{exact:true}).isVisible());
     await page.locator(".file-mode-bar:visible button").nth(3).click();assert.equal(await fileMode.inputValue(),"catalog_batch");
+    const slots=page.locator(".session-tabs button");
+    assert.equal(await slots.count(),3);
+    assert.equal(await slots.nth(0).getAttribute("aria-pressed"),"true");
+    assert.match(await slots.nth(0).textContent(),/batch download/i);
+    await slots.nth(1).click();assert.equal(await slots.nth(1).getAttribute("aria-pressed"),"true");
+    assert.equal(await fileMode.inputValue(),"file");
+    await slots.nth(0).click();assert.equal(await fileMode.inputValue(),"catalog_batch");
     await page.locator(".file-mode-bar:visible button").first().click();assert.equal(await fileMode.inputValue(),"file");
+    assert.match(await slots.nth(0).textContent(),/File transfer/i);
+    assert.equal(await page.locator(".session-overview-head").textContent(),"SessionActive sessions: 0/3");
     await goto("Preferences");await page.locator("#theme").selectOption("gray");
     assert.equal(await page.locator("html").getAttribute("data-theme"),"gray");
     await goto("Remote control");await snap("desktop-home-gray");

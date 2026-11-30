@@ -6,6 +6,7 @@ on:
       - 'apps/desktop/src/**'
       - 'scripts/ci/test-desktop-workspace.mjs'
       - 'scripts/ci/test-catalog-view.mjs'
+      - 'scripts/ci/test-transfer-progress.mjs'
       - '.github/workflows/workspace-ui-ci.yml'
   workflow_dispatch:
 permissions:
@@ -31,6 +32,7 @@ jobs:
         run: |
           python3 scripts/ci/check_locales.py
           node --experimental-strip-types scripts/ci/test-catalog-view.mjs
+          node --experimental-strip-types scripts/ci/test-transfer-progress.mjs
       - name: Install pinned browser tooling
         working-directory: apps/web
         run: |
