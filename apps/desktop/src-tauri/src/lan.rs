@@ -1003,6 +1003,14 @@ pub fn routed_audio_volume(window:WebviewWindow,managers:State<'_,RoutedManagers
     let worker=locked(&manager.worker);worker.as_ref().ok_or("No active audio process")?.tx.try_send(WorkerCommand::Volume(volume)).map_err(|_|"Audio control unavailable".to_owned())?;Ok(snap)
 }
 #[tauri::command]
+pub async fn inspect_transfer_checkpoint(window:WebviewWindow,path:String,confirmed:bool)->Result<remote_ex_desktop_features::checkpoint::Inspection,String>{
+    require_main(&window)?;
+    if !confirmed||path.is_empty()||path.len()>2048{return Err("Explicit local checkpoint inspection required".into());}
+    if window.state::<SessionManager>().busy()||window.state::<RoutedManagers>().any_busy()||window.state::<crate::presence::PresenceManager>().busy(){return Err("Finish active sessions before inspecting a checkpoint".into());}
+    tauri::async_runtime::spawn_blocking(move||remote_ex_desktop_features::checkpoint::inspect_path(&PathBuf::from(path)))
+        .await.map_err(|_|"Checkpoint inspection interrupted")?
+}
+#[tauri::command]
 pub async fn select_transfer_file(window:WebviewWindow,receive:bool,directory:Option<bool>)->Result<Option<String>,String>{
     require_main(&window)?;
     #[cfg(any(target_os="windows",target_os="macos",target_os="linux"))]

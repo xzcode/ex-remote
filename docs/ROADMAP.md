@@ -10,7 +10,9 @@
 | M3 | 设备、音频、多屏、文件、剪贴板、统计、多会话 | 功能候选：10个工作包均有代码，部分子功能未完成；最新自动化与实机验证待办，详见 M3_FULL_HANDOFF.md | 功能端到端操作和权限测试 |
 | M4 | 无人值守、后台服务、Linux、高级能力 | 四批实现候选；alpha.1 自动验收通过，物理设备与未支持平台能力待验 | 分平台验证权限、服务生命周期和明确限制 |
 | M5 | 多语言/主题、安装包、更新、安全与部署、Release | alpha.1 已发布；八语言字典、安装器、手动更新校验、部署候选已实现；alpha.2 已发布，七项 CI 通过；正式签名与实机验收未完 | 正式发布清单及三平台验证；未支持能力明示 |
-| M6 | Web、移动主控、管理端及多中继 | M6.1–3 第一批六项 CI 已过；M6.4/5 浏览器 WASM/合成媒体实验已编码，待浏览器 CI；真实 Web/移动主控未实现 | 各平台独立验收 |
+| M6 | Web、移动主控、管理端及多中继 | 浏览器主控与共享移动端实现候选；Chromium、Linux WebKit 实际集成已验证，移动真机仍待验收 | 各平台独立验收 |
+| M7 | 产品界面、主题、多语言与交互 | 桌面及共享移动端产品界面已实现，阶段验收记录见 M7_ACCEPTANCE.md；最新原生/物理验收仍开放 | 对应平台集成与实际设备验证 |
+| M8 | 稳定性、连接诊断、实用传输及设备验收 | 首批实现：分阶段 WSS 预检、本机断点检查、传输状态与路径保护；详见 M8_STABILITY.md | 核心及跨平台验收、真实设备与发行门槛 |
 
 ## M0 执行顺序
 M0.1 产品文档与模块边界；M0.2 媒体引擎和原生渲染 spike；M0.3 平台采集/输入权限 spike；M0.4 构建打包及依赖许可证审查；M0.5 ADR、协议 schema 与版本锁定。
@@ -265,3 +267,7 @@ Modern Android retains swangle, varies only the optional Vulkan graphics feature
 ## M7 delivery gate and desktop alpha.3 preparation (2026-11-30)
 
 Consolidated M7 acceptance: see M7_ACCEPTANCE.md. Desktop update usability and version-specific release notes prepared; eight required same-commit desktop workflows now include product workspace visual acceptance. Native package builds trigger on desktop app/features changes. Native mobile runtime remains independent; f1dfa0f built Android but both emulator lanes failed before boot due to missing libpulse.so.0, corrected runner dependency. iOS 18.6 offline install/launch/relaunch passed. No release request, publication or deployment. M8 work will proceed independently of unavailable physical-device fixtures, without closing those acceptance gates.
+
+## M8 first stability batch (2026-11-30)
+
+See [M8 stability](M8_STABILITY.md). Strict shared WSS challenge diagnostics return stage timings and closed failure codes without registration. Local checkpoint inspection streams and checks the bounded prefix, returning only metadata; actual resume still requires exact peer/offer binding. Transfer direction/profile changes clear local paths and stopping suppresses obsolete rate. Local Rust suites passed 38 tests, desktop build and workspace regression passed, 496 keys in eight dictionaries. Native package and physical acceptance remain open; no release request.

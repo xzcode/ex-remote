@@ -117,3 +117,7 @@ Modern Android retains swangle, varies only the optional Vulkan graphics feature
 ## f1dfa0f native recovery candidate follow-up — 2026-11-30
 
 Mobile run 46336513086 built the APK and separate instrumentation APK successfully. Both Android runtime lanes failed before boot with exit 127: qemu-system-x86_64 could not load libpulse.so.0. Install libpulse0 on the disposable Ubuntu runtime job; preserve the provider checks and graphics configuration. Neither native recovery nor modern provider acceptance ran in this revision. iOS on macOS 15 selected iOS 18.6 / iPhone 16, passed three consecutive application-service readiness samples, installed the exact app, verified the app container, launched, terminated and relaunched successfully. Offline shell smoke only; no physical iPhone, WKWebView media or input acceptance.
+
+## fb64caa mobile result (2026-11-30)
+
+Run 46337261309: iOS offline smoke and Android APK builds passed. The legacy API 36 instrumented runtime passed the actual blocked-page native recovery and retained the exact Ed25519-missing refusal (provider 133.0.6943.137). The libpulse0 host dependency correction permitted both AVDs to start. Modern API 36.1 reached system boot but still repeatedly crashed system_server with hasReadColorBufferDma before APK installation despite the Vulkan feature variation. Supported-provider runtime and physical devices remain unverified; no downgrade or further speculative emulator change in the M8 first batch.

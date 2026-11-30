@@ -40,6 +40,22 @@ impl Endpoint {
         Ok(Self{url,expected:None})
     }
 }
+/// Closed, non-sensitive outcome codes for the explicit local preflight.
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+pub struct PreflightEvidence {
+    pub code: &'static str,
+    /// DNS/TCP/TLS and WebSocket upgrade measured together, not network RTT.
+    pub wss_ms: Option<u64>,
+    pub challenge_ms: Option<u64>,
+}
+struct ChallengeFailure {
+    evidence: PreflightEvidence,
+    message: String,
+}
+fn millis(start:Instant)->u64{start.elapsed().as_millis().min(u64::MAX as u128) as u64}
+fn challenge_failure(code:&'static str,message:impl Into<String>,wss_ms:Option<u64>,challenge_ms:Option<u64>)->ChallengeFailure{
+    ChallengeFailure{evidence:PreflightEvidence{code,wss_ms,challenge_ms},message:message.into()}
+}
 pub struct Connection {
     ws: WebSocketStream<MaybeTlsStream<TcpStream>>,
     device_id: String,
@@ -79,20 +95,34 @@ impl Connection {
         }
     }
     async fn open_challenge(endpoint:Endpoint,roots:rustls::RootCertStore)->Result<(Self,[u8;32],[u8;32])>{
+        Self::open_challenge_detailed(endpoint,roots).await.map(|(conn,server,nonce,_)|(conn,server,nonce)).map_err(|e|e.message)
+    }
+    async fn open_challenge_detailed(endpoint:Endpoint,roots:rustls::RootCertStore)->std::result::Result<(Self,[u8;32],[u8;32],PreflightEvidence),ChallengeFailure>{
         let tls=rustls::ClientConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
-            .with_safe_default_protocol_versions().map_err(|_|"Invalid TLS configuration")?
+            .with_safe_default_protocol_versions().map_err(|_|challenge_failure("tls_configuration","Invalid TLS configuration",None,None))?
             .with_root_certificates(roots).with_no_client_auth();
         let cfg=WebSocketConfig::default().max_message_size(Some(MAX_MESSAGE)).max_frame_size(Some(MAX_MESSAGE)).max_write_buffer_size(2*MAX_MESSAGE);
+        let started=Instant::now();
         let (ws,_)=timeout(CONNECT_LIMIT,connect_async_tls_with_config(endpoint.url.as_str(),Some(cfg),true,Some(Connector::Rustls(Arc::new(tls)))))
-            .await.map_err(|_|"Signaling connection timed out")?.map_err(|_|"Signaling connection or TLS verification failed")?;
+            .await.map_err(|_|challenge_failure("connect_timeout","Signaling connection timed out",None,None))?
+            .map_err(|e|{
+                // I/O failures may also be TLS failures. Do not claim a
+                // specific certificate or network cause without evidence.
+                use tokio_tungstenite::tungstenite::Error;
+                let code=match e{Error::Http(_)|Error::HttpFormat(_)|Error::Protocol(_)=>"websocket_rejected",_=>"transport_or_tls"};
+                challenge_failure(code,"Signaling connection or TLS verification failed",None,None)
+            })?;
+        let wss_ms=Some(millis(started));
         let mut conn=Self{ws,device_id:String::new(),failed:false,pending:VecDeque::new(),last_ping:Instant::now(),ping_pending:None};
-        let Server::Challenge{server,nonce}=conn.receive(IO_LIMIT).await? else{return Err("Expected registration challenge".into());};
-        let server=decode_hex::<32>(&server).map_err(|_|"Invalid server identity")?;
-        let nonce=decode_hex::<32>(&nonce).map_err(|_|"Invalid registration nonce")?;
-        if endpoint.expected.is_some_and(|expected|expected!=server){return Err("Configured server identity mismatch".into());}
-        if server==[0;32]||nonce==[0;32]{return Err("Invalid zero server challenge".into());}
-        Ok((conn,server,nonce))
-
+        let challenge_start=Instant::now();
+        let failure=|code,message:String|challenge_failure(code,message,wss_ms,Some(millis(challenge_start)));
+        let received=conn.receive(IO_LIMIT).await.map_err(|e|failure(if e=="Signaling receive timed out"{"challenge_timeout"}else{"challenge_invalid"},e))?;
+        let Server::Challenge{server,nonce}=received else{return Err(failure("challenge_invalid","Expected registration challenge".into()));};
+        let server=decode_hex::<32>(&server).map_err(|_|failure("challenge_invalid","Invalid server identity".into()))?;
+        let nonce=decode_hex::<32>(&nonce).map_err(|_|failure("challenge_invalid","Invalid registration nonce".into()))?;
+        if endpoint.expected.is_some_and(|expected|expected!=server){return Err(failure("server_mismatch","Configured server identity mismatch".into()));}
+        if server==[0;32]||nonce==[0;32]{return Err(failure("challenge_invalid","Invalid zero server challenge".into()));}
+        Ok((conn,server,nonce,PreflightEvidence{code:"verified",wss_ms,challenge_ms:Some(millis(challenge_start))}))
     }
     /// Verify the exact WSS endpoint, certificate chain/hostname and expected
     /// server challenge ID without generating or sending a device identity.
@@ -106,6 +136,15 @@ impl Connection {
         let(mut conn,_,_)=Self::open_challenge(endpoint,roots).await?;
         // Drop the socket immediately; never send a registration proof.
         conn.failed=true;drop(conn);Ok(())
+    }
+    /// Same handshake and challenge path as registration, but never sends
+    /// a device key, registration proof, session request or ICE message.
+    pub async fn preflight_evidence(endpoint:Endpoint,roots:rustls::RootCertStore)->PreflightEvidence{
+        if endpoint.url.scheme()!="wss"||endpoint.expected.is_none(){return PreflightEvidence{code:"endpoint_invalid",wss_ms:None,challenge_ms:None};}
+        match Self::open_challenge_detailed(endpoint,roots).await{
+            Ok((mut conn,_,_,evidence))=>{conn.failed=true;drop(conn);evidence},
+            Err(e)=>e.evidence,
+        }
     }
     pub fn device_id(&self)->&str{&self.device_id}
     async fn send_inner(&mut self,message:Client)->Result<()>{
@@ -241,6 +280,42 @@ impl Connection {
 #[cfg(test)]
 mod tests{
     use super::*;
+    #[tokio::test]
+    async fn challenge_evidence_does_not_register(){
+        use tokio::net::TcpListener;
+        use tokio_tungstenite::accept_async;
+        for (pin,expected_code) in [([1;32],"verified"),([2;32],"server_mismatch")]{
+            let listener=TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let endpoint=Endpoint{url:Url::parse(&format!("ws://{}/v1/ws",listener.local_addr().unwrap())).unwrap(),expected:Some(pin)};
+            let host=tokio::spawn(async move{
+                let (tcp,_)=listener.accept().await.unwrap();
+                let mut ws=accept_async(tcp).await.unwrap();
+                let data=serde_json::to_string(&ServerFrame{version:VERSION,message:Server::Challenge{server:hex(&[1;32]),nonce:hex(&[3;32])}}).unwrap();
+                ws.send(Message::Text(data.into())).await.unwrap();
+                // Dropping the challenge-only connection must not send a
+                // registration proof or any other application data.
+                match timeout(Duration::from_secs(2),ws.next()).await{
+                    Ok(None)|Ok(Some(Err(_)))|Ok(Some(Ok(Message::Close(_))))=>{},
+                    other=>panic!("unexpected client record: {other:?}"),
+                }
+            });
+            let result=Connection::open_challenge_detailed(endpoint,tls_roots::public()).await;
+            let evidence=match result{Ok((mut conn,_,_,e))=>{conn.failed=true;drop(conn);e},Err(e)=>e.evidence};
+            assert_eq!(evidence.code,expected_code);assert!(evidence.wss_ms.is_some()&&evidence.challenge_ms.is_some());
+            host.await.unwrap();
+        }
+    }
+    #[tokio::test]
+    async fn preflight_rejects_unpinned_development_and_reports_closed_transport(){
+        let endpoint=Endpoint::development("ws://127.0.0.1:1/v1/ws").unwrap();
+        assert_eq!(Connection::preflight_evidence(endpoint,tls_roots::public()).await.code,"endpoint_invalid");
+        let listener=tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let endpoint=Endpoint::secure(&format!("wss://{}/v1/ws",listener.local_addr().unwrap()),[1;32]).unwrap();
+        let host=tokio::spawn(async move{let (tcp,_)=listener.accept().await.unwrap();drop(tcp);});
+        let report=Connection::preflight_evidence(endpoint,tls_roots::public()).await;
+        assert_eq!(report.code,"transport_or_tls");assert_eq!(report.wss_ms,None);assert_eq!(report.challenge_ms,None);
+        host.await.unwrap();
+    }
     #[test]
     fn endpoints_fail_closed(){
         assert!(Endpoint::development("ws://127.0.0.1:47822/v1/ws").is_ok());

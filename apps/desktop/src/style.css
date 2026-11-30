@@ -146,3 +146,17 @@ input:focus-visible,textarea:focus-visible,summary:focus-visible{outline:2px sol
 .update-asset .asset-name{font-size:12px;overflow-wrap:anywhere;margin-top:3px}
 .update-asset p{margin:0;overflow-wrap:anywhere}
 .update-help{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+
+/* M8 advisory preflight: show only measured stages, never fabricate RTT or grants. */
+.preflight-report{display:flex;flex-direction:column;gap:8px;padding:12px;min-width:0;border:1px solid var(--border);border-radius:6px;background:var(--soft);overflow-wrap:anywhere}
+.preflight-report header{display:flex;align-items:start;justify-content:space-between;gap:12px}
+.preflight-report header span,.preflight-step span:last-child{font-variant-numeric:tabular-nums;white-space:nowrap}
+.preflight-report p{margin:0}
+.preflight-step{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:8px;border-top:1px solid var(--border);padding-top:7px;font-size:12px}
+.preflight-step strong{font-size:12px;text-align:right;font-weight:600}
+.preflight-step[data-state=failed] strong{color:var(--error)}
+.preflight-step[data-state=passed] strong{color:var(--accent)}
+.preflight-step[data-state=skipped]{color:var(--muted)}
+.checkpoint-review{display:flex;flex-wrap:wrap;gap:8px;min-width:0}
+.checkpoint-review .preflight-report,.checkpoint-review .error{flex:1 1 100%}
+.checkpoint-review progress{width:100%;accent-color:var(--accent)}

@@ -3,15 +3,16 @@ export type TransferSnapshot = {
     profile:string; stage:string; active:boolean;
     transfer_done?:number|null; transfer_total?:number|null;
     transfer_verified?:boolean; transfer_paused?:boolean;
+    resume_offset?:number|null; checkpoint_saved?:number|null;
 };
-export type TransferPhase = "waiting"|"moving"|"paused"|"verifying"|"verified"|"failed"|"canceled"|"ended";
+export type TransferPhase = "waiting"|"moving"|"paused"|"verifying"|"verified"|"failed"|"canceled"|"ended"|"stopping";
 export type TransferSample = {profile:string;total:number;done:number;at:number;rate:number|null};
 export function transferProgress(s:TransferSnapshot){
     const total=s.transfer_total,done=s.transfer_done;
     const known=typeof total==="number"&&typeof done==="number"&&Number.isSafeInteger(total)&&Number.isSafeInteger(done)&&total>=0&&done>=0&&done<=total;
     const bytes=known?done:null,size=known?total:null;
     const percent=known?(total===0?(s.transfer_verified?100:0):Math.floor(done*100/total)):null;
-    const phase:TransferPhase=s.stage==="failed"?"failed":s.stage==="canceled"?"canceled":s.transfer_verified?"verified":!s.active?"ended":s.transfer_paused?"paused":known&&done===total?"verifying":known&&s.stage==="connected"?"moving":"waiting";
+    const phase:TransferPhase=s.stage==="failed"?"failed":s.stage==="canceled"?"canceled":s.transfer_verified?"verified":!s.active?"ended":s.stage==="stopping"?"stopping":s.transfer_paused?"paused":known&&done===total?"verifying":known&&s.stage==="connected"?"moving":"waiting";
     return {done:bytes,total:size,percent,phase};
 }
 export function sampleTransfer(previous:TransferSample|null,s:TransferSnapshot,now:number):TransferSample|null{

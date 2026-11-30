@@ -63,6 +63,7 @@ fn main() {
             lan::routed_power_approve,
             lan::routed_privacy_change,
             lan::select_transfer_file,
+            lan::inspect_transfer_checkpoint,
             lan::lan_status,
             lan::lan_confirm,
             lan::lan_disconnect,

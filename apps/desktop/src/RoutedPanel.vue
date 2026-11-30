@@ -59,8 +59,12 @@ function describeChange(c:Change){const row=snapshot.value.catalog??[];if(c.op==
 
 const catalogRows=computed(()=> (snapshot.value.catalog??[]).map((entry,index)=>({entry,index})).filter(({entry})=>entry.parts.join("/").toLowerCase().includes(catalogQuery.value.toLowerCase())));
 const resumeFrom=ref(""),checkpointPath=ref("");
+const checkpointReport=ref<{name:string;total:number;offset:number}|null>(null),checkpointError=ref(false);
+let checkpointRevision=0;
+watch(resumeFrom,()=>{checkpointRevision++;checkpointReport.value=null;checkpointError.value=false;});
+
 const fileReceiver=computed(()=>mode.value==="file"&&role.value!==sender.value);
-watch([mode,role,sender],()=>{resumeFrom.value="";checkpointPath.value="";});
+watch([mode,role,sender],()=>{transferPath.value="";resumeFrom.value="";checkpointPath.value="";});
 const isExchange=computed(()=>["file","text","png","directory"].includes(mode.value));
 const isView=computed(()=>mode.value==="view"||mode.value==="av_view");
 const isAv=computed(()=>mode.value==="av_view"||mode.value==="av_control");
@@ -132,6 +136,15 @@ async function chooseCheckpoint(save:boolean){
  busy.value=true;error.value="";
  try{const p=await invoke<string|null>("select_transfer_file",{receive:save});if(p){if(save)checkpointPath.value=p;else resumeFrom.value=p;}}
  catch(e){error.value=String(e);}finally{busy.value=false;}
+}
+async function inspectCheckpoint(){
+ if(!native||busy.value||snapshot.value.active||!fileReceiver.value||!resumeFrom.value.trim())return;
+ const stamp=checkpointRevision;busy.value=true;checkpointReport.value=null;checkpointError.value=false;
+ try{
+  const value=await invoke<{name:string;total:number;offset:number}>("inspect_transfer_checkpoint",{path:resumeFrom.value.trim(),confirmed:true});
+  if(!disposed&&stamp===checkpointRevision)checkpointReport.value=value;
+ }catch{if(!disposed&&stamp===checkpointRevision)checkpointError.value=true;}
+ finally{if(!disposed)busy.value=false;}
 }
 async function loadDisplays(){
  if(busy.value||snapshot.value.active)return;busy.value=true;error.value="";
@@ -227,6 +240,17 @@ onBeforeUnmount(()=>{disposed=true;stopDrop?.();if(timer!==undefined)window.clea
   </div>
   <template v-if="fileReceiver">
     <label>{{ t("resumeExisting") }}</label><div class="actions"><input v-model="resumeFrom" maxlength="2048" :disabled="busy||snapshot.active"/><button :disabled="busy||snapshot.active||!native" @click="chooseCheckpoint(false)">{{ t("exchangeChooseFile") }}</button></div>
+    <div v-if="resumeFrom.trim()" class="checkpoint-review">
+     <button :disabled="busy||snapshot.active||!native" @click="inspectCheckpoint">{{ t("checkpointInspect") }}</button>
+     <button :disabled="busy||snapshot.active" @click="resumeFrom=''">{{ t("checkpointClear") }}</button>
+     <div v-if="checkpointReport" class="preflight-report" role="status">
+      <strong>{{ t("checkpointValid") }}</strong><span class="asset-name">{{ checkpointReport.name }}</span>
+      <span>{{ checkpointReport.offset.toLocaleString() }} / {{ checkpointReport.total.toLocaleString() }} B</span>
+      <progress :max="checkpointReport.total" :value="checkpointReport.offset" :aria-label="t('resumeOffset')"/>
+      <p class="muted">{{ t("checkpointAdvisory") }}</p>
+     </div>
+     <p v-if="checkpointError" class="error" role="alert">{{ t("checkpointInvalid") }}</p>
+    </div>
     <label>{{ t("resumeSave") }}</label><div class="actions"><input v-model="checkpointPath" maxlength="2048" :disabled="busy||snapshot.active"/><button :disabled="busy||snapshot.active||!native" @click="chooseCheckpoint(true)">{{ t("exchangeChooseFile") }}</button></div>
     <p class="muted">{{ t("resumeNotice") }}</p>
   </template>
@@ -317,8 +341,6 @@ onBeforeUnmount(()=>{disposed=true;stopDrop?.();if(timer!==undefined)window.clea
  </div>
  <p v-if="snapshot.clipboard_sent!=null" class="muted">{{ t("clipboardSyncCounts") }}: {{ snapshot.clipboard_sent }} / {{ snapshot.clipboard_received??0 }}</p>
  <p v-if="snapshot.directory_entries!=null" class="muted">{{ t("directoryEntries") }}: {{ snapshot.directory_entries }}</p>
- <p v-if="snapshot.resume_offset!=null" class="muted">{{ t("resumeOffset") }}: {{ snapshot.resume_offset }} B</p>
- <p v-if="snapshot.checkpoint_saved!=null" class="muted">{{ t("resumeSaved") }}: {{ snapshot.checkpoint_saved }} B</p>
  <p v-if="snapshot.input_released" class="muted">{{ t("controlReleased") }}</p>
  <p v-if="error||snapshot.detail" class="error" role="alert">{{ error||snapshot.detail }}</p>
  <p v-if="!native" class="muted">{{ t("browser") }}</p>

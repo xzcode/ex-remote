@@ -13,6 +13,8 @@ assert.equal(transferProgress({...s,stage:"failed",active:false,transfer_verifie
 assert.equal(transferProgress({...s,stage:"canceled",active:false}).phase,"canceled");
 assert.equal(transferProgress({...s,stage:"passed",active:false}).phase,"ended");
 assert.equal(transferProgress({...s,transfer_paused:true}).phase,"paused");
+assert.equal(transferProgress({...s,stage:"stopping",transfer_paused:true}).phase,"stopping");
+assert.equal(sampleTransfer(null,{...s,stage:"stopping"},1000),null);
 let sample=sampleTransfer(null,s,1000);
 assert.equal(sample.rate,null);
 const next={...s,transfer_done:400};
