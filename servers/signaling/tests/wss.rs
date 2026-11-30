@@ -27,6 +27,14 @@ async fn real_tls_registration_requires_trusted_certificate_hostname_and_server_
     assert!(Connection::register_with_roots(Endpoint::secure(&bad_name,[7;32]).unwrap(),&id,roots.clone()).await.is_err());
     assert!(Connection::register_with_roots(Endpoint::secure(&url,[8;32]).unwrap(),&id,roots.clone()).await.is_err());
     assert!(Connection::preflight_with_roots(Endpoint::secure(&url,[7;32]).unwrap(),roots.clone()).await.is_ok());
+    let proof=Connection::preflight_evidence(Endpoint::secure(&url,[7;32]).unwrap(),roots.clone()).await;
+    assert_eq!(proof.code,"verified");assert!(proof.wss_ms.is_some()&&proof.challenge_ms.is_some());
+    let mismatch=Connection::preflight_evidence(Endpoint::secure(&url,[8;32]).unwrap(),roots.clone()).await;
+    assert_eq!(mismatch.code,"server_mismatch");assert!(mismatch.wss_ms.is_some()&&mismatch.challenge_ms.is_some());
+    for (address,ca) in [(&bad_name,roots.clone()),(&url,rustls::RootCertStore::empty())]{
+        let failure=Connection::preflight_evidence(Endpoint::secure(address,[7;32]).unwrap(),ca).await;
+        assert_eq!(failure.code,"transport_or_tls");assert_eq!(failure.wss_ms,None);assert_eq!(failure.challenge_ms,None);
+    }
     assert!(Connection::preflight_with_roots(Endpoint::secure(&url,[8;32]).unwrap(),roots.clone()).await.is_err());
     assert!(Connection::preflight_with_roots(Endpoint::secure(&bad_name,[7;32]).unwrap(),roots.clone()).await.is_err());
     assert!(Connection::preflight_with_roots(Endpoint::secure(&url,[7;32]).unwrap(),rustls::RootCertStore::empty()).await.is_err());
@@ -237,7 +245,8 @@ async fn preflight_closes_without_sending_device_registration(){
     let handle=axum_server::Handle::new();let server=axum_server::from_tcp_rustls(listener,cfg).unwrap().handle(handle.clone());
     let task=tokio::spawn(async move{server.serve(app.into_make_service()).await.unwrap();});
     tokio::time::timeout(Duration::from_secs(3),handle.listening()).await.unwrap().unwrap();
-    Connection::preflight_with_roots(Endpoint::secure(&format!("wss://localhost:{port}/v1/ws"),[7;32]).unwrap(),roots).await.unwrap();
+    let evidence=Connection::preflight_evidence(Endpoint::secure(&format!("wss://localhost:{port}/v1/ws"),[7;32]).unwrap(),roots).await;
+    assert_eq!(evidence.code,"verified");assert!(evidence.wss_ms.is_some()&&evidence.challenge_ms.is_some());
     assert_eq!(tokio::time::timeout(Duration::from_secs(4),rx.recv()).await.unwrap(),Some(true));
     handle.graceful_shutdown(Some(Duration::from_secs(1)));tokio::time::timeout(Duration::from_secs(3),task).await.unwrap().unwrap();
 }

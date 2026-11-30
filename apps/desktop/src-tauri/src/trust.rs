@@ -33,6 +33,11 @@ pub(crate) fn open(path:&Path)->Result<Connection,String>{
       server_id TEXT PRIMARY KEY, label TEXT NOT NULL COLLATE NOCASE UNIQUE, url TEXT NOT NULL UNIQUE
     ); CREATE TABLE IF NOT EXISTS session_history (
       id INTEGER PRIMARY KEY,server_id TEXT NOT NULL,device_id TEXT NOT NULL,mode TEXT NOT NULL,ended_at INTEGER NOT NULL,outcome TEXT NOT NULL,duration_sec INTEGER NOT NULL
+    ); CREATE TABLE IF NOT EXISTS transfer_history (
+      id INTEGER PRIMARY KEY,server_id TEXT NOT NULL,device_id TEXT NOT NULL,
+      mode TEXT NOT NULL,direction TEXT NOT NULL,ended_at INTEGER NOT NULL,
+      outcome TEXT NOT NULL,duration_sec INTEGER NOT NULL,
+      done INTEGER,total INTEGER,verified INTEGER NOT NULL,checkpoint INTEGER
     );").map_err(|_|"Cannot initialize trusted devices")?;
     Ok(db)
 }
@@ -88,6 +93,19 @@ mod tests{
     use super::*;
     use remote_ex_security::DeviceIdentity;
     #[test]
+    fn transfer_receipts_are_bounded_scoped_and_keep_integrity_separate(){
+        let mut db=open(Path::new(":memory:")).unwrap();let server="01".repeat(32);
+        let mut receipt=TransferReceipt{device_id:"02".repeat(32),mode:"file".into(),direction:"receive".into(),ended_at:123,outcome:"failed".into(),duration_sec:5,done:Some(7),total:Some(10),verified:false,checkpoint:Some(7)};
+        insert_transfer(&mut db,&server,&receipt).unwrap();
+        assert_eq!(list_transfers(&db,&server).unwrap(),vec![receipt.clone()]);
+        assert!(list_transfers(&db,&"03".repeat(32)).unwrap().is_empty());
+        receipt.done=Some(11);assert!(insert_transfer(&mut db,&server,&receipt).is_err());
+        receipt.done=Some(10);receipt.checkpoint=None;receipt.verified=true;
+        for _ in 0..201{insert_transfer(&mut db,&server,&receipt).unwrap();}
+        assert_eq!(list_transfers(&db,&server).unwrap().len(),200);
+        assert_eq!(list_transfers(&db,&server).unwrap()[0].outcome,"failed");
+    }
+    #[test]
     fn scoped_pins_require_confirmation_and_never_silently_replace_keys(){
         let mut db=open(Path::new(":memory:")).unwrap();
         let a=DeviceIdentity::generate();let b=DeviceIdentity::generate();
@@ -99,6 +117,11 @@ mod tests{
         metadata(&db,&server,&id,"Office","Test note",true).unwrap();
         let devices=list(&db,&server).unwrap();
         assert_eq!(devices[0].device_id,id);assert!(devices[0].favorite);assert_eq!(devices[0].group_name,"Office");
+        assert!(rename(&db,&server,&id,&key,"Work","Renamed",false).is_err());
+        assert!(rename(&db,&server,&id,&hex(&b.public_key()),"Work","Renamed",true).is_err());
+        rename(&db,&server,&id,&key,"Work","Renamed",true).unwrap();
+        assert!(rename(&db,&server,&id,&key,"Work","Stale",true).is_err());
+        let renamed=list(&db,&server).unwrap();assert_eq!(renamed[0].label,"Renamed");assert_eq!(renamed[0].public_key,key);assert!(renamed[0].favorite);
         assert!(list(&db,&"02".repeat(32)).unwrap().is_empty());
         assert!(remove(&db,&server,&id,false).is_err());
         remove(&db,&server,&id,true).unwrap();assert!(list(&db,&server).unwrap().is_empty());
@@ -114,6 +137,20 @@ fn metadata(db:&Connection,server:&str,id:&str,group:&str,note:&str,favorite:boo
 #[tauri::command]
 pub fn trusted_metadata(window:WebviewWindow,server_id:String,device_id:String,group_name:String,note:String,favorite:bool)->Result<Vec<TrustedDevice>,String>{
     let db=database(&window)?;metadata(&db,&server_id,&device_id,&group_name,&note,favorite)?;list(&db,&server_id)
+}
+fn rename(db:&Connection,server:&str,id:&str,key:&str,previous:&str,label:&str,confirmed:bool)->Result<(),String>{
+    if !confirmed{return Err("Explicit device rename required".into());}
+    let server=scope(server)?;let id=scope(id)?;let key=canonical_key(key)?;
+    if hex(&fingerprint(&key))!=id{return Err("Device key does not match its fingerprint".into());}
+    let label=label.trim();
+    if label.is_empty()||label.chars().count()>64||label.chars().any(char::is_control){return Err("Invalid device name".into());}
+    if db.execute("UPDATE trusted_device SET label=?1 WHERE server_id=?2 AND device_id=?3 AND public_key=?4 AND label=?5 COLLATE BINARY",
+        params![label,server,id,hex(&key),previous]).map_err(|_|"Device name already exists")?!=1{return Err("Device changed; refresh and review again".into());}
+    Ok(())
+}
+#[tauri::command]
+pub fn trusted_rename(window:WebviewWindow,server_id:String,device_id:String,public_key:String,previous:String,label:String,confirmed:bool)->Result<Vec<TrustedDevice>,String>{
+    let db=database(&window)?;rename(&db,&server_id,&device_id,&public_key,&previous,&label,confirmed)?;list(&db,&server_id)
 }
 #[derive(Serialize)]
 pub struct HistoryEntry{device_id:String,mode:String,ended_at:i64,outcome:String,duration_sec:i64}
@@ -134,6 +171,52 @@ pub fn connection_history(window:WebviewWindow,server_id:String)->Result<Vec<His
 pub fn clear_connection_history(window:WebviewWindow,server_id:String,confirmed:bool)->Result<(),String>{
     if !confirmed{return Err("Confirm clearing connection history".into());}
     database(&window)?.execute("DELETE FROM session_history WHERE server_id=?1",[scope(&server_id)?]).map_err(|_|"Cannot clear history")?;Ok(())
+}
+/// Opt-in transfer receipt. No filenames, paths, content, hashes, keys,
+/// authorization, or remote error text. Session outcome and integrity are
+/// separate: an ended or canceled session must not imply successful bytes.
+#[derive(Debug,Clone,Serialize,PartialEq,Eq)]
+pub struct TransferReceipt{
+    pub device_id:String,pub mode:String,pub direction:String,pub ended_at:i64,
+    pub outcome:String,pub duration_sec:i64,pub done:Option<u64>,pub total:Option<u64>,
+    pub verified:bool,pub checkpoint:Option<u64>,
+}
+fn valid_receipt(r:&TransferReceipt)->bool{
+    use remote_ex_desktop_features::exchange::MAX_FILE;
+    matches!(r.mode.as_str(),"file"|"directory"|"catalog"|"catalog_batch")
+        &&matches!(r.direction.as_str(),"send"|"receive")
+        &&matches!(r.outcome.as_str(),"passed"|"failed"|"canceled")
+        &&r.ended_at>=0&&(0..=3600).contains(&r.duration_sec)
+        &&match (r.done,r.total){(Some(d),Some(t))=>d<=t&&t<=MAX_FILE,(None,None)=>true,_=>false}
+        &&r.checkpoint.is_none_or(|v|r.mode=="file"&&r.direction=="receive"&&v>0&&v<=MAX_FILE)
+}
+fn insert_transfer(db:&mut Connection,server:&str,r:&TransferReceipt)->Result<(),String>{
+    if !valid_receipt(r){return Err("Invalid transfer receipt".into());}
+    let server=scope(server)?;let id=scope(&r.device_id)?;
+    let tx=db.transaction().map_err(|_|"Transfer history database busy")?;
+    tx.execute("INSERT INTO transfer_history(server_id,device_id,mode,direction,ended_at,outcome,duration_sec,done,total,verified,checkpoint)
+        VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)",
+        params![server,id,r.mode,r.direction,r.ended_at,r.outcome,r.duration_sec,r.done,r.total,r.verified,r.checkpoint]).map_err(|_|"Cannot save transfer history")?;
+    tx.execute("DELETE FROM transfer_history WHERE id IN (SELECT id FROM transfer_history ORDER BY id DESC LIMIT -1 OFFSET 200)",[]).map_err(|_|"Cannot bound transfer history")?;
+    tx.commit().map_err(|_|"Cannot commit transfer history".into())
+}
+pub(crate) fn record_transfer(path:&Path,server:&str,mut r:TransferReceipt)->Result<(),String>{
+    r.ended_at=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_err(|_|"Invalid clock")?.as_secs() as i64;
+    insert_transfer(&mut open(path)?,server,&r)
+}
+fn list_transfers(db:&Connection,server:&str)->Result<Vec<TransferReceipt>,String>{
+    let mut stmt=db.prepare("SELECT device_id,mode,direction,ended_at,outcome,duration_sec,done,total,verified,checkpoint FROM transfer_history WHERE server_id=?1 ORDER BY id DESC LIMIT 200").map_err(|_|"Cannot read transfer history")?;
+    let rows=stmt.query_map([scope(server)?],|r|Ok(TransferReceipt{device_id:r.get(0)?,mode:r.get(1)?,direction:r.get(2)?,ended_at:r.get(3)?,outcome:r.get(4)?,duration_sec:r.get(5)?,done:r.get(6)?,total:r.get(7)?,verified:r.get(8)?,checkpoint:r.get(9)?})).map_err(|_|"Cannot read transfer history")?;
+    let rows=rows.collect::<Result<Vec<_>,_>>().map_err(|_|"Invalid transfer history")?;
+    if rows.iter().any(|r|!valid_receipt(r)||scope(&r.device_id).as_deref()!=Ok(r.device_id.as_str())){return Err("Invalid stored transfer receipt".into());}
+    Ok(rows)
+}
+#[tauri::command]
+pub fn transfer_history(window:WebviewWindow,server_id:String)->Result<Vec<TransferReceipt>,String>{list_transfers(&database(&window)?,&server_id)}
+#[tauri::command]
+pub fn clear_transfer_history(window:WebviewWindow,server_id:String,confirmed:bool)->Result<(),String>{
+    if !confirmed{return Err("Confirm clearing transfer history".into());}
+    database(&window)?.execute("DELETE FROM transfer_history WHERE server_id=?1",[scope(&server_id)?]).map_err(|_|"Cannot clear transfer history")?;Ok(())
 }
 #[tauri::command]
 pub fn invitation_create(window:WebviewWindow,url:String,server_id:String,public_key:String,mode:String)->Result<String,String>{

@@ -41,6 +41,7 @@ onMounted(()=>void refresh());onBeforeUnmount(()=>{disposed=true;});
    <summary>{{ t("presenceServerId") }}</summary>
    <div class="field"><label for="workspace-server-id">{{ t("presenceServerId") }}</label><div class="actions"><input id="workspace-server-id" v-model="draft" maxlength="64" class="key-input" :disabled="locked||!native"/><button :disabled="locked||!native||!valid(draft.trim())" @click="apply">{{ t("serverProfilesApply") }}</button></div></div>
   </details>
+  <p v-if="scopeProfile" class="muted profile-id">{{ scopeProfile.url }}</p>
   <p v-if="scope" class="muted profile-id">{{ scope }}</p>
   <p v-else class="muted">{{ t("workspaceScopeNotice") }}</p>
   <p v-if="error" class="error" role="alert">{{ error }}</p>

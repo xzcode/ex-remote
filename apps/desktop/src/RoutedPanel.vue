@@ -36,7 +36,7 @@ const catalogQuery=ref(""),catalogChoice=ref<number|null>(null),batchChoice=ref<
 const fileModes=[{value:"file",label:"exchangeFile"},{value:"directory",label:"exchangeDirectory"},{value:"catalog",label:"catalogMode"},{value:"catalog_batch",label:"catalogBatchMode"},{value:"manage",label:"manageMode"}] as const;
 const selectedCatalog=computed(()=>selectedRows(snapshot.value.catalog??[],mode.value==="catalog_batch"?batchChoice.value:catalogChoice.value===null?[]:[catalogChoice.value]));
 function chooseCatalog(indexes:number[]){
- if(busy.value||!snapshot.value.active||snapshot.value.stage!=="connected"||snapshot.value.catalog_selected!=null)return;
+ if(busy.value||pollUnavailable.value||!snapshot.value.active||snapshot.value.stage!=="connected"||snapshot.value.catalog_selected!=null)return;
  if(mode.value==="catalog_batch")batchChoice.value=indexes;
  else if(mode.value==="catalog")catalogChoice.value=indexes[0]??null;
 }
@@ -64,7 +64,7 @@ let checkpointRevision=0;
 watch(resumeFrom,()=>{checkpointRevision++;checkpointReport.value=null;checkpointError.value=false;});
 
 const fileReceiver=computed(()=>mode.value==="file"&&role.value!==sender.value);
-watch([mode,role,sender],()=>{transferPath.value="";resumeFrom.value="";checkpointPath.value="";});
+watch([mode,role,sender],()=>{transferPath.value="";resumeFrom.value="";checkpointPath.value="";saveHistory.value=false;});
 const isExchange=computed(()=>["file","text","png","directory"].includes(mode.value));
 const isView=computed(()=>mode.value==="view"||mode.value==="av_view");
 const isAv=computed(()=>mode.value==="av_view"||mode.value==="av_control");
@@ -84,38 +84,39 @@ type Invitation={url:string;server_id:string;device_id:string;public_key:string;
 const snapshot=ref<Snapshot>({stage:"idle",active:false,local_key:null,device_id:null,detail:null,profile:"routed_test",input_released:false});
 watch(()=>snapshot.value.manage_token,()=>{reviewConfirmed.value=false;});
 watch(()=>snapshot.value.power_review?.token,()=>{powerConfirmed.value=false;});
-const pollUnavailable=ref(false);
+const pollUnavailable=ref(native);
 let timer:number|undefined,disposed=false,polling=false,revision=0,pollStartedAt=0;
 const statuses:Record<Stage,TextKey>={idle:"lanIdle",starting:"lanStarting",awaiting_approval:"lanAwaiting",connecting:"lanConnecting",listening:"lanListening",connected:"routedConnected",stopping:"controlStopping",passed:"controlEnded",failed:"lanFailed",canceled:"lanCanceled"};
 const statusKey=computed<TextKey>(()=>snapshot.value.armed&&snapshot.value.stage==="listening"?"armedWaiting":statuses[snapshot.value.stage]);
 const status=computed(()=>props.t(pollUnavailable.value?"sessionStatusUnavailable":statusKey.value));
+const canClearFinished=computed(()=>native&&!busy.value&&!pollUnavailable.value&&!snapshot.value.active&&["passed","failed","canceled"].includes(snapshot.value.stage));
 const modeLabels:Record<string,TextKey>={test:"secureTest",view:"screenView",control:"controlMode",av_view:"avView",av_control:"avControl",file:"exchangeFile",directory:"exchangeDirectory",catalog:"catalogMode",catalog_batch:"catalogBatchMode",manage:"manageMode",power:"powerMode",text:"exchangeText",png:"exchangeImage",clipboard_sync:"clipboardSync",audio:"audioMode"};
 const observedMode=computed(()=>snapshot.value.profile.replace(/^routed_/,"").replace(/_(host|controller)$/,""));
 const transferMode=computed(()=>["file","directory","catalog","catalog_batch","text","png"].includes(observedMode.value)&&snapshot.value.stage!=="idle");
 const transferLabel=computed<TextKey>(()=>modeLabels[observedMode.value]??"exchangeProgress");
-const canPauseTransfer=computed(()=>observedMode.value==="file"&&mode.value==="file"&&snapshot.value.active&&snapshot.value.stage==="connected"&&!snapshot.value.transfer_verified&&role.value===sender.value);
+const canPauseTransfer=computed(()=>!pollUnavailable.value&&observedMode.value==="file"&&mode.value==="file"&&snapshot.value.active&&snapshot.value.stage==="connected"&&!snapshot.value.transfer_verified&&role.value===sender.value);
 const canStopTransfer=computed(()=>snapshot.value.active&&snapshot.value.stage!=="stopping");
 watch([snapshot,mode,busy,pollUnavailable],()=>emit("summary",{status:pollUnavailable.value?"sessionStatusUnavailable":busy.value&&snapshot.value.stage==="idle"?"sessionWorking":statusKey.value,mode:modeLabels[snapshot.value.stage==="idle"?mode.value:observedMode.value]??"sessionProfile",active:snapshot.value.active,percent:transferMode.value&&!pollUnavailable.value?transferProgress(snapshot.value).percent:null}),{immediate:true});
 const validHex=(s:string)=>/^[a-fA-F0-9]{64}$/.test(s.trim());
-const canPrepare=computed(()=>native&&!busy.value&&!snapshot.value.active&&url.value.trim().startsWith("wss://")&&validHex(serverId.value)&&(!isWayland.value||mode.value==="view"||mode.value==="test"||mode.value==="power"||mode.value==="control"&&(role.value==="controller"||!!platform.value?.portal_control))&&(!isDisplay.value||role.value==="controller"||(portalHost.value?!!platform.value?.wayland_portal&&!!platform.value.portal_sources.includes(portalSource.value)&&(mode.value!=="control"||portalSource.value==="monitor"&&platform.value.portal_control):displayId.value!==null))&&(!(["file","directory","catalog","catalog_batch"].includes(mode.value)||mode.value==="manage"&&role.value==="host")||!!transferPath.value.trim()));
-const canConfirm=computed(()=>!busy.value&&snapshot.value.stage==="awaiting_approval"&&!!snapshot.value.device_id&&validHex(peerId.value)&&validHex(peerKey.value)&&approved.value&&!submitted.value&&(!snapshot.value.armed||!!chosen.value&&trusted.value.some(d=>d.device_id===chosen.value&&d.public_key===peerKey.value))&&peerKey.value.trim().toLowerCase()!==snapshot.value.local_key);
+const canPrepare=computed(()=>native&&!busy.value&&!pollUnavailable.value&&snapshot.value.stage==="idle"&&!snapshot.value.active&&url.value.trim().startsWith("wss://")&&validHex(serverId.value)&&(!isWayland.value||mode.value==="view"||mode.value==="test"||mode.value==="power"||mode.value==="control"&&(role.value==="controller"||!!platform.value?.portal_control))&&(!isDisplay.value||role.value==="controller"||(portalHost.value?!!platform.value?.wayland_portal&&!!platform.value.portal_sources.includes(portalSource.value)&&(mode.value!=="control"||portalSource.value==="monitor"&&platform.value.portal_control):displayId.value!==null))&&(!(["file","directory","catalog","catalog_batch"].includes(mode.value)||mode.value==="manage"&&role.value==="host")||!!transferPath.value.trim()));
+const canConfirm=computed(()=>!busy.value&&!pollUnavailable.value&&snapshot.value.stage==="awaiting_approval"&&!!snapshot.value.device_id&&validHex(peerId.value)&&validHex(peerKey.value)&&approved.value&&!submitted.value&&(!snapshot.value.armed||!!chosen.value&&trusted.value.some(d=>d.device_id===chosen.value&&d.public_key===peerKey.value))&&peerKey.value.trim().toLowerCase()!==snapshot.value.local_key);
 watch(armAvailable,v=>{if(!v)armed.value=false;});
 watch([role,mode],()=>{portalSource.value="";armed.value=false;extended.value=false;secondaryControl.value=false;displayId.value=null;extraDisplays.value=[];displays.value=[];approved.value=false;});
 watch(displayId,()=>{extraDisplays.value=[];});
-watch(serverId,()=>{trusted.value=[];chosen.value="";peerId.value="";peerKey.value="";approved.value=false;});
+watch([url,serverId,ca],()=>{trusted.value=[];chosen.value="";peerId.value="";peerKey.value="";approved.value=false;});
 watch(chosen,id=>{if(id){peerId.value=id;peerKey.value=trusted.value.find(x=>x.device_id===id)?.public_key??"";}approved.value=false;});
 watch([peerId,peerKey],()=>{approved.value=false;});
 watch(()=>snapshot.value.stage,s=>{if(s!=="awaiting_approval"){approved.value=false;submitted.value=false;}});
-watch(()=>busy.value||snapshot.value.active,v=>emit("active",v),{immediate:true});
+watch(()=>busy.value||snapshot.value.active||pollUnavailable.value,v=>emit("active",v),{immediate:true});
 async function poll(){
  if(!native||disposed||busy.value)return;
  if(polling){if(performance.now()-pollStartedAt>3000)pollUnavailable.value=true;return;}
  polling=true;pollStartedAt=performance.now();const stamp=revision;
- try{const s=await invoke<Snapshot>("routed_status",{slot:props.slot});if(!disposed&&revision===stamp){if(s.profile.startsWith("routed_"))snapshot.value=s;pollUnavailable.value=false;}}
- catch(e){if(!disposed&&revision===stamp){pollUnavailable.value=true;error.value=String(e);}}finally{polling=false;}
+ try{const s=await invoke<Snapshot>("routed_status",{slot:props.slot});if(!disposed&&revision===stamp){if(s.profile.startsWith("routed_")||s.stage==="idle")snapshot.value=s;pollUnavailable.value=false;}}
+ catch{if(!disposed&&revision===stamp)pollUnavailable.value=true;}finally{polling=false;}
 }
 async function command(name:string,args:Record<string,unknown>={}){
- if(!native||busy.value)return;busy.value=true;revision++;error.value="";
+ if(!native||busy.value||pollUnavailable.value&&name!=="routed_disconnect")return;busy.value=true;revision++;error.value="";
  try{snapshot.value=await invoke<Snapshot>(name,{...args,slot:props.slot});pollUnavailable.value=false;}
  catch(e){error.value=String(e);submitted.value=false;}finally{busy.value=false;}
 }
@@ -167,7 +168,24 @@ async function makeInvitation(){
  if(!snapshot.value.local_key||!snapshot.value.device_id||busy.value)return;busy.value=true;error.value="";
  try{invitation.value=await invoke<string>("invitation_create",{url:url.value.trim(),serverId:serverId.value.trim(),publicKey:snapshot.value.local_key,mode:mode.value});}catch(e){error.value=String(e);}finally{busy.value=false;}
 }
+async function clearFinished(){
+ if(!canClearFinished.value)return;
+ busy.value=true;revision++;error.value="";
+ try{
+  const reset=await invoke<Snapshot>("routed_clear_finished",{slot:props.slot,confirmed:true});
+  if(disposed)return;
+  snapshot.value=reset;
+  approved.value=false;submitted.value=false;chosen.value="";trusted.value=[];peerId.value="";peerKey.value="";
+  transferPath.value="";resumeFrom.value="";checkpointPath.value="";
+  catalogChoice.value=null;batchChoice.value=[];catalogQuery.value="";changes.value=[];parentIndex.value=null;fileIndex.value=null;newName.value="";
+  reviewConfirmed.value=false;planConfirmed.value=false;powerConfirmed.value=false;
+  armed.value=false;extended.value=false;secondaryControl.value=false;sharedIdentity.value=false;persistent.value=false;
+  saveHistory.value=false;invitation.value="";displayId.value=null;extraDisplays.value=[];displays.value=[];portalSource.value="";
+  // The endpoint and mode are a draft only; the next Prepare is explicit.
+ }catch(e){if(!disposed)error.value=String(e);}finally{if(!disposed)busy.value=false;}
+}
 function prepare(){
+ if(!canPrepare.value)return;
  approved.value=false;submitted.value=false;catalogChoice.value=null;batchChoice.value=[];catalogQuery.value="";changes.value=[];parentIndex.value=null;fileIndex.value=null;newName.value="";reviewConfirmed.value=false;planConfirmed.value=false;powerConfirmed.value=false;
  return command("routed_prepare",{role:role.value,mode:mode.value,url:url.value.trim(),serverId:serverId.value.trim(),
  displayId:role.value==="host"&&isDisplay.value&&!portalHost.value?displayId.value:null,portalSource:portalHost.value?portalSource.value:null,powerAction:mode.value==="power"&&role.value==="controller"?powerAction.value:null,relayOnly:relay.value,persistent:platform.value?.os!=="linux"&&persistent.value,storageConsent:platform.value?.os!=="linux"&&persistent.value,caPath:ca.value.trim()||null,saveHistory:saveHistory.value,quality:quality.value,sender:isExchange.value?sender.value:null,transferPath:(["file","directory","catalog","catalog_batch"].includes(mode.value)||mode.value==="manage"&&role.value==="host")?transferPath.value.trim():null,volume:volume.value,extraDisplays:role.value==="host"&&isView.value&&!portalHost.value?extraDisplays.value:[],resumeFrom:fileReceiver.value?resumeFrom.value.trim()||null:null,checkpointPath:fileReceiver.value?checkpointPath.value.trim()||null:null,sharedIdentity:shareAvailable.value&&sharedIdentity.value,secondaryControl:canSecondary.value&&secondaryControl.value,extended:isDisplay.value&&extended.value,armed:armAvailable.value&&armed.value});
@@ -194,55 +212,59 @@ onBeforeUnmount(()=>{disposed=true;stopDrop?.();if(timer!==undefined)window.clea
 <section class="panel lan-panel" :class="{'file-workspace':props.initialMode==='file'}">
  <header class="preview-head"><h2>{{ t("routedTitle") }}</h2><span class="status" role="status">{{ status }}</span></header>
  <p>{{ t("routedDescription") }}</p>
+ <div v-if="pollUnavailable" class="view-notice" role="status">{{ t("sessionPollingNotice") }}</div>
+ <div v-if="!snapshot.active&&['passed','failed','canceled'].includes(snapshot.stage)" class="view-notice session-reset">
+  <p>{{ t("sessionResetNotice") }}</p><button :disabled="!canClearFinished" @click="clearFinished">{{ t("sessionReset") }}</button>
+ </div>
  <TransferTask v-if="transferMode" :t="t" :snapshot="snapshot" :title="transferLabel" :busy="busy" :stale="pollUnavailable" :can-pause="canPauseTransfer" :can-stop="canStopTransfer" @pause="command('routed_transfer_pause',{paused:!snapshot.transfer_paused})" @stop="command('routed_disconnect')"/>
  <div v-if="props.initialMode==='file'" class="file-mode-bar">
-  <button v-for="item in fileModes" :key="item.value" :aria-pressed="mode===item.value" :class="{selected:mode===item.value}" :disabled="busy||snapshot.active" @click="mode=item.value"><WorkspaceIcon name="files"/><span>{{ t(item.label) }}</span></button>
+  <button v-for="item in fileModes" :key="item.value" :aria-pressed="mode===item.value" :class="{selected:mode===item.value}" :disabled="busy||pollUnavailable||snapshot.active" @click="mode=item.value"><WorkspaceIcon name="files"/><span>{{ t(item.label) }}</span></button>
  </div>
  <div v-if="snapshot.active&&isDisplay" class="view-notice">{{ t(role==="host"?"routedHostNotice":"controlControllerNotice") }}</div>
- <details class="connection-section" :open="!!initialInvitation||undefined"><summary>{{ t("invitationCode") }}</summary><div class="field"><label>{{ t("invitationCode") }}</label><textarea v-model="invitation" maxlength="2048" :readonly="snapshot.active" rows="2"/><div class="actions"><button :disabled="busy||snapshot.active||!invitation.trim()" @click="readInvitation">{{ t("invitationImport") }}</button><button :disabled="busy||role!=='host'||!snapshot.device_id||isExchange||mode==='audio'||mode==='clipboard_sync'||mode==='catalog'||mode==='catalog_batch'||mode==='manage'||mode==='power'" @click="makeInvitation">{{ t("invitationCreate") }}</button></div><p class="muted">{{ t("invitationNotice") }}</p></div></details>
+ <details class="connection-section" :open="!!initialInvitation||undefined"><summary>{{ t("invitationCode") }}</summary><div class="field"><label>{{ t("invitationCode") }}</label><textarea v-model="invitation" maxlength="2048" :readonly="snapshot.active" rows="2"/><div class="actions"><button :disabled="busy||pollUnavailable||snapshot.active||!invitation.trim()" @click="readInvitation">{{ t("invitationImport") }}</button><button :disabled="busy||pollUnavailable||role!=='host'||!snapshot.device_id||isExchange||mode==='audio'||mode==='clipboard_sync'||mode==='catalog'||mode==='catalog_batch'||mode==='manage'||mode==='power'" @click="makeInvitation">{{ t("invitationCreate") }}</button></div><p class="muted">{{ t("invitationNotice") }}</p></div></details>
  <div class="field">
-  <label>{{ t("presenceUrl") }}</label><input v-model="url" placeholder="wss://…/v1/ws" maxlength="512" :disabled="busy||snapshot.active"/>
-  <label>{{ t("presenceServerId") }}</label><input v-model="serverId" maxlength="64" class="key-input" :disabled="busy||snapshot.active"/>
-  <ServerProfiles :t="t" :url="url" :server-id="serverId" :disabled="busy||snapshot.active" @apply="p=>{url=p.url;serverId=p.server_id;ca='';trusted=[];chosen='';peerId='';peerKey='';approved=false;}"/>
-  <ServerPreflight :t="t" :url="url" :server-id="serverId" :ca-path="ca" :disabled="busy||snapshot.active" @active="busy=$event"/>
-  <label>{{ t("routedCa") }}</label><input v-model="ca" maxlength="1024" :disabled="busy||snapshot.active"/>
+  <label>{{ t("presenceUrl") }}</label><input v-model="url" placeholder="wss://…/v1/ws" maxlength="512" :disabled="busy||pollUnavailable||snapshot.active"/>
+  <label>{{ t("presenceServerId") }}</label><input v-model="serverId" maxlength="64" class="key-input" :disabled="busy||pollUnavailable||snapshot.active"/>
+  <ServerProfiles :t="t" :url="url" :server-id="serverId" :disabled="busy||pollUnavailable||snapshot.active" @apply="p=>{url=p.url;serverId=p.server_id;ca='';trusted=[];chosen='';peerId='';peerKey='';approved=false;}"/>
+  <ServerPreflight :t="t" :url="url" :server-id="serverId" :ca-path="ca" :disabled="busy||pollUnavailable||snapshot.active" @active="busy=$event"/>
+  <label>{{ t("routedCa") }}</label><input v-model="ca" maxlength="1024" :disabled="busy||pollUnavailable||snapshot.active"/>
   <p class="muted">{{ t("privateCaNotice") }}</p>
-  <label>{{ t("sessionProfile") }}</label><select v-model="mode" :disabled="busy||snapshot.active"><option value="test">{{ t("secureTest") }}</option><option value="view">{{ t("screenView") }}</option><option value="control">{{ t("controlMode") }}</option><option value="av_view">{{ t("avView") }}</option><option value="av_control">{{ t("avControl") }}</option><option value="file">{{ t("exchangeFile") }}</option><option value="directory">{{ t("exchangeDirectory") }}</option><option value="catalog">{{ t("catalogMode") }}</option><option value="catalog_batch">{{ t("catalogBatchMode") }}</option><option value="manage">{{ t("manageMode") }}</option><option value="power">{{ t("powerMode") }}</option><option value="text">{{ t("exchangeText") }}</option><option value="clipboard_sync">{{ t("clipboardSync") }}</option><option value="png">{{ t("exchangeImage") }}</option><option value="audio">{{ t("audioMode") }}</option></select>
-  <label>{{ t("lanRole") }}</label><select v-model="role" :disabled="busy||snapshot.active"><option value="controller">{{ t("lanController") }}</option><option value="host">{{ t("lanHost") }}</option></select>
-  <div v-if="mode==='power'" class="field"><p>{{ t("powerNotice") }}</p><template v-if="role==='controller'"><label>{{ t("powerAction") }}</label><select v-model="powerAction" :disabled="busy||snapshot.active"><option value="restart">{{ t("powerRestart") }}</option><option value="shutdown">{{ t("powerShutdown") }}</option></select></template></div>
+  <label>{{ t("sessionProfile") }}</label><select v-model="mode" :disabled="busy||pollUnavailable||snapshot.active"><option value="test">{{ t("secureTest") }}</option><option value="view">{{ t("screenView") }}</option><option value="control">{{ t("controlMode") }}</option><option value="av_view">{{ t("avView") }}</option><option value="av_control">{{ t("avControl") }}</option><option value="file">{{ t("exchangeFile") }}</option><option value="directory">{{ t("exchangeDirectory") }}</option><option value="catalog">{{ t("catalogMode") }}</option><option value="catalog_batch">{{ t("catalogBatchMode") }}</option><option value="manage">{{ t("manageMode") }}</option><option value="power">{{ t("powerMode") }}</option><option value="text">{{ t("exchangeText") }}</option><option value="clipboard_sync">{{ t("clipboardSync") }}</option><option value="png">{{ t("exchangeImage") }}</option><option value="audio">{{ t("audioMode") }}</option></select>
+  <label>{{ t("lanRole") }}</label><select v-model="role" :disabled="busy||pollUnavailable||snapshot.active"><option value="controller">{{ t("lanController") }}</option><option value="host">{{ t("lanHost") }}</option></select>
+  <div v-if="mode==='power'" class="field"><p>{{ t("powerNotice") }}</p><template v-if="role==='controller'"><label>{{ t("powerAction") }}</label><select v-model="powerAction" :disabled="busy||pollUnavailable||snapshot.active"><option value="restart">{{ t("powerRestart") }}</option><option value="shutdown">{{ t("powerShutdown") }}</option></select></template></div>
   <p v-if="isWayland&&isDisplay" class="muted">{{ t(mode==="control"&&role==="host"?"waylandControlNotice":"waylandViewNotice") }}</p>
   <div v-if="portalHost" class="field">
     <label>{{ t("portalSource") }}</label>
-    <select v-model="portalSource" :disabled="busy||snapshot.active||!platform?.wayland_portal"><option value="">{{ t("select") }}</option><option v-if="platform?.portal_sources.includes('monitor')" value="monitor">{{ t("portalMonitor") }}</option><option v-if="mode==='view'&&platform?.portal_sources.includes('window')" value="window">{{ t("portalWindow") }}</option><option v-if="mode==='view'&&platform?.portal_sources.includes('virtual')" value="virtual">{{ t("portalVirtual") }}</option></select>
+    <select v-model="portalSource" :disabled="busy||pollUnavailable||snapshot.active||!platform?.wayland_portal"><option value="">{{ t("select") }}</option><option v-if="platform?.portal_sources.includes('monitor')" value="monitor">{{ t("portalMonitor") }}</option><option v-if="mode==='view'&&platform?.portal_sources.includes('window')" value="window">{{ t("portalWindow") }}</option><option v-if="mode==='view'&&platform?.portal_sources.includes('virtual')" value="virtual">{{ t("portalVirtual") }}</option></select>
     <p class="muted">{{ t("portalNotice") }} <span v-if="platform?.portal_detail">{{ platform.portal_detail }}</span></p>
   </div>
   <template v-if="role==='host'&&isDisplay&&!isWayland">
-   <label v-if="canSecondary" class="check-label"><input type="checkbox" v-model="secondaryControl" :disabled="busy||snapshot.active" @change="displayId=null;displays=[]"/>{{ t("secondaryControl") }}</label>
+   <label v-if="canSecondary" class="check-label"><input type="checkbox" v-model="secondaryControl" :disabled="busy||pollUnavailable||snapshot.active" @change="displayId=null;displays=[]"/>{{ t("secondaryControl") }}</label>
    <p v-if="canSecondary&&secondaryControl" class="muted">{{ t("secondaryNotice") }}</p>
-   <label>{{ t("display") }}</label><div class="actions"><select v-model="displayId" :disabled="busy||snapshot.active"><option :value="null" disabled>{{ t("select") }}</option><option v-for="d in displays" :key="d.id" :value="d.id">{{ d.name }} · {{ d.width }} × {{ d.height }}</option></select><button :disabled="busy||snapshot.active" @click="loadDisplays">{{ t("refresh") }}</button></div>
-   <template v-if="isView&&displayId!==null"><label>{{ t("extraDisplays") }}</label><label v-for="d in displays.filter(x=>x.id!==displayId)" :key="d.id" class="check-label"><input type="checkbox" v-model="extraDisplays" :value="d.id" :disabled="busy||snapshot.active||(extraDisplays.length>=3&&!extraDisplays.includes(d.id))"/>{{ d.name }} · {{ d.width }} × {{ d.height }}</label><p class="muted">{{ t("extraDisplaysNotice") }}</p></template>
+   <label>{{ t("display") }}</label><div class="actions"><select v-model="displayId" :disabled="busy||pollUnavailable||snapshot.active"><option :value="null" disabled>{{ t("select") }}</option><option v-for="d in displays" :key="d.id" :value="d.id">{{ d.name }} · {{ d.width }} × {{ d.height }}</option></select><button :disabled="busy||pollUnavailable||snapshot.active" @click="loadDisplays">{{ t("refresh") }}</button></div>
+   <template v-if="isView&&displayId!==null"><label>{{ t("extraDisplays") }}</label><label v-for="d in displays.filter(x=>x.id!==displayId)" :key="d.id" class="check-label"><input type="checkbox" v-model="extraDisplays" :value="d.id" :disabled="busy||pollUnavailable||snapshot.active||(extraDisplays.length>=3&&!extraDisplays.includes(d.id))"/>{{ d.name }} · {{ d.width }} × {{ d.height }}</label><p class="muted">{{ t("extraDisplaysNotice") }}</p></template>
   </template>
-  <template v-if="isExchange"><label>{{ t("exchangeSender") }}</label><select v-model="sender" :disabled="busy||snapshot.active"><option value="controller">{{ t("lanController") }}</option><option value="host">{{ t("lanHost") }}</option></select>
+  <template v-if="isExchange"><label>{{ t("exchangeSender") }}</label><select v-model="sender" :disabled="busy||pollUnavailable||snapshot.active"><option value="controller">{{ t("lanController") }}</option><option value="host">{{ t("lanHost") }}</option></select>
    <div v-if="mode==='file'||mode==='directory'" class="transfer-panes">
     <section class="transfer-pane"><header><WorkspaceIcon name="remote"/><strong>{{ t("catalogLocal") }}</strong></header>
-     <label>{{ t(mode==="directory"?(role===sender?"directorySource":"directoryDestination"):(role===sender?"exchangeSource":"exchangeDestination")) }}</label><div class="actions"><input v-model="transferPath" maxlength="2048" :disabled="busy||snapshot.active"/><button :disabled="busy||snapshot.active||!native" @click="chooseTransferFile">{{ t(mode==="directory"&&role===sender?"directoryChoose":"exchangeChooseFile") }}</button></div><p v-if="role===sender" class="muted">{{ t("dropSingle") }}</p>
+     <label>{{ t(mode==="directory"?(role===sender?"directorySource":"directoryDestination"):(role===sender?"exchangeSource":"exchangeDestination")) }}</label><div class="actions"><input v-model="transferPath" maxlength="2048" :disabled="busy||pollUnavailable||snapshot.active"/><button :disabled="busy||pollUnavailable||snapshot.active||!native" @click="chooseTransferFile">{{ t(mode==="directory"&&role===sender?"directoryChoose":"exchangeChooseFile") }}</button></div><p v-if="role===sender" class="muted">{{ t("dropSingle") }}</p>
     </section>
     <section class="transfer-pane remote-destination"><header><WorkspaceIcon name="devices"/><strong>{{ t("catalogPeer") }}</strong></header><strong>{{ t(role===sender?"exchangeDestination":"exchangeSource") }}</strong><p class="muted">{{ t("catalogPeerSelect") }}</p></section>
    </div><p v-if="mode==='directory'" class="muted">{{ t("directoryNotice") }}</p><p class="muted">{{ t("exchangeNotice") }}</p></template>
   <div v-if="mode==='catalog'||mode==='catalog_batch'" class="field">
     <label>{{ t(role==="host"?"catalogRoot":mode==="catalog_batch"?"directoryDestination":"exchangeDestination") }}</label>
-    <div class="actions"><input v-model="transferPath" maxlength="2048" :disabled="busy||snapshot.active"/><button :disabled="busy||snapshot.active||!native" @click="chooseTransferFile">{{ t(role==="host"?"directoryChoose":"exchangeChooseFile") }}</button></div>
+    <div class="actions"><input v-model="transferPath" maxlength="2048" :disabled="busy||pollUnavailable||snapshot.active"/><button :disabled="busy||pollUnavailable||snapshot.active||!native" @click="chooseTransferFile">{{ t(role==="host"?"directoryChoose":"exchangeChooseFile") }}</button></div>
     <p class="muted">{{ t(mode==="catalog_batch"?"catalogBatchNotice":"catalogNotice") }}</p>
   </div>
   <div v-if="mode==='manage'" class="field">
-    <template v-if="role==='host'"><label>{{ t("manageRoot") }}</label><div class="actions"><input v-model="transferPath" maxlength="2048" :disabled="busy||snapshot.active"/><button :disabled="busy||snapshot.active||!native" @click="chooseTransferFile">{{ t("directoryChoose") }}</button></div></template>
+    <template v-if="role==='host'"><label>{{ t("manageRoot") }}</label><div class="actions"><input v-model="transferPath" maxlength="2048" :disabled="busy||pollUnavailable||snapshot.active"/><button :disabled="busy||pollUnavailable||snapshot.active||!native" @click="chooseTransferFile">{{ t("directoryChoose") }}</button></div></template>
     <p class="muted">{{ t("manageNotice") }}</p>
   </div>
   <template v-if="fileReceiver">
-    <label>{{ t("resumeExisting") }}</label><div class="actions"><input v-model="resumeFrom" maxlength="2048" :disabled="busy||snapshot.active"/><button :disabled="busy||snapshot.active||!native" @click="chooseCheckpoint(false)">{{ t("exchangeChooseFile") }}</button></div>
+    <label>{{ t("resumeExisting") }}</label><div class="actions"><input v-model="resumeFrom" maxlength="2048" :disabled="busy||pollUnavailable||snapshot.active"/><button :disabled="busy||pollUnavailable||snapshot.active||!native" @click="chooseCheckpoint(false)">{{ t("exchangeChooseFile") }}</button></div>
     <div v-if="resumeFrom.trim()" class="checkpoint-review">
-     <button :disabled="busy||snapshot.active||!native" @click="inspectCheckpoint">{{ t("checkpointInspect") }}</button>
-     <button :disabled="busy||snapshot.active" @click="resumeFrom=''">{{ t("checkpointClear") }}</button>
+     <button :disabled="busy||pollUnavailable||snapshot.active||!native" @click="inspectCheckpoint">{{ t("checkpointInspect") }}</button>
+     <button :disabled="busy||pollUnavailable||snapshot.active" @click="resumeFrom=''">{{ t("checkpointClear") }}</button>
      <div v-if="checkpointReport" class="preflight-report" role="status">
       <strong>{{ t("checkpointValid") }}</strong><span class="asset-name">{{ checkpointReport.name }}</span>
       <span>{{ checkpointReport.offset.toLocaleString() }} / {{ checkpointReport.total.toLocaleString() }} B</span>
@@ -251,32 +273,32 @@ onBeforeUnmount(()=>{disposed=true;stopDrop?.();if(timer!==undefined)window.clea
      </div>
      <p v-if="checkpointError" class="error" role="alert">{{ t("checkpointInvalid") }}</p>
     </div>
-    <label>{{ t("resumeSave") }}</label><div class="actions"><input v-model="checkpointPath" maxlength="2048" :disabled="busy||snapshot.active"/><button :disabled="busy||snapshot.active||!native" @click="chooseCheckpoint(true)">{{ t("exchangeChooseFile") }}</button></div>
+    <label>{{ t("resumeSave") }}</label><div class="actions"><input v-model="checkpointPath" maxlength="2048" :disabled="busy||pollUnavailable||snapshot.active"/><button :disabled="busy||pollUnavailable||snapshot.active||!native" @click="chooseCheckpoint(true)">{{ t("exchangeChooseFile") }}</button></div>
     <p class="muted">{{ t("resumeNotice") }}</p>
   </template>
   <p v-if="mode==='clipboard_sync'" class="view-notice">{{ t("clipboardSyncNotice") }}</p>
-  <template v-if="hasAudio"><label>{{ t("audioVolume") }}: {{ volume }}%</label><input type="range" v-model.number="volume" min="0" max="100" :disabled="busy||(snapshot.active&&(role==='host'||snapshot.stage!=='connected'))" @change="snapshot.stage==='connected'&&role==='controller'&&command('routed_audio_volume',{volume})"/><p class="muted">{{ t("audioNotice") }}</p></template>
-  <template v-if="isDisplay||mode==='test'"><label>{{ t("qualityPreset") }}</label><select v-model="quality" :disabled="busy||snapshot.active"><option value="compat">540p · 10 fps</option><option value="low">480p · 15 fps</option><option value="balanced">720p · 30 fps</option><option value="high">1080p · 30 fps</option><option value="qhd">1440p · 30 fps</option><option value="uhd">2160p · 30 fps</option></select><p class="muted">{{ t("qualityNotice") }}</p></template>
-  <label v-if="armAvailable" class="check-label"><input type="checkbox" v-model="armed" :disabled="busy||snapshot.active"/>{{ t("armedHost") }}</label>
+  <template v-if="hasAudio"><label>{{ t("audioVolume") }}: {{ volume }}%</label><input type="range" v-model.number="volume" min="0" max="100" :disabled="busy||pollUnavailable||(snapshot.active&&(role==='host'||snapshot.stage!=='connected'))" @change="snapshot.stage==='connected'&&role==='controller'&&command('routed_audio_volume',{volume})"/><p class="muted">{{ t("audioNotice") }}</p></template>
+  <template v-if="isDisplay||mode==='test'"><label>{{ t("qualityPreset") }}</label><select v-model="quality" :disabled="busy||pollUnavailable||snapshot.active"><option value="compat">540p · 10 fps</option><option value="low">480p · 15 fps</option><option value="balanced">720p · 30 fps</option><option value="high">1080p · 30 fps</option><option value="qhd">1440p · 30 fps</option><option value="uhd">2160p · 30 fps</option></select><p class="muted">{{ t("qualityNotice") }}</p></template>
+  <label v-if="armAvailable" class="check-label"><input type="checkbox" v-model="armed" :disabled="busy||pollUnavailable||snapshot.active"/>{{ t("armedHost") }}</label>
   <p v-if="armAvailable&&armed" class="muted">{{ t("armedNotice") }}</p>
-  <label v-if="isDisplay" class="check-label"><input type="checkbox" v-model="extended" :disabled="busy||snapshot.active"/>{{ t("extendedSession") }}</label>
+  <label v-if="isDisplay" class="check-label"><input type="checkbox" v-model="extended" :disabled="busy||pollUnavailable||snapshot.active"/>{{ t("extendedSession") }}</label>
   <p v-if="isDisplay&&extended" class="muted">{{ t("extendedNotice") }}</p>
-  <label class="check-label"><input type="checkbox" v-model="relay" :disabled="busy||snapshot.active"/>{{ t("routedRelay") }}</label>
-  <label class="check-label"><input type="checkbox" v-model="persistent" :disabled="busy||snapshot.active"/>{{ t("presenceStorageConsent") }}</label>
-  <label v-if="shareAvailable" class="check-label"><input type="checkbox" v-model="sharedIdentity" :disabled="busy||snapshot.active"/>{{ t("sharedIdentity") }}</label>
+  <label class="check-label"><input type="checkbox" v-model="relay" :disabled="busy||pollUnavailable||snapshot.active"/>{{ t("routedRelay") }}</label>
+  <label class="check-label"><input type="checkbox" v-model="persistent" :disabled="busy||pollUnavailable||snapshot.active"/>{{ t("presenceStorageConsent") }}</label>
+  <label v-if="shareAvailable" class="check-label"><input type="checkbox" v-model="sharedIdentity" :disabled="busy||pollUnavailable||snapshot.active"/>{{ t("sharedIdentity") }}</label>
   <p v-if="shareAvailable&&sharedIdentity" class="muted">{{ t("sharedIdentityNotice") }}</p>
-  <button v-if="persistent" :disabled="busy||snapshot.active||!native" @click="prepareSlotIdentity">{{ t("identityPrepare") }}</button>
+  <button v-if="persistent" :disabled="busy||pollUnavailable||snapshot.active||!native" @click="prepareSlotIdentity">{{ t("identityPrepare") }}</button>
   <template v-if="enrollment&&persistent"><label>{{ t("identityEnrollment") }}</label><input readonly :value="enrollment.device_id" class="key-input"/><label>{{ t("trustPublicKey") }}</label><input readonly :value="enrollment.public_key" class="key-input"/></template>
-  <label class="check-label"><input type="checkbox" v-model="saveHistory" :disabled="busy||snapshot.active"/>{{ t("deviceSaveHistory") }}</label>
+  <label class="check-label"><input type="checkbox" v-model="saveHistory" :disabled="busy||pollUnavailable||snapshot.active"/>{{ t(["file","directory","catalog","catalog_batch"].includes(mode)?"transferSaveReceipt":"deviceSaveHistory") }}</label>
   <div class="actions"><button class="primary" :disabled="!canPrepare" @click="prepare">{{ t("routedPrepare") }}</button><button :disabled="busy||!snapshot.active||snapshot.stage==='stopping'" @click="command('routed_disconnect')">{{ t("lanDisconnect") }}</button></div>
  </div>
  <div v-if="snapshot.local_key" class="field"><label>{{ t("lanLocalKey") }}</label><input readonly :value="snapshot.local_key" class="key-input"/><label v-if="snapshot.device_id">{{ t("presenceDeviceId") }}</label><input v-if="snapshot.device_id" readonly :value="snapshot.device_id" class="key-input"/></div>
  <div v-if="snapshot.stage==='awaiting_approval'&&snapshot.device_id" class="field">
-  <label>{{ t("trustTitle") }}</label><div class="actions"><select v-model="chosen" :disabled="busy||submitted"><option value="">{{ t("routedManual") }}</option><option v-for="d in trusted" :key="d.device_id" :value="d.device_id">{{ d.label }} · {{ d.device_id.slice(0,12) }}…</option></select><button :disabled="busy||submitted" @click="loadTrusted">{{ t("refresh") }}</button></div>
-  <label>{{ t("routedPeerId") }}</label><input v-model="peerId" maxlength="64" class="key-input" :disabled="busy||submitted||!!chosen"/>
-  <label>{{ t("lanPeerKey") }}</label><input v-model="peerKey" maxlength="64" class="key-input" :disabled="busy||submitted||!!chosen"/>
+  <label>{{ t("trustTitle") }}</label><div class="actions"><select v-model="chosen" :disabled="busy||pollUnavailable||submitted"><option value="">{{ t("routedManual") }}</option><option v-for="d in trusted" :key="d.device_id" :value="d.device_id">{{ d.label }} · {{ d.device_id.slice(0,12) }}…</option></select><button :disabled="busy||pollUnavailable||submitted" @click="loadTrusted">{{ t("refresh") }}</button></div>
+  <label>{{ t("routedPeerId") }}</label><input v-model="peerId" maxlength="64" class="key-input" :disabled="busy||pollUnavailable||submitted||!!chosen"/>
+  <label>{{ t("lanPeerKey") }}</label><input v-model="peerKey" maxlength="64" class="key-input" :disabled="busy||pollUnavailable||submitted||!!chosen"/>
   <p class="muted">{{ t("routedVerify") }}</p>
-  <label class="check-label"><input type="checkbox" v-model="approved" :disabled="busy||submitted"/>{{ t(mode==="power"?(role==="host"?"powerHostConsent":"powerControllerConsent"):mode==="manage"?(role==="host"?"manageHostConsent":"manageControllerConsent"):canSecondary&&secondaryControl?(isAv?"secondaryAvConsent":"secondaryConsent"):isAv?(isView?(role==="host"?"avViewHostConsent":"avViewControllerConsent"):(role==="host"?"avControlHostConsent":"avControlControllerConsent")):mode==="catalog_batch"?(role==="host"?"catalogBatchHostConsent":"catalogBatchControllerConsent"):mode==="catalog"?(role==="host"?"catalogHostConsent":"catalogControllerConsent"):mode==="clipboard_sync"?"clipboardSyncConsent":mode==="audio"?(role==="host"?"audioSendConsent":"audioPlayConsent"):isExchange?(role===sender?"exchangeSendConsent":"exchangeReceiveConsent"):mode==="test"?"routedTestConsent":mode==="view"?(role==="host"?(extraDisplays.length?"multiDisplayConsent":"viewHostConsent"):"viewControllerConsent"):(role==="host"?"controlHostConsent":"controlControllerConsent")) }}</label>
+  <label class="check-label"><input type="checkbox" v-model="approved" :disabled="busy||pollUnavailable||submitted"/>{{ t(mode==="power"?(role==="host"?"powerHostConsent":"powerControllerConsent"):mode==="manage"?(role==="host"?"manageHostConsent":"manageControllerConsent"):canSecondary&&secondaryControl?(isAv?"secondaryAvConsent":"secondaryConsent"):isAv?(isView?(role==="host"?"avViewHostConsent":"avViewControllerConsent"):(role==="host"?"avControlHostConsent":"avControlControllerConsent")):mode==="catalog_batch"?(role==="host"?"catalogBatchHostConsent":"catalogBatchControllerConsent"):mode==="catalog"?(role==="host"?"catalogHostConsent":"catalogControllerConsent"):mode==="clipboard_sync"?"clipboardSyncConsent":mode==="audio"?(role==="host"?"audioSendConsent":"audioPlayConsent"):isExchange?(role===sender?"exchangeSendConsent":"exchangeReceiveConsent"):mode==="test"?"routedTestConsent":mode==="view"?(role==="host"?(extraDisplays.length?"multiDisplayConsent":"viewHostConsent"):"viewControllerConsent"):(role==="host"?"controlHostConsent":"controlControllerConsent")) }}</label>
   <p v-if="snapshot.armed" class="muted">{{ t("armedConfirm") }}</p>
   <p v-if="portalHost" class="muted">{{ t(mode==="control"?"portalControlConsent":"portalConsent") }}</p>
   <p v-if="snapshot.extended" class="muted">{{ t("extendedConsent") }}</p>
@@ -285,41 +307,41 @@ onBeforeUnmount(()=>{disposed=true;stopDrop?.();if(timer!==undefined)window.clea
  <div v-if="mode==='power'&&role==='host'&&snapshot.power_review" class="field">
    <label>{{ t("powerReview") }}: {{ t(powerLabel(snapshot.power_review.action)) }}</label>
    <p class="muted">{{ t("powerReviewNotice") }}</p>
-   <label class="check-label"><input type="checkbox" v-model="powerConfirmed" :disabled="busy||!snapshot.active||snapshot.power_approved"/>{{ t("powerExactConfirm") }}</label>
-   <button :disabled="busy||!snapshot.active||!powerConfirmed||snapshot.power_approved" @click="command('routed_power_approve',{token:snapshot.power_review.token,action:snapshot.power_review.action,confirmed:true})">{{ t("powerApprove") }}</button>
+   <label class="check-label"><input type="checkbox" v-model="powerConfirmed" :disabled="busy||pollUnavailable||!snapshot.active||snapshot.power_approved"/>{{ t("powerExactConfirm") }}</label>
+   <button :disabled="busy||pollUnavailable||!snapshot.active||!powerConfirmed||snapshot.power_approved" @click="command('routed_power_approve',{token:snapshot.power_review.token,action:snapshot.power_review.action,confirmed:true})">{{ t("powerApprove") }}</button>
  </div>
  <p v-if="snapshot.power_accepted" class="muted">{{ t("powerAccepted") }}: {{ t(powerLabel(snapshot.power_accepted)) }}</p>
  <p v-if="snapshot.power_os_submitted" class="muted">{{ t("powerSubmitted") }}</p>
  <p v-if="snapshot.armed&&snapshot.stage==='listening'" class="view-notice">{{ t("armedWaiting") }} — {{ t("armedNotice") }}</p>
  <div v-if="role==='host'&&snapshot.stage==='connected'&&snapshot.privacy_available" class="field">
    <label>{{ t("localPrivacyPause") }}</label><p class="muted">{{ t(snapshot.privacy_pending!=null?"privacyPending":snapshot.privacy_paused?"privacyPaused":"privacyPauseNotice") }}</p>
-   <button :disabled="busy||snapshot.privacy_pending!=null" @click="command('routed_privacy_change',{paused:!snapshot.privacy_paused,confirmed:true})">{{ t(snapshot.privacy_paused?"privacyResume":"privacyPause") }}</button>
+   <button :disabled="busy||pollUnavailable||snapshot.privacy_pending!=null" @click="command('routed_privacy_change',{paused:!snapshot.privacy_paused,confirmed:true})">{{ t(snapshot.privacy_paused?"privacyResume":"privacyPause") }}</button>
  </div>
- <div v-if="snapshot.stage==='connected'&&isDisplay" class="field"><label>{{ t("networkStats") }}</label><p class="muted">{{ t("networkBitrate") }}: {{ snapshot.network_bps==null?"—":(snapshot.network_bps/1000000).toFixed(2)+" Mb/s" }} · RTT: {{ snapshot.rtt_ms==null?"—":snapshot.rtt_ms+" ms" }} · {{ t("networkLoss") }}: {{ snapshot.loss_pct==null?"—":snapshot.loss_pct.toFixed(2)+"%" }} · {{ t("networkRoute") }}: {{ snapshot.route_type==="relay"?"TURN":snapshot.route_type==="direct"?"P2P":"—" }}</p></div>
+ <div v-if="!pollUnavailable&&snapshot.stage==='connected'&&isDisplay" class="field"><label>{{ t("networkStats") }}</label><p class="muted">{{ t("networkBitrate") }}: {{ snapshot.network_bps==null?"—":(snapshot.network_bps/1000000).toFixed(2)+" Mb/s" }} · RTT: {{ snapshot.rtt_ms==null?"—":snapshot.rtt_ms+" ms" }} · {{ t("networkLoss") }}: {{ snapshot.loss_pct==null?"—":snapshot.loss_pct.toFixed(2)+"%" }} · {{ t("networkRoute") }}: {{ snapshot.route_type==="relay"?"TURN":snapshot.route_type==="direct"?"P2P":"—" }}</p></div>
  <p v-if="snapshot.extended&&snapshot.stream_quality" class="muted">{{ t("streamRequested") }}: {{ snapshot.stream_quality }} · {{ t("streamActual") }}: {{ snapshot.stream_decoded??"—" }}</p>
- <p v-if="snapshot.decoded_fps!=null" class="muted">{{ t("decodedFps") }}: {{ snapshot.decoded_fps.toFixed(1) }} · {{ t("decodedThroughput") }}: {{ ((snapshot.decoded_bps??0)/1000000).toFixed(1) }} Mb/s</p>
+ <p v-if="!pollUnavailable&&snapshot.decoded_fps!=null" class="muted">{{ t("decodedFps") }}: {{ snapshot.decoded_fps.toFixed(1) }} · {{ t("decodedThroughput") }}: {{ ((snapshot.decoded_bps??0)/1000000).toFixed(1) }} Mb/s</p>
  <div v-if="mode==='manage'&&role==='controller'&&snapshot.catalog_ready" class="field">
   <label>{{ t("catalogTitle") }} ({{ snapshot.catalog?.length??0 }})</label>
   <input v-model="catalogQuery" :placeholder="t('deviceSearch')"/>
   <FileCatalog :t="t" :entries="snapshot.catalog??[]" :selected="[]" :limit="1" :disabled="true" inspect-only/>
   <label>{{ t("manageAction") }}</label>
-  <select v-model="operation" :disabled="busy||!managedEditable"><option value="create_folder">{{ t("manageCreateFolder") }}</option><option value="create_file">{{ t("manageCreateFile") }}</option><option value="rename">{{ t("manageRename") }}</option><option value="recycle">{{ t("manageRecycle") }}</option><option value="restore">{{ t("manageRestore") }}</option></select>
-  <select v-if="manageFile" v-model="fileIndex" :disabled="busy||!managedEditable"><option :value="null">{{ t("select") }}</option><option v-for="{entry,index} in catalogRows.filter(x=>operation==='restore'?recoverable(x.entry.parts):!recoveryRoot(x.entry.parts))" :key="index" :value="index">{{ entry.parts.join("/") }}</option></select>
-  <select v-if="!manageFile||operation==='restore'" v-model="parentIndex" :disabled="busy||!managedEditable"><option :value="null">{{ t("manageRootLevel") }}</option><option v-for="{entry,index} in catalogRows.filter(x=>x.entry.directory&&!recoveryRoot(x.entry.parts))" :key="index" :value="index">{{ entry.parts.join("/") }}</option></select>
-  <input v-if="operation!=='recycle'" v-model="newName" maxlength="96" :placeholder="t('manageNewName')" :disabled="busy||!managedEditable"/>
-  <button :disabled="busy||!managedEditable||changes.length>=4||(manageFile&&fileIndex===null)||(operation!=='recycle'&&!newName.trim())" @click="appendChange">{{ t("manageAdd") }}</button>
+  <select v-model="operation" :disabled="busy||pollUnavailable||!managedEditable"><option value="create_folder">{{ t("manageCreateFolder") }}</option><option value="create_file">{{ t("manageCreateFile") }}</option><option value="rename">{{ t("manageRename") }}</option><option value="recycle">{{ t("manageRecycle") }}</option><option value="restore">{{ t("manageRestore") }}</option></select>
+  <select v-if="manageFile" v-model="fileIndex" :disabled="busy||pollUnavailable||!managedEditable"><option :value="null">{{ t("select") }}</option><option v-for="{entry,index} in catalogRows.filter(x=>operation==='restore'?recoverable(x.entry.parts):!recoveryRoot(x.entry.parts))" :key="index" :value="index">{{ entry.parts.join("/") }}</option></select>
+  <select v-if="!manageFile||operation==='restore'" v-model="parentIndex" :disabled="busy||pollUnavailable||!managedEditable"><option :value="null">{{ t("manageRootLevel") }}</option><option v-for="{entry,index} in catalogRows.filter(x=>x.entry.directory&&!recoveryRoot(x.entry.parts))" :key="index" :value="index">{{ entry.parts.join("/") }}</option></select>
+  <input v-if="operation!=='recycle'" v-model="newName" maxlength="96" :placeholder="t('manageNewName')" :disabled="busy||pollUnavailable||!managedEditable"/>
+  <button :disabled="busy||pollUnavailable||!managedEditable||changes.length>=4||(manageFile&&fileIndex===null)||(operation!=='recycle'&&!newName.trim())" @click="appendChange">{{ t("manageAdd") }}</button>
   <label>{{ t("manageProposed") }} ({{ changes.length }}/4)</label>
-  <div v-for="(c,i) in changes" :key="i" class="actions" style="overflow-wrap:anywhere"><span>{{ t(actionName(c.op)) }}: {{ describeChange(c) }}</span><button :disabled="busy||!managedEditable" @click="changes.splice(i,1);planConfirmed=false">{{ t("trustRemove") }}</button></div>
+  <div v-for="(c,i) in changes" :key="i" class="actions" style="overflow-wrap:anywhere"><span>{{ t(actionName(c.op)) }}: {{ describeChange(c) }}</span><button :disabled="busy||pollUnavailable||!managedEditable" @click="changes.splice(i,1);planConfirmed=false">{{ t("trustRemove") }}</button></div>
   <label class="check-label"><input type="checkbox" v-model="planConfirmed" :disabled="!managedEditable||busy"/>{{ t("manageSendConfirm") }}</label>
-  <button class="primary" :disabled="busy||!managedEditable||!changes.length||!planConfirmed" @click="command('routed_manage_submit',{plan:{changes},confirmed:true})">{{ t("manageSend") }}</button>
+  <button class="primary" :disabled="busy||pollUnavailable||!managedEditable||!changes.length||!planConfirmed" @click="command('routed_manage_submit',{plan:{changes},confirmed:true})">{{ t("manageSend") }}</button>
   <p v-if="snapshot.manage_submitted" class="muted">{{ t("manageWaiting") }}</p>
  </div>
  <div v-if="mode==='manage'&&role==='host'&&snapshot.manage_review" class="field">
   <label>{{ t("manageReview") }}</label><p>{{ t("manageReviewNotice") }}</p>
   <div v-for="(r,i) in snapshot.manage_review.items" :key="i" style="overflow-wrap:anywhere;padding:6px 0"><strong>{{ t(actionName(r.operation)) }}</strong><div v-if="r.source">{{ r.source.join("/") }} →</div><div>{{ r.destination.join("/") }}</div><div v-if="r.subtree_entries!=null" class="muted">{{ t("directoryEntries") }}: {{ r.subtree_entries }} · {{ r.subtree_bytes??0 }} B</div></div>
   <p v-if="snapshot.manage_review.recovery" class="muted">{{ t("manageRecovery") }}: {{ snapshot.manage_review.recovery }}</p>
-  <label class="check-label"><input type="checkbox" v-model="reviewConfirmed" :disabled="busy||snapshot.manage_approved||!snapshot.active"/>{{ t("manageExactConfirm") }}</label>
-  <button class="primary" :disabled="busy||!snapshot.active||snapshot.manage_approved||!reviewConfirmed" @click="command('routed_manage_approve',{token:snapshot.manage_token,confirmed:true})">{{ t("manageApprove") }}</button>
+  <label class="check-label"><input type="checkbox" v-model="reviewConfirmed" :disabled="busy||pollUnavailable||snapshot.manage_approved||!snapshot.active"/>{{ t("manageExactConfirm") }}</label>
+  <button class="primary" :disabled="busy||pollUnavailable||!snapshot.active||snapshot.manage_approved||!reviewConfirmed" @click="command('routed_manage_approve',{token:snapshot.manage_token,confirmed:true})">{{ t("manageApprove") }}</button>
  </div>
  <p v-if="snapshot.manage_applied!=null" class="muted">{{ t("manageApplied") }}: {{ snapshot.manage_applied }}</p>
  <div v-if="(mode==='catalog'||mode==='catalog_batch')&&role==='controller'&&snapshot.catalog_ready" class="field">
@@ -328,14 +350,14 @@ onBeforeUnmount(()=>{disposed=true;stopDrop?.();if(timer!==undefined)window.clea
     <section class="transfer-pane"><header><WorkspaceIcon name="remote"/><strong>{{ t("catalogLocal") }}</strong></header>
      <label>{{ t(mode==="catalog_batch"?"directoryDestination":"exchangeDestination") }}</label><input readonly :value="transferPath"/>
      <div class="catalog-selection"><strong>{{ t("catalogSelection") }} ({{ selectedCatalog.length }})</strong>
-      <div v-for="{entry,index} in selectedCatalog" :key="index" class="selected-file"><span>{{ entry.parts.join("/") }}</span><small>{{ entry.size.toLocaleString() }} B</small><button class="catalog-remove" :disabled="busy||!snapshot.active||snapshot.stage!=='connected'||snapshot.catalog_selected!=null" :aria-label="t('catalogRemoveSelection')+': '+entry.parts.join('/')" :title="t('catalogRemoveSelection')" @click="chooseCatalog(selectedCatalog.filter(r=>r.index!==index).map(r=>r.index))">×</button></div>
+      <div v-for="{entry,index} in selectedCatalog" :key="index" class="selected-file"><span>{{ entry.parts.join("/") }}</span><small>{{ entry.size.toLocaleString() }} B</small><button class="catalog-remove" :disabled="busy||pollUnavailable||!snapshot.active||snapshot.stage!=='connected'||snapshot.catalog_selected!=null" :aria-label="t('catalogRemoveSelection')+': '+entry.parts.join('/')" :title="t('catalogRemoveSelection')" @click="chooseCatalog(selectedCatalog.filter(r=>r.index!==index).map(r=>r.index))">×</button></div>
       <p v-if="!selectedCatalog.length" class="muted">{{ t("catalogChooseFiles") }}</p>
      </div>
-     <button v-if="mode==='catalog_batch'" class="primary" :disabled="busy||!snapshot.active||snapshot.stage!=='connected'||batchChoice.length===0||snapshot.catalog_selected!=null" @click="command('routed_catalog_batch_select',{indexes:batchChoice,confirmed:true})">{{ t("catalogBatchDownload") }} ({{ batchChoice.length }}/4)</button>
-     <button v-else class="primary" :disabled="busy||!snapshot.active||snapshot.stage!=='connected'||catalogChoice===null||snapshot.catalog_selected!=null" @click="command('routed_catalog_select',{index:catalogChoice,confirmed:true})">{{ t("catalogDownload") }}</button>
+     <button v-if="mode==='catalog_batch'" class="primary" :disabled="busy||pollUnavailable||!snapshot.active||snapshot.stage!=='connected'||batchChoice.length===0||snapshot.catalog_selected!=null" @click="command('routed_catalog_batch_select',{indexes:batchChoice,confirmed:true})">{{ t("catalogBatchDownload") }} ({{ batchChoice.length }}/4)</button>
+     <button v-else class="primary" :disabled="busy||pollUnavailable||!snapshot.active||snapshot.stage!=='connected'||catalogChoice===null||snapshot.catalog_selected!=null" @click="command('routed_catalog_select',{index:catalogChoice,confirmed:true})">{{ t("catalogDownload") }}</button>
     </section>
     <section class="transfer-pane"><header><WorkspaceIcon name="files"/><strong>{{ t("catalogPeer") }}</strong></header>
-     <FileCatalog :t="t" :entries="snapshot.catalog??[]" :selected="mode==='catalog_batch'?batchChoice:catalogChoice===null?[]:[catalogChoice]" :limit="mode==='catalog_batch'?4:1" :disabled="busy||!snapshot.active||snapshot.stage!=='connected'||snapshot.catalog_selected!=null" @change="chooseCatalog"/>
+     <FileCatalog :t="t" :entries="snapshot.catalog??[]" :selected="mode==='catalog_batch'?batchChoice:catalogChoice===null?[]:[catalogChoice]" :limit="mode==='catalog_batch'?4:1" :disabled="busy||pollUnavailable||!snapshot.active||snapshot.stage!=='connected'||snapshot.catalog_selected!=null" @change="chooseCatalog"/>
     </section>
    </div>
  </div>

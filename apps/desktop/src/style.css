@@ -160,3 +160,14 @@ input:focus-visible,textarea:focus-visible,summary:focus-visible{outline:2px sol
 .checkpoint-review{display:flex;flex-wrap:wrap;gap:8px;min-width:0}
 .checkpoint-review .preflight-report,.checkpoint-review .error{flex:1 1 100%}
 .checkpoint-review progress{width:100%;accent-color:var(--accent)}
+
+/* M8 local receipts and explicit reset; no remote action is implied. */
+.session-reset{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+.session-reset p{flex:1 1 230px;margin:0;overflow-wrap:anywhere}
+.history-tabs{justify-content:flex-start}
+.history-tabs button{flex:1}
+.receipt-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;padding:12px 8px;border-bottom:1px solid var(--border)}
+.receipt-row>div{display:flex;flex-direction:column;gap:4px;min-width:0;overflow-wrap:anywhere}
+.receipt-row small{font-size:11px;color:var(--muted)}
+.receipt-row small.error{color:var(--error)}
+@media(max-width:620px){.receipt-row{grid-template-columns:1fr;gap:5px}}

@@ -23,32 +23,34 @@ const error = ref("");
 const native = isTauri();
 let revision=0;
 let disposed=false;
-let polling=false;
+let polling=false,pollStartedAt=0;
+const pollUnavailable=ref(native);
 let timer:number|undefined;
 const stages:Record<Stage,TextKey>={offline:"presenceOffline",connecting:"presenceConnecting",online:"presenceOnline",reconnecting:"presenceReconnecting",stopping:"presenceStopping",failed:"presenceFailed"};
-const status=computed(()=>props.t(stages[snapshot.value.stage]));
-const canStart=computed(()=>native&&!busy.value&&!snapshot.value.active&&url.value.trim().length>0
+const status=computed(()=>props.t(pollUnavailable.value?"sessionStatusUnavailable":stages[snapshot.value.stage]));
+const canStart=computed(()=>native&&!busy.value&&!pollUnavailable.value&&!snapshot.value.active&&url.value.trim().length>0
   &&(development.value||/^[a-fA-F0-9]{64}$/.test(serverId.value.trim())));
 watch(development, value=>{
   persistent.value=false;
   serverId.value="";ca.value="";
   url.value=value?"ws://127.0.0.1:47822/v1/ws":"";
 });
-watch(()=>busy.value||snapshot.value.active,value=>emit("active",value),{immediate:true});
+watch(()=>busy.value||snapshot.value.active||pollUnavailable.value,value=>emit("active",value),{immediate:true});
 async function poll(){
-  if(!native||disposed||polling||busy.value)return;
-  polling=true;
+  if(!native||disposed||busy.value)return;
+  if(polling){if(performance.now()-pollStartedAt>3000)pollUnavailable.value=true;return;}
+  polling=true;pollStartedAt=performance.now();
   const current=revision;
   try{
     const data=await invoke<Snapshot>("presence_status");
-    if(!disposed&&current===revision)snapshot.value=data;
-  }catch(e){if(!disposed)error.value=String(e);}
+    if(!disposed&&current===revision){snapshot.value=data;pollUnavailable.value=false;}
+  }catch{if(!disposed&&current===revision)pollUnavailable.value=true;}
   finally{polling=false;}
 }
 async function action(name:string,args:Record<string,unknown>={}){
-  if(!native||busy.value)return;
+  if(!native||busy.value||pollUnavailable.value&&name!=="presence_stop")return;
   busy.value=true;revision++;error.value="";
-  try{snapshot.value=await invoke<Snapshot>(name,args);}
+  try{snapshot.value=await invoke<Snapshot>(name,args);pollUnavailable.value=false;}
   catch(e){error.value=String(e);}
   finally{busy.value=false;}
 }
@@ -59,7 +61,7 @@ function start(){
   });
 }
 async function prepareIdentity(){
-  if(!native||busy.value||snapshot.value.active||!persistent.value)return;
+  if(!native||busy.value||pollUnavailable.value||snapshot.value.active||!persistent.value)return;
   busy.value=true;error.value="";
   try{enrollment.value=await invoke("persistent_identity_info",{confirmed:true});}
   catch(e){error.value=String(e);}finally{busy.value=false;}
@@ -75,30 +77,31 @@ onBeforeUnmount(()=>{
   <section class="panel lan-panel">
     <header class="preview-head"><h2>{{ t("presenceTitle") }}</h2><span class="status" role="status">{{ status }}</span></header>
     <p>{{ t("presenceDescription") }}</p>
+    <p v-if="pollUnavailable" class="view-notice" role="status">{{ t("sessionPollingNotice") }}</p>
     <div class="field">
       <label for="presence-mode">{{ t("presenceMode") }}</label>
-      <select id="presence-mode" v-model="development" :disabled="busy||snapshot.active">
+      <select id="presence-mode" v-model="development" :disabled="busy||pollUnavailable||snapshot.active">
         <option :value="false">{{ t("presenceSecure") }}</option>
         <option :value="true">{{ t("presenceDevelopment") }}</option>
       </select>
       <label for="presence-url">{{ t("presenceUrl") }}</label>
-      <input id="presence-url" v-model="url" maxlength="512" spellcheck="false" autocomplete="off" placeholder="wss://…/v1/ws" :disabled="busy||snapshot.active"/>
+      <input id="presence-url" v-model="url" maxlength="512" spellcheck="false" autocomplete="off" placeholder="wss://…/v1/ws" :disabled="busy||pollUnavailable||snapshot.active"/>
       <template v-if="!development">
         <label for="presence-pin">{{ t("presenceServerId") }}</label>
-        <input id="presence-pin" v-model="serverId" maxlength="64" spellcheck="false" autocomplete="off" class="key-input" :disabled="busy||snapshot.active"/>
+        <input id="presence-pin" v-model="serverId" maxlength="64" spellcheck="false" autocomplete="off" class="key-input" :disabled="busy||pollUnavailable||snapshot.active"/>
         <p class="muted">{{ t("presencePinHelp") }}</p>
-        <ServerProfiles :t="t" :url="url" :server-id="serverId" :disabled="busy||snapshot.active" @apply="p=>{url=p.url;serverId=p.server_id;ca='';}"/>
-        <label>{{ t("routedCa") }}</label><input v-model="ca" maxlength="2048" :disabled="busy||snapshot.active" autocomplete="off" spellcheck="false"/>
+        <ServerProfiles :t="t" :url="url" :server-id="serverId" :disabled="busy||pollUnavailable||snapshot.active" @apply="p=>{url=p.url;serverId=p.server_id;ca='';}"/>
+        <label>{{ t("routedCa") }}</label><input v-model="ca" maxlength="2048" :disabled="busy||pollUnavailable||snapshot.active" autocomplete="off" spellcheck="false"/>
         <p class="muted">{{ t("privateCaNotice") }}</p>
-        <ServerPreflight :t="t" :url="url" :server-id="serverId" :ca-path="ca" :disabled="busy||snapshot.active" @active="busy=$event"/>
+        <ServerPreflight :t="t" :url="url" :server-id="serverId" :ca-path="ca" :disabled="busy||pollUnavailable||snapshot.active" @active="busy=$event"/>
         <label class="check-label">
-          <input type="checkbox" v-model="persistent" :disabled="busy||snapshot.active"/>
+          <input type="checkbox" v-model="persistent" :disabled="busy||pollUnavailable||snapshot.active"/>
           {{ t("presenceStorageConsent") }}
         </label>
-        <button v-if="persistent" :disabled="busy||snapshot.active" @click="prepareIdentity">{{ t("identityPrepare") }}</button>
+        <button v-if="persistent" :disabled="busy||pollUnavailable||snapshot.active" @click="prepareIdentity">{{ t("identityPrepare") }}</button>
       </template>
       <p v-else class="muted">{{ t("presenceLoopbackNotice") }}</p>
-      <label class="check-label"><input type="checkbox" v-model="reconnect" :disabled="busy||snapshot.active"/>{{ t("presenceRetry") }}</label>
+      <label class="check-label"><input type="checkbox" v-model="reconnect" :disabled="busy||pollUnavailable||snapshot.active"/>{{ t("presenceRetry") }}</label>
       <div class="actions">
         <button class="primary" :disabled="!canStart" @click="start">{{ t("presenceRegister") }}</button>
         <button :disabled="busy||!snapshot.active||snapshot.stage==='stopping'" @click="action('presence_stop')">{{ t("presenceDisconnect") }}</button>
@@ -122,5 +125,5 @@ onBeforeUnmount(()=>{
     <p v-if="error||snapshot.detail" class="error" role="alert">{{ t("error") }}: {{ error||snapshot.detail }}</p>
     <p v-if="!native" class="muted">{{ t("browser") }}</p>
   </section>
-  <TrustPanel v-if="!development && /^[a-fA-F0-9]{64}$/.test(serverId.trim())" :t="t" :server-id="serverId.trim()" :disabled="busy||snapshot.active" :online="snapshot.stage==='online'" :statuses="snapshot.devices??[]" :checked-at="snapshot.checked_at??null" />
+  <TrustPanel v-if="!development && /^[a-fA-F0-9]{64}$/.test(serverId.trim())" :t="t" :server-id="serverId.trim()" :disabled="busy||pollUnavailable||snapshot.active" :online="!pollUnavailable&&snapshot.stage==='online'" :statuses="snapshot.devices??[]" :checked-at="snapshot.checked_at??null" />
 </template>

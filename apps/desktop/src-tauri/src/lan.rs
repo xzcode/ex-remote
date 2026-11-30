@@ -16,7 +16,7 @@ use std::{
     thread::{self, JoinHandle},
     time::{Duration, Instant},
 };
-use tauri::{State, WebviewWindow};
+use tauri::{Manager, State, WebviewWindow};
 
 const SESSION_LIMIT: Duration = Duration::from_secs(180);
 const MAX_LINE: u64 = 4096;
@@ -116,6 +116,14 @@ impl Profile {
         }
     }
     fn routed(self)->bool{matches!(self,Self::RoutedTest|Self::RoutedView|Self::RoutedControl|Self::RoutedAvView|Self::RoutedAvControl)||self.exchange().is_some()||matches!(self,Self::RoutedAudio|Self::RoutedClipboardSync|Self::RoutedCatalog|Self::RoutedCatalogBatch|Self::RoutedManage|Self::RoutedPower)}
+    fn transfer_receipt(self,host:bool)->Option<(&'static str,&'static str)>{
+        let(kind,sends)=match self{
+            Self::RoutedCatalog=>("catalog",host),
+            Self::RoutedCatalogBatch=>("catalog_batch",host),
+            p=>{let (kind,host_sends)=p.exchange()?;if !matches!(kind,"file"|"directory"){return None;} (kind,host_sends==host)}
+        };
+        Some((kind,if sends{"send"}else{"receive"}))
+    }
     fn exchange(self)->Option<(&'static str,bool)>{match self{Self::RoutedFileHost=>Some(("file",true)),Self::RoutedFileController=>Some(("file",false)),Self::RoutedTextHost=>Some(("text",true)),Self::RoutedTextController=>Some(("text",false)),Self::RoutedPngHost=>Some(("png",true)),Self::RoutedPngController=>Some(("png",false)),Self::RoutedDirectoryHost=>Some(("directory",true)),Self::RoutedDirectoryController=>Some(("directory",false)),_=>None}}
     fn graceful(self)->bool{self.requires_release()||self.exchange().is_some()||matches!(self,Self::RoutedAudio|Self::RoutedClipboardSync|Self::RoutedCatalog|Self::RoutedCatalogBatch|Self::RoutedManage|Self::RoutedPower)}
     fn av(self)->bool{matches!(self,Self::RoutedAvView|Self::RoutedAvControl)}
@@ -609,6 +617,17 @@ pub struct SessionManager {
 }
 impl SessionManager {
     fn snapshot(&self) -> Snapshot { locked(&self.shared).clone() }
+    /// Dismiss a completed local result only after the native worker exits.
+    /// This never starts a process, restores input or grants a new session.
+    fn clear_finished(&self)->Result<Snapshot,String>{
+        let mut worker=locked(&self.worker);
+        if worker.as_ref().is_some_and(|w|!w.join.is_finished())||self.snapshot().active{
+            return Err("Finish this native session before clearing its result".into());
+        }
+        if let Some(w)=worker.take(){let _=w.join.join();}
+        *locked(&self.shared)=Snapshot::default();
+        Ok(self.snapshot())
+    }
     pub(crate) fn busy(&self)->bool{locked(&self.worker).as_ref().is_some_and(|w|!w.join.is_finished())}
     fn prepare(&self, role: &str, address: &str, preview: bool, profile: Profile, display_id: Option<u32>) -> Result<Snapshot, String> {
         #[cfg(target_os="linux")]
@@ -785,6 +804,18 @@ impl SessionManager {
                             let mut s=locked(&shared);if s.detail.is_none(){s.detail=Some("Local connection history could not be saved".into());}
                         }
                     }
+                    if let (Some((kind,direction)),Some(outcome),Some(id))=(profile.transfer_receipt(host),outcome,snap.peer_id.as_ref()){
+                        // A receipt requires actual transfer evidence, not a
+                        // merely opened catalog or unsuccessful preparation.
+                        if snap.transfer_done.is_some()||snap.transfer_verified||snap.checkpoint_saved.is_some(){
+                            let (done,total)=match (snap.transfer_done,snap.transfer_total){(Some(d),Some(t)) if d<=t=>(Some(d),Some(t)),_=>(None,None)};
+                            let receipt=crate::trust::TransferReceipt{device_id:id.clone(),mode:kind.into(),direction:direction.into(),ended_at:0,
+                                outcome:outcome.into(),duration_sec:started.elapsed().as_secs().min(3600)as i64,done,total,verified:snap.transfer_verified,checkpoint:snap.checkpoint_saved};
+                            if crate::trust::record_transfer(path,server,receipt).is_err(){
+                                let mut s=locked(&shared);if s.detail.is_none(){s.detail=Some("Local transfer history could not be saved".into());}
+                            }
+                        }
+                    }
                 }
                 if snap.stage==Stage::Passed{completed=completed.saturating_add(1);}
                 locked(&shared).service_completed=completed;
@@ -903,6 +934,15 @@ pub async fn routed_identity_info(window:WebviewWindow,managers:State<'_,RoutedM
 #[tauri::command]
 pub fn routed_status(window:WebviewWindow,managers:State<'_,RoutedManagers>,slot:Option<u8>)->Result<Snapshot,String>{
     require_main(&window)?;Ok(locked(&managers.slots).sessions[slot_index(slot)?].snapshot())
+}
+#[tauri::command]
+pub fn routed_clear_finished(window:WebviewWindow,managers:State<'_,RoutedManagers>,slot:Option<u8>,confirmed:bool)->Result<Snapshot,String>{
+    require_main(&window)?;
+    if !confirmed{return Err("Explicit local result dismissal required".into());}
+    let mut slots=locked(&managers.slots);let i=slot_index(slot)?;
+    let snapshot=slots.sessions[i].clear_finished()?;
+    slots.exclusive[i]=false;slots.identity_slot[i]=None;slots.shared[i]=false;
+    Ok(snapshot)
 }
 #[tauri::command]
 pub fn routed_disconnect(window:WebviewWindow,managers:State<'_,RoutedManagers>,slot:Option<u8>)->Result<Snapshot,String>{
@@ -1103,6 +1143,15 @@ pub fn lan_disconnect(window: WebviewWindow, manager: State<'_, SessionManager>)
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn clear_finished_preserves_active_and_drops_terminal_results(){
+        let manager=SessionManager::default();
+        {let mut snap=locked(&manager.shared);snap.stage=Stage::Connected;snap.active=true;}
+        assert!(manager.clear_finished().is_err());
+        {let mut snap=locked(&manager.shared);snap.stage=Stage::Failed;snap.active=false;snap.detail=Some("old result".into());snap.transfer_done=Some(100);}
+        let reset=manager.clear_finished().unwrap();
+        assert_eq!(reset.stage,Stage::Idle);assert!(!reset.active);assert!(reset.detail.is_none());assert!(reset.transfer_done.is_none());
+    }
     #[test]
     fn privacy_confirmation_must_match_local_pending_state(){
         let shared=Mutex::new(Snapshot{stage:Stage::Connected,active:true,profile:Profile::RoutedView,privacy_available:true,privacy_pending:Some(true),..Snapshot::default()});

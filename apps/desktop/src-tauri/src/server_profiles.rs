@@ -2,7 +2,7 @@
 //! not peer trust, permission, authentication bypass or auto-connect.
 use rusqlite::{Connection,params};
 use serde::{Serialize,Deserialize};
-use tauri::WebviewWindow;
+use tauri::{Manager,WebviewWindow};
 use remote_ex_signaling::decode_hex;
 const LIMIT:usize=64;
 #[derive(Debug,Clone,PartialEq,Eq,Serialize,Deserialize)]
@@ -39,6 +39,24 @@ fn remove(db:&Connection,id:&str,confirmed:bool)->Result<(),String>{
     if !confirmed{return Err("Confirm removing this saved server profile".into());}
     if db.execute("DELETE FROM server_profile WHERE server_id=?1",[crate::trust::scope(id)?]).map_err(|_|"Cannot remove server profile")?!=1{return Err("Saved server profile not found".into());}Ok(())
 }
+fn edit(db:&Connection,previous:Profile,next:Profile,confirmed:bool)->Result<(),String>{
+    if !confirmed{return Err("Confirm editing this exact server configuration".into());}
+    let previous=validated(previous)?;let next=validated(next)?;
+    if previous.server_id!=next.server_id{return Err("Server ID cannot be changed by editing a profile".into());}
+    // Compare-and-update: stale edits and conflicting labels/URLs are refused.
+    if db.execute("UPDATE server_profile SET label=?1,url=?2 WHERE server_id=?3 AND label=?4 COLLATE BINARY AND url=?5",
+        params![next.label,next.url,next.server_id,previous.label,previous.url]).map_err(|_|"Conflicting server profile name or URL")?!=1{
+        return Err("Saved profile changed; refresh and review again".into());
+    }
+    Ok(())
+}
+#[tauri::command]
+pub fn server_profile_edit(window:WebviewWindow,previous:Profile,profile:Profile,confirmed:bool)->Result<Vec<Profile>,String>{
+    let path=crate::trust::database_path(&window)?;
+    if window.state::<crate::lan::SessionManager>().busy()||window.state::<crate::lan::RoutedManagers>().any_busy()||window.state::<crate::presence::PresenceManager>().busy(){return Err("Finish active sessions before editing server configurations".into());}
+    let db=crate::trust::open(&path)?;
+    edit(&db,previous,profile,confirmed)?;list(&db)
+}
 #[tauri::command]
 pub fn server_profiles_list(window:WebviewWindow)->Result<Vec<Profile>,String>{list(&crate::trust::open(&crate::trust::database_path(&window)?)?)}
 #[tauri::command]
@@ -60,6 +78,12 @@ pub fn server_profile_remove(window:WebviewWindow,server_id:String,confirmed:boo
         let mut changed=p.clone();changed.server_id="34".repeat(32);
         assert!(save(&mut db,changed,true).is_err());
         for u in ["ws://example.org/v1/ws","wss://user:password@example.org/v1/ws","wss://example.org/v1/ws?secret=1","wss://example.org/other"]{let mut bad=p.clone();bad.url=u.into();assert!(validated(bad).is_err());}
+        let mut renamed=p.clone();renamed.label="New label".into();renamed.url="wss://other.example.org/v1/ws".into();
+        assert!(edit(&db,p.clone(),renamed.clone(),false).is_err());
+        let mut wrong=renamed.clone();wrong.server_id="34".repeat(32);assert!(edit(&db,p.clone(),wrong,true).is_err());
+        edit(&db,p.clone(),renamed.clone(),true).unwrap();
+        assert_eq!(list(&db).unwrap(),vec![renamed.clone()]);
+        assert!(edit(&db,p.clone(),renamed,true).is_err());
         assert!(remove(&db,&p.server_id,false).is_err());assert!(remove(&db,&p.server_id,true).is_ok());assert!(list(&db).unwrap().is_empty());
     }
 }
