@@ -47,3 +47,7 @@ Native desktop fixes the E0599 trait-import failure from ee4f64f (Manager for We
 - Mobile fb64caa APK and legacy runtime/recovery, iOS offline launch passed; modern 36.1 still failed graphics before install. Real supported Android and iOS device input/media, physical desktop, signing and license acceptance remain open.
 
 M8 planned feature implementation is complete; integration/physical exit gates are not all satisfied. Do not mark the entire milestone physically accepted or call alpha.3 published. No public deployment or new grant. No release marker change.
+
+## M8 cross-platform CI closure — 2026-11-30
+
+The final e45cf15 revision passed all eight triggered workflows: Core 46341892643, Desktop 46341892640, Windows/macOS development builds 46341892617, Linux X11 46341892607, Native media 46341892668, Web lab 46341892645, Workspace 46341892615, Signaling container 46341892621. This closes the final M8 automated cross-platform regression, not physical-device or release authorization gates. See M9_OPERATIONS.md for links and new work.

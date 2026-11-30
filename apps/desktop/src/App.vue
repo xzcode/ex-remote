@@ -11,6 +11,7 @@ import RuntimePanel from "./RuntimePanel.vue";
 import UpdatePanel from "./UpdatePanel.vue";
 import WorkspaceIcon from "./WorkspaceIcon.vue";
 import DeviceWorkspace from "./DeviceWorkspace.vue";
+import ProfileLibrary from "./ProfileLibrary.vue";
 
 type Theme = "system" | "light" | "gray" | "dark" | "black";
 type Page = "remote" | "lan" | "routed" | "devices" | "history" | "files" | "server" | "diagnostics" | "service" | "preferences";
@@ -256,6 +257,7 @@ function reviewDevice(peer:Target){
             <p v-if="translationCoverage.translated!==translationCoverage.total" class="muted">{{ t("localePartial") }} {{ t("localeCoverage") }}: {{ translationCoverage.translated }}/{{ translationCoverage.total }}</p>
             <p class="muted">{{ t("saved") }}</p>
           </section>
+          <ProfileLibrary :t="t" :blocked="busy" @active="busy=$event" />
           <UpdatePanel :t="t" :blocked="busy" @active="busy=$event" />
         </template>
       </div>

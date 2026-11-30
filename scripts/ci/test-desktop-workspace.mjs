@@ -61,7 +61,15 @@ try{
     await page.locator(".file-mode-bar:visible button").first().click();assert.equal(await fileMode.inputValue(),"file");
     assert.match(await slots.nth(0).textContent(),/File transfer/i);
     assert.equal(await page.locator(".session-overview-head").textContent(),"SessionActive sessions: 0/3");
-    await goto("Preferences");await page.locator("#theme").selectOption("gray");
+    await goto("Preferences");
+    const library=page.locator(".profile-library");
+    assert(await library.getByRole("heading",{name:"Server configuration library"}).isVisible());
+    assert(await library.getByRole("button",{name:"Export JSON"}).isDisabled());
+    assert(await library.getByRole("button",{name:"Open JSON to review"}).isDisabled());
+    const query=library.getByRole("textbox",{name:"Search server name, address or ID"});
+    await query.fill("local test");await library.getByRole("button",{name:"Clear search",exact:true}).click();
+    assert.equal(await query.inputValue(),"");
+    await page.locator("#theme").selectOption("gray");
     assert.equal(await page.locator("html").getAttribute("data-theme"),"gray");
     await goto("Remote control");await snap("desktop-home-gray");
     await goto("Preferences");await page.locator("#theme").selectOption("dark");await goto("Remote control");

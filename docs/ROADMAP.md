@@ -12,7 +12,8 @@
 | M5 | 多语言/主题、安装包、更新、安全与部署、Release | alpha.1 已发布；八语言字典、安装器、手动更新校验、部署候选已实现；alpha.2 已发布，七项 CI 通过；正式签名与实机验收未完 | 正式发布清单及三平台验证；未支持能力明示 |
 | M6 | Web、移动主控、管理端及多中继 | 浏览器主控与共享移动端实现候选；Chromium、Linux WebKit 实际集成已验证，移动真机仍待验收 | 各平台独立验收 |
 | M7 | 产品界面、主题、多语言与交互 | 桌面及共享移动端产品界面已实现，阶段验收记录见 M7_ACCEPTANCE.md；最新原生/物理验收仍开放 | 对应平台集成与实际设备验证 |
-| M8 | 稳定性、连接诊断、实用传输及设备验收 | 五个工作包的计划内功能实现完成；Linux 原生编译/15项测试、真实 WSS 8项、前端构建通过，跨平台最新 CI 和真机仍待验；见 M8_STABILITY.md | 最新跨平台验收、真实设备与发行门槛 |
+| M8 | 稳定性、连接诊断、实用传输及设备验收 | 五个计划内开发工作包完成，e45cf15 八项 CI 全部通过；真实设备仍待验；见 M8_STABILITY.md | 真实设备与发行门槛 |
+| M9 | 本地运营工作流、配置迁移、诊断与交付 | 首批实现：服务器 JSON 配置库、冲突核对、设备排序与历史筛选；Linux 原生和前端通过，最新 CI 待验 | 对应平台集成、真实设备及发行验收 |
 
 ## M0 执行顺序
 M0.1 产品文档与模块边界；M0.2 媒体引擎和原生渲染 spike；M0.3 平台采集/输入权限 spike；M0.4 构建打包及依赖许可证审查；M0.5 ADR、协议 schema 与版本锁定。
@@ -275,3 +276,7 @@ See [M8 stability](M8_STABILITY.md). Strict shared WSS challenge diagnostics ret
 ## M8 implementation closeout (2026-11-30)
 
 Completed all five scoped development work packages: staged WSS diagnostics with real TLS proof, local checkpoint and opt-in bounded transfer receipts, explicit finished-session reset and stale-status safety, immutable-pin device/configuration editing, updated version-specific desktop release preparation. Fixed the previous desktop E0599 compile error; local Linux native cargo check and 15/15 native Rust tests passed, 8/8 actual WSS tests passed, Vue build and Chromium workspace passed, 514 keys in eight languages. See [M8 evidence and remaining gates](M8_STABILITY.md). New native package CI and physical Android/iOS/desktop acceptance remain pending; alpha.3 marker remains unchanged. M8 feature implementation is complete, not full physical acceptance.
+
+## M9 first integrated batch (2026-11-30)
+
+M8 final e45cf15 completed all eight CI workflows, including Windows/macOS builds and Linux X11. New M9 configuration-only JSON library provides native export, read-only import preview, explicit row selection and atomic insert-only import with conflict and capacity checks. Device list sorting and scoped session/transfer history filters with current-pin fresh review. Linux native 17 tests, Vue production build, Chromium workspace and 543 keys in eight languages passed. [M9 operations](M9_OPERATIONS.md) records evidence and remaining scope. No new remote authorization, service deployment or release intent.

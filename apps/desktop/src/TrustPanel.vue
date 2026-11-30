@@ -13,7 +13,17 @@ watch(busy,value=>emit("active",value));
 const query=ref(""),group=ref(""),favorites=ref(false),history=ref<History[]>([]),confirmClear=ref(false);
 const transferRows=ref<TransferReceipt[]>([]),historyKind=ref<"sessions"|"transfers">("sessions"),transferFilter=ref<"all"|"verified"|"unverified">("all");
 const confirmClearTransfer=ref(false),renameId=ref(""),renameDraft=ref("");
-const shownTransfers=computed(()=>transferRows.value.filter(r=>transferFilter.value==="all"||r.verified===(transferFilter.value==="verified")));
+const historyQuery=ref(""),historyOutcome=ref<"all"|"passed"|"failed"|"canceled">("all"),historyDirection=ref<"all"|"send"|"receive">("all");
+const historySort=ref<"newest"|"oldest">("newest");
+function matchesHistory(h:History){
+ const needle=historyQuery.value.trim().toLowerCase();
+ return (historyOutcome.value==="all"||h.outcome===historyOutcome.value)&&[h.device_id,nameFor(h.device_id),modeName(h.mode),outcomeName(h.outcome)].some(v=>v.toLowerCase().includes(needle));
+}
+function chronological<T extends History>(items:T[]){return items.slice().sort((a,b)=>historySort.value==="newest"?b.ended_at-a.ended_at:a.ended_at-b.ended_at);}
+const shownSessions=computed(()=>chronological(history.value.filter(matchesHistory)));
+const shownTransfers=computed(()=>chronological(transferRows.value.filter(r=>matchesHistory(r)&&(transferFilter.value==="all"||r.verified===(transferFilter.value==="verified"))&&(historyDirection.value==="all"||r.direction===historyDirection.value))));
+function resetHistoryFilters(){historyQuery.value="";historyOutcome.value="all";historyDirection.value="all";transferFilter.value="all";historySort.value="newest";}
+
 const names:Record<string,TextKey>={file:"exchangeFile",directory:"exchangeDirectory",catalog:"catalogMode",catalog_batch:"catalogBatchMode",test:"secureTest",view:"screenView",control:"controlMode"};
 const outcomes:Record<string,TextKey>={passed:"controlEnded",failed:"lanFailed",canceled:"lanCanceled"};
 const nameFor=(id:string)=>records.value.find(d=>d.device_id===id)?.label??id.slice(0,12)+"…";
@@ -29,7 +39,21 @@ async function rename(d:Device){
  if(stamp===revision){records.value=data;cancelRename();}}
  catch(e){if(stamp===revision)error.value=String(e);}finally{busy.value=false;}
 }
-const filtered=computed(()=>records.value.filter(d=>(!favorites.value||d.favorite)&&(!group.value||d.group_name===group.value)&&[d.label,d.device_id,d.group_name,d.note].some(s=>s.toLowerCase().includes(query.value.toLowerCase()))));
+const deviceSort=ref<"favorite"|"name"|"group">("favorite");
+const filtered=computed(()=>records.value.filter(d=>(!favorites.value||d.favorite)&&(!group.value||d.group_name===group.value)&&[d.label,d.device_id,d.group_name,d.note].some(s=>s.toLowerCase().includes(query.value.trim().toLowerCase()))).sort((a,b)=>{
+ const byName=a.label.localeCompare(b.label);
+ if(deviceSort.value==="name")return byName;
+ if(deviceSort.value==="group")return a.group_name.localeCompare(b.group_name)||byName;
+ return Number(b.favorite)-Number(a.favorite)||a.group_name.localeCompare(b.group_name)||byName;
+}));
+function resetDevices(){query.value="";group.value="";favorites.value=false;deviceSort.value="favorite";}
+function trustedPeer(id:string){return records.value.find(d=>d.device_id===id);}
+function reviewHistory(id:string){
+ const d=trustedPeer(id);
+ if(!props.canReview||props.disabled||busy.value||!d)return;
+ // Review the current pin, never a key or permission stored in history.
+ emit("review",{device_id:d.device_id,public_key:d.public_key});
+}
 const groups=computed(()=>[...new Set(records.value.map(d=>d.group_name).filter(Boolean))].sort());
 let revision=0,historyRevision=0;
 function statusFor(id:string):TextKey{
@@ -68,7 +92,7 @@ async function load(){
  try{const data=await invoke<Device[]>("trusted_list",{serverId:props.serverId});if(stamp===revision)records.value=data;}
  catch(e){if(stamp===revision)error.value=String(e);}
 }
-watch(()=>props.serverId,()=>{verified.value=false;removeId.value="";cancelRename();confirmClear.value=false;confirmClearTransfer.value=false;void load();history.value=[];transferRows.value=[];if(isTauri())void loadHistory();},{immediate:true});
+watch(()=>props.serverId,()=>{resetDevices();resetHistoryFilters();verified.value=false;removeId.value="";cancelRename();confirmClear.value=false;confirmClearTransfer.value=false;void load();history.value=[];transferRows.value=[];if(isTauri())void loadHistory();},{immediate:true});
 watch([id,key,label],()=>{verified.value=false;});
 async function add(){
  if(busy.value||props.disabled||!verified.value)return;busy.value=true;error.value="";
@@ -84,7 +108,8 @@ async function remove(){
 <template>
 <section v-if="section!=='history'" class="panel lan-panel device-panel">
  <h2>{{ t("trustTitle") }}</h2><p class="muted">{{ t("trustDescription") }}</p>
- <div class="device-toolbar"><input v-model="query" :placeholder="t('deviceSearch')" :aria-label="t('deviceSearch')"/><select v-model="group" :aria-label="t('deviceGroup')"><option value="">{{ t("deviceAllGroups") }}</option><option v-for="g in groups" :key="g">{{ g }}</option></select><label class="check-label"><input type="checkbox" v-model="favorites"/>{{ t("deviceFavorites") }}</label><button v-if="online" :disabled="!filtered.length" @click="refreshStatus">{{ t("deviceRefreshStatus") }}</button></div>
+ <div class="device-toolbar"><input v-model="query" :placeholder="t('deviceSearch')" :aria-label="t('deviceSearch')"/><select v-model="group" :aria-label="t('deviceGroup')"><option value="">{{ t("deviceAllGroups") }}</option><option v-for="g in groups" :key="g">{{ g }}</option></select><label class="check-label"><input type="checkbox" v-model="favorites"/>{{ t("deviceFavorites") }}</label><select v-model="deviceSort" :aria-label="t('deviceSort')"><option value="favorite">{{ t("deviceSortFavorite") }}</option><option value="name">{{ t("deviceSortName") }}</option><option value="group">{{ t("deviceGroup") }}</option></select><button @click="resetDevices">{{ t("historyReset") }}</button><button v-if="online" :disabled="!filtered.length" @click="refreshStatus">{{ t("deviceRefreshStatus") }}</button></div>
+ <p class="muted" role="status">{{ filtered.length }} / {{ records.length }}</p>
  <details v-for="d in filtered" :key="d.device_id" class="device-entry">
   <summary><div class="device-row-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8m-4-4v4"/></svg></div><div class="device-row-name"><strong>{{ d.label }}</strong><small>{{ d.group_name||d.device_id.slice(0,12)+"…" }}</small></div><span class="status">{{ t(statusFor(d.device_id)) }}</span></summary>
   <div class="field device-details">
@@ -111,21 +136,29 @@ async function remove(){
 <section v-if="section!=='devices'" class="panel lan-panel history-panel">
  <div class="preview-head"><h2>{{ t("deviceHistory") }}</h2><button :disabled="busy" @click="loadHistory">{{ t("refresh") }}</button></div>
  <div class="actions history-tabs" role="group" :aria-label="t('deviceHistory')"><button :aria-pressed="historyKind==='sessions'" :class="{primary:historyKind==='sessions'}" @click="historyKind='sessions'">{{ t("historySessions") }}</button><button :aria-pressed="historyKind==='transfers'" :class="{primary:historyKind==='transfers'}" @click="historyKind='transfers'">{{ t("historyTransfers") }}</button></div>
+ <div class="history-filter">
+  <input v-model="historyQuery" maxlength="128" :placeholder="t('historySearch')" :aria-label="t('historySearch')"/>
+  <select v-model="historyOutcome" :aria-label="t('historyAll')"><option value="all">{{ t("historyAll") }}</option><option value="passed">{{ t("controlEnded") }}</option><option value="failed">{{ t("lanFailed") }}</option><option value="canceled">{{ t("lanCanceled") }}</option></select>
+  <select v-model="historySort" :aria-label="t('historyOrder')"><option value="newest">{{ t("historyNewest") }}</option><option value="oldest">{{ t("historyOldest") }}</option></select>
+  <button @click="resetHistoryFilters">{{ t("historyReset") }}</button>
+ </div>
+ <p class="muted" role="status">{{ historyKind==="sessions"?shownSessions.length:shownTransfers.length }} / {{ historyKind==="sessions"?history.length:transferRows.length }}</p>
  <template v-if="historyKind==='sessions'">
-  <div v-if="history.length" class="history-list"><div v-for="(h,i) in history" :key="i" class="history-row"><div><strong>{{ nameFor(h.device_id) }}</strong><small>{{ new Date(h.ended_at*1000).toLocaleString() }}</small></div><span>{{ modeName(h.mode) }}</span><span>{{ outcomeName(h.outcome) }}</span><span>{{ h.duration_sec }}s</span></div></div>
-  <p v-else class="empty-state muted">{{ t("workspaceHistoryEmpty") }}</p>
-  <div class="field"><label class="check-label"><input type="checkbox" v-model="confirmClear" :disabled="disabled||busy"/>{{ t("deviceClearHistory") }}</label><button :disabled="disabled||busy||!confirmClear" @click="clearHistory">{{ t("clear") }}</button></div>
+  <div v-if="shownSessions.length" class="history-list"><div v-for="(h,i) in shownSessions" :key="i" class="history-row"><div><strong>{{ nameFor(h.device_id) }}</strong><small>{{ new Date(h.ended_at*1000).toLocaleString() }}</small><button v-if="canReview&&trustedPeer(h.device_id)" class="history-review" :disabled="disabled||busy" @click="reviewHistory(h.device_id)">{{ t("workspaceReviewDevice") }}</button></div><span>{{ modeName(h.mode) }}</span><span>{{ outcomeName(h.outcome) }}</span><span>{{ h.duration_sec }}s</span></div></div>
+  <p v-else class="empty-state muted">{{ t(history.length?"workspaceNoMatch":"workspaceHistoryEmpty") }}</p>
+  <div class="field"><label class="check-label"><input type="checkbox" v-model="confirmClear" :disabled="disabled||busy"/>{{ t("deviceClearHistory") }}</label><button :disabled="disabled||busy||!confirmClear" @click="clearHistory">{{ t("historyClearSessions") }}</button></div>
  </template>
  <template v-else>
   <p class="muted">{{ t("transferReceiptNotice") }}</p>
-  <select v-model="transferFilter" :aria-label="t('historyTransfers')"><option value="all">{{ t("historyAll") }}</option><option value="verified">{{ t("transferComplete") }}</option><option value="unverified">{{ t("historyUnverified") }}</option></select>
+  <div class="history-filter"><select v-model="historyDirection" :aria-label="t('historyDirection')"><option value="all">{{ t("historyDirection") }}</option><option value="send">{{ t("transferSent") }}</option><option value="receive">{{ t("transferReceived") }}</option></select>
+  <select v-model="transferFilter" :aria-label="t('historyTransfers')"><option value="all">{{ t("historyAll") }}</option><option value="verified">{{ t("transferComplete") }}</option><option value="unverified">{{ t("historyUnverified") }}</option></select></div>
   <div v-if="shownTransfers.length" class="history-list"><div v-for="(h,i) in shownTransfers" :key="i" class="receipt-row">
-   <div><strong>{{ nameFor(h.device_id) }}</strong><small>{{ new Date(h.ended_at*1000).toLocaleString() }} · {{ h.duration_sec }}s</small></div>
+   <div><strong>{{ nameFor(h.device_id) }}</strong><small>{{ new Date(h.ended_at*1000).toLocaleString() }} · {{ h.duration_sec }}s</small><button v-if="canReview&&trustedPeer(h.device_id)" class="history-review" :disabled="disabled||busy" @click="reviewHistory(h.device_id)">{{ t("workspaceReviewDevice") }}</button></div>
    <div><strong>{{ modeName(h.mode) }} · {{ t(h.direction==="send"?"transferSent":"transferReceived") }}</strong><small>{{ h.done===null?"—":h.done.toLocaleString() }} / {{ h.total===null?"—":h.total.toLocaleString() }} B</small></div>
    <div><strong>{{ outcomeName(h.outcome) }}</strong><small :class="h.verified?'muted':'error'">{{ t(h.verified?"transferComplete":"historyUnverified") }}</small><small v-if="h.checkpoint!==null">{{ t("resumeSaved") }}: {{ h.checkpoint.toLocaleString() }} B</small></div>
   </div></div>
   <p v-else class="empty-state muted">{{ t("historyTransfersEmpty") }}</p>
-  <div class="field"><label class="check-label"><input type="checkbox" v-model="confirmClearTransfer" :disabled="disabled||busy"/>{{ t("transferClearConfirm") }}</label><button :disabled="disabled||busy||!confirmClearTransfer" @click="clearTransferHistory">{{ t("clear") }}</button></div>
+  <div class="field"><label class="check-label"><input type="checkbox" v-model="confirmClearTransfer" :disabled="disabled||busy"/>{{ t("transferClearConfirm") }}</label><button :disabled="disabled||busy||!confirmClearTransfer" @click="clearTransferHistory">{{ t("historyClearTransfers") }}</button></div>
  </template>
  <p v-if="error" class="error" role="alert">{{ error }}</p>
 </section>

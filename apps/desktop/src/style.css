@@ -171,3 +171,21 @@ input:focus-visible,textarea:focus-visible,summary:focus-visible{outline:2px sol
 .receipt-row small{font-size:11px;color:var(--muted)}
 .receipt-row small.error{color:var(--error)}
 @media(max-width:620px){.receipt-row{grid-template-columns:1fr;gap:5px}}
+
+/* M9 portable local configurations and scoped record filters. */
+.profile-library{min-width:0}
+.library-preview{display:flex;flex-direction:column;gap:10px;padding:12px;border:1px solid var(--border);border-radius:6px;background:var(--soft);min-width:0}
+.library-preview h3{font-size:14px;margin:0}
+.library-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:start;gap:10px;padding:9px 0;border-bottom:1px solid var(--border)}
+.library-row>div,.library-saved{display:flex;flex-direction:column;gap:4px;min-width:0;overflow-wrap:anywhere}
+.library-row small,.library-saved small,.library-row code,.library-saved code{font-size:11px;color:var(--muted);overflow-wrap:anywhere}
+.library-row[data-status=conflict] .library-state{color:var(--error)}
+.library-row[data-status=existing] .library-state{color:var(--muted)}
+.library-state{font-size:12px;text-align:right}
+.library-saved{border-bottom:1px solid var(--border);padding:9px 0}
+.history-filter{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.history-filter input{flex:1 1 180px;min-width:0}
+.history-filter select{flex:1 1 120px;min-width:0}
+@media(max-width:620px){.library-row{grid-template-columns:auto minmax(0,1fr)}.library-state{grid-column:2;text-align:left}}
+
+.history-review{font-size:11px;align-self:flex-start;max-width:100%;white-space:normal;overflow-wrap:anywhere}

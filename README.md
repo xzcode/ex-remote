@@ -2,7 +2,7 @@
 
 跨平台、可私有化部署的远程桌面工具。Remote EX 自主研发客户端、服务端和业务协议，使用成熟底层库，不基于 RustDesk 等完整产品进行 fork。
 
-**当前状态：已发布 [v0.1.0-alpha.2](https://github.com/xzcode/remote-ex/releases/tag/v0.1.0-alpha.2)（6a42d6e），七项 CI 全部通过，三平台六种安装/便携档案及两份校验记录已上传。M6 开始开发；M4/M5 实机、签名及分发审查仍未关闭。**
+**当前状态：已发布 [v0.1.0-alpha.2](https://github.com/xzcode/remote-ex/releases/tag/v0.1.0-alpha.2)（6a42d6e），七项 CI 全部通过，三平台六种安装/便携档案及两份校验记录已上传。M8 计划内功能已实现，e45cf15 八项跨平台 CI 通过；正在推进 M9 本地配置迁移及运营工作流。alpha.3 未发布，真实设备、签名及分发审查仍未关闭。**
 
 ## 目标
 
@@ -19,6 +19,8 @@
 - [会话协议与安全规范](docs/PROTOCOL_SECURITY.md)
 - [UI 与交互规范](docs/UI_SPEC.md)
 - [里程碑与验收计划](docs/ROADMAP.md)
+- [M8 稳定性与验收](docs/M8_STABILITY.md)
+- [M9 配置与运营工作流](docs/M9_OPERATIONS.md)
 - [M0 技术验证与依赖审查](docs/TECH_SPIKES.md)
 - [开发代理约定](AGENTS.md)
 - [M0/M1 第一批交接](docs/M0_M1_HANDOFF.md)
