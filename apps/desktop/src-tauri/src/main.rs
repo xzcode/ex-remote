@@ -15,6 +15,7 @@ mod viewer_locale;
 use tauri::Manager;
 
 fn main() {
+    if let Some(code)=runtime_check::installation_check_cli(){std::process::exit(code);}
     tauri::Builder::default()
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent,None))
         .plugin(tauri_plugin_opener::init())

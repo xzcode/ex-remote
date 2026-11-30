@@ -22,7 +22,7 @@ try {
   if ($p.ExitCode -ne 0) { throw 'Installer fixture failed' }
   python scripts/ci/check_bundle.py verify --dir $dir --platform windows
   if ($LASTEXITCODE -ne 0) { throw 'Installed components mismatch' }
-  python scripts/ci/check_bundle.py probe --dir $dir --platform windows
+  python scripts/ci/check_bundle.py desktop-probe --dir $dir --platform windows
   if ($LASTEXITCODE -ne 0) { throw 'Installed runtime probe failed' }
 } finally {
   $uninstaller = Join-Path $dir 'Uninstall.exe'

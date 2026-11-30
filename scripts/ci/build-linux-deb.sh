@@ -60,6 +60,6 @@ dpkg-deb --root-owner-group --build "$root" "$out"
 dpkg-deb --info "$out"
 dpkg-deb --extract "$out" "$temp/extracted"
 python3 scripts/ci/check_bundle.py verify --dir "$temp/extracted/opt/remote-ex" --platform linux
-python3 scripts/ci/check_bundle.py probe --dir "$temp/extracted/opt/remote-ex" --platform linux
+python3 scripts/ci/check_bundle.py desktop-probe --dir "$temp/extracted/opt/remote-ex" --platform linux
 test "$(dpkg-deb -f "$out" Architecture)" = amd64
 echo "PASS DEB extraction and component/runtime checks"

@@ -59,3 +59,7 @@ Local note/gate preflight: python3 scripts/ci/check-preview-notes.py. This does 
 ## M10 consumer-side verification — 2026-11-30
 
 The native offline package inspector and source example understand the actual alpha.2 seven-workflow record and the eight-workflow desktop preview schema. A real published alpha.2 DEB and both evidence files passed inspection after their downloads were independently checked against GitHub asset hashes. This does not replace the release publisher's same-commit job/artifact checks or establish publisher signatures. No marker or tag change; M10 source remains a development candidate.
+
+## M10 read-only candidate review and installed-main acceptance
+
+Run python3 scripts/ci/review-preview.py --commit FULL_SHA --tag v0.1.0-alpha.3 to inspect public exact-revision gate metadata before an explicitly requested release. Missing/failed/pending runs or absent marker remain blocked; this report does not fetch or verify package artifacts and never writes to GitHub. Native installer fixtures now run the actual packaged desktop main program with --installation-check and a new temporary report, checking the embedded source/tag, manifest, architecture and existing runtime prerequisites. This strengthens native package acceptance without changing the eight-workflow publication gate. Latest installer CI must pass before relying on the new acceptance. No marker change.

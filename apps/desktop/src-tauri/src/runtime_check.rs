@@ -2,7 +2,7 @@
 //! OS capture, input, credentials, or arbitrary user-selected executable.
 use remote_ex_desktop_features::{bundle,runtime::Probe};
 use serde::Serialize;
-use std::{io::Read,path::{Path,PathBuf},process::{Command,Stdio},sync::{Mutex,mpsc},time::{Duration,Instant}};
+use std::{ffi::OsString,io::{Read,Write},path::{Path,PathBuf},process::{Command,Stdio},sync::{Mutex,mpsc},time::{Duration,Instant}};
 use tauri::{Manager,WebviewWindow};
 static BUSY:Mutex<()>=Mutex::new(());
 const MAX_OUTPUT:usize=8192;
@@ -119,6 +119,45 @@ fn inspect()->Result<Report,String>{
     let portal_ready=core_ready&&platform=="linux"&&probe.as_ref().is_some_and(Probe::portal_ready);
     Ok(Report{schema:1,app_version:env!("CARGO_PKG_VERSION").into(),platform:platform.into(),arch:arch.into(),bundle_commit:manifest.map(|m|m.commit),manifest:manifest_status.into(),components,probe,probe_status:probe_status.into(),core_ready,audio_ready,portal_ready})
 }
+/// Explicit CLI mode before Tauri/window/tray/identity initialization.
+/// The caller chooses one absolute new report file. Never writes to an
+/// installed package or replaces an existing file.
+#[derive(Serialize)]
+struct InstallationReport{
+    schema:u32,build_commit:Option<&'static str>,build_tag:Option<&'static str>,
+    runtime:Report,ready:bool,
+}
+fn installation_report_path(args:impl IntoIterator<Item=OsString>)->Result<Option<PathBuf>,String>{
+    let mut args=args.into_iter();
+    if args.next().as_deref()!=Some(std::ffi::OsStr::new("--installation-check")){return Ok(None);}
+    let path=PathBuf::from(args.next().ok_or("Choose a new absolute report path")?);
+    if args.next().is_some()||!path.is_absolute()||path.file_name().is_none(){return Err("Choose exactly one absolute report path".into());}
+    // Check before probing; create_new below also prevents a late overwrite.
+    match std::fs::symlink_metadata(&path){
+        Err(e) if e.kind()==std::io::ErrorKind::NotFound=>Ok(Some(path)),
+        _=>Err("Choose an unused report path".into()),
+    }
+}
+fn write_installation_report(path:&Path,report:&InstallationReport)->Result<(),String>{
+    let mut bytes=serde_json::to_vec_pretty(report).map_err(|_|"Cannot encode installation report")?;
+    bytes.push(b'\n');
+    if bytes.len()>MAX_OUTPUT{return Err("Installation report exceeds limit".into());}
+    let mut file=std::fs::OpenOptions::new().write(true).create_new(true).open(path).map_err(|_|"Cannot create new installation report")?;
+    file.write_all(&bytes).and_then(|_|file.sync_all()).map_err(|_|"Cannot write installation report".into())
+}
+pub(crate) fn installation_check_cli()->Option<i32>{
+    let path=match installation_report_path(std::env::args_os().skip(1)){
+        Ok(Some(p))=>p,Ok(None)=>return None,Err(_)=>return Some(2),
+    };
+    let runtime=match inspect(){Ok(r)=>r,Err(_)=>return Some(1)};
+    let build_commit=option_env!("REMOTE_EX_BUILD_COMMIT").filter(|v|v.len()==40&&v.bytes().all(|b|b.is_ascii_digit()||(b'a'..=b'f').contains(&b)));
+    let build_tag=option_env!("REMOTE_EX_BUILD_TAG").filter(|v|remote_ex_desktop_features::updates::version(v).is_some());
+    // Complete and revision-bound component manifest is mandatory in CLI
+    // package acceptance, even if an unversioned dev tree has a working probe.
+    let ready=build_commit.is_some()&&runtime.bundle_commit.as_deref()==build_commit&&runtime.manifest=="verified"&&runtime.core_ready;
+    let report=InstallationReport{schema:1,build_commit,build_tag,runtime,ready};
+    Some(if write_installation_report(&path,&report).is_ok()&&ready{0}else{1})
+}
 #[tauri::command]
 pub async fn runtime_check(window:WebviewWindow)->Result<Report,String>{
     if window.label()!="main"{return Err("Local main window required".into());}
@@ -127,6 +166,24 @@ pub async fn runtime_check(window:WebviewWindow)->Result<Report,String>{
 }
 #[cfg(test)]mod tests{
     use super::*;
+    #[test]fn installation_cli_is_explicit_and_never_overwrites_report(){
+        assert!(installation_report_path(Vec::<OsString>::new()).unwrap().is_none());
+        assert!(installation_report_path([OsString::from("--other")]).unwrap().is_none());
+        assert!(installation_report_path([OsString::from("--installation-check")]).is_err());
+        assert!(installation_report_path([OsString::from("--installation-check"),OsString::from("relative.json")]).is_err());
+        let path=std::env::temp_dir().join(format!("remote-ex-install-test-{}-{}.json",std::process::id(),std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+        assert_eq!(installation_report_path([OsString::from("--installation-check"),path.clone().into_os_string()]).unwrap(),Some(path.clone()));
+        assert!(installation_report_path([OsString::from("--installation-check"),path.clone().into_os_string(),OsString::from("extra")]).is_err());
+        let report=InstallationReport{schema:1,build_commit:None,build_tag:None,ready:false,runtime:Report{
+            schema:1,app_version:"0.1.0".into(),platform:"linux".into(),arch:"x86_64".into(),bundle_commit:None,manifest:"absent".into(),components:vec![],probe:None,probe_status:"component_unavailable".into(),core_ready:false,audio_ready:false,portal_ready:false}};
+        write_installation_report(&path,&report).unwrap();
+        let original=std::fs::read(&path).unwrap();
+        assert!(write_installation_report(&path,&report).is_err());
+        assert_eq!(std::fs::read(&path).unwrap(),original);
+        assert!(installation_report_path([OsString::from("--installation-check"),path.clone().into_os_string()]).is_err());
+        let value:serde_json::Value=serde_json::from_slice(&original).unwrap();assert_eq!(value["ready"],false);
+        std::fs::remove_file(path).unwrap();
+    }
     #[test]fn installed_revision_never_accepts_other_or_missing_manifest(){assert!(check_manifest_commit(Some("a"),Some("a")).is_ok());assert!(check_manifest_commit(Some("a"),Some("b")).is_err());assert!(check_manifest_commit(Some("a"),None).is_err());assert!(check_manifest_commit(None,None).is_ok());}
     #[test]fn rejects_unbounded_and_unexpected_probe_output(){
         assert!(parse_report(&vec![b' ';MAX_OUTPUT+1]).is_err());

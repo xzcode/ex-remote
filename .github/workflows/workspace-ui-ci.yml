@@ -12,6 +12,7 @@ on:
       - '.github/preview-release.json'
       - '.github/release-notes/**'
       - 'scripts/ci/check-preview-notes.py'
+      - 'scripts/ci/review-preview.py'
   workflow_dispatch:
 permissions:
   contents: read
@@ -36,6 +37,7 @@ jobs:
         run: |
           python3 scripts/ci/check_locales.py
           python3 scripts/ci/check-preview-notes.py
+          python3 scripts/ci/review-preview.py --self-test
           node --experimental-strip-types scripts/ci/test-catalog-view.mjs
           node --experimental-strip-types scripts/ci/test-transfer-progress.mjs
       - name: Install pinned browser tooling

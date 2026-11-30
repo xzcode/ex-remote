@@ -14,7 +14,7 @@
 | M7 | 产品界面、主题、多语言与交互 | 桌面及共享移动端产品界面已实现，阶段验收记录见 M7_ACCEPTANCE.md；最新原生/物理验收仍开放 | 对应平台集成与实际设备验证 |
 | M8 | 稳定性、连接诊断、实用传输及设备验收 | 五个计划内开发工作包完成，e45cf15 八项 CI 全部通过；真实设备仍待验；见 M8_STABILITY.md | 真实设备与发行门槛 |
 | M9 | 本地运营工作流、配置迁移、诊断与交付 | 计划内功能完成；1a00782 四项跨平台 CI 全部通过 | 真实设备及发行验收 |
-| M10 | 产品交付、首次使用及安装核验 | 首批：首次使用引导、平台条件、离线发行包核验、前端分包；本地原生、核心及真实 alpha.2 包核验通过；见 M10_DELIVERY.md | 最新 CI、明确发行授权、真实设备及签名/许可证门槛 |
+| M10 | 产品交付、首次使用及安装核验 | 计划内功能完成：首次使用、平台检查、离线包核验、前端分包、安装后主程序自检及精确提交发行审查；本地原生 19 项通过，新增安装器 CI 待验；见 M10_DELIVERY.md | 最新 CI、明确发行授权、真实设备及签名/许可证门槛 |
 
 ## M0 执行顺序
 M0.1 产品文档与模块边界；M0.2 媒体引擎和原生渲染 spike；M0.3 平台采集/输入权限 spike；M0.4 构建打包及依赖许可证审查；M0.5 ADR、协议 schema 与版本锁定。
@@ -289,3 +289,7 @@ Implemented the remaining local support snapshot/JSON, structured WSS preflight 
 ## M10 delivery first integrated batch (2026-11-30)
 
 Final M9 1a00782 passed all four exact-revision desktop/workspace/X11/package workflows. M10 introduces first-use navigation, explicit local platform readiness, offline package/evidence validation and a developer CLI, plus independent application/framework/language Vite chunks. Actual Linux native 18 tests and desktop-features 36 tests passed; the released alpha.2 Linux DEB and both published evidence files were downloaded, verified against official SHA-256 metadata, then successfully inspected without installing. All 571 keys in eight languages and actual Chromium workspace passed. See [M10 delivery](M10_DELIVERY.md). Latest cross-platform CI and physical/modern Android/signing/license/release authorization gates remain open. No marker change or release.
+
+## M10 implementation closeout (2026-11-30)
+
+Added the explicit main-executable installation-check CLI with a bounded non-overwriting report, revision-bound manifest and actual fixed runtime probe. Windows installed, macOS mounted DMG and Linux extracted DEB acceptance now invokes the actual main program and preserves the original plugin checks. Linux native tests 19/19 passed; actual unpackaged binary produces the expected non-ready report and refuses overwrite. Read-only exact-candidate GitHub review reports eight workflow states and explicit marker; live review of 5a5e4fd confirms no alpha.3 authorization and missing/pending required checks. See [M10 delivery](M10_DELIVERY.md). M10 planned implementation complete; latest installer success, physical devices, mobile runtime, signing/license and explicit release remain open. No marker/tag/public deployment.

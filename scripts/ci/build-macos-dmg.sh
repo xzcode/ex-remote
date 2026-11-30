@@ -21,7 +21,7 @@ hdiutil attach "$out" -readonly -nobrowse -mountpoint "$mount"
 attached=1
 codesign --verify --deep --strict "$mount/Remote EX.app"
 python3 scripts/ci/check_bundle.py verify --dir "$mount/Remote EX.app/Contents/MacOS" --platform macos
-python3 scripts/ci/check_bundle.py probe --dir "$mount/Remote EX.app/Contents/MacOS" --platform macos
+python3 scripts/ci/check_bundle.py desktop-probe --dir "$mount/Remote EX.app/Contents/MacOS" --platform macos
 hdiutil detach "$mount"
 attached=0
 echo "PASS read-only DMG mounted app and component smoke check"
