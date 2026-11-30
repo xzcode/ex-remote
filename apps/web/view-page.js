@@ -18,6 +18,7 @@ const saved=$("saved-connection"),connectionLabel=$("connection-label"),save=$("
 let book=[],bookAvailable=false,toolsCollapsed=false;
 const toolsToggle=$("view-tools-toggle"),tools=$("view-tools"),keyboard=$("virtual-keyboard");
 const inspectToggle=$("inspect-toggle"),inspectTools=$("inspection-tools");
+const sessionSummary=$("session-summary"),sessionInput=$("session-input-state"),sessionRoute=$("session-route"),sessionRemaining=$("session-remaining");
 const inspection=new LocalInspection({frame:$("inspection-frame"),video,onChange:scale=>{
     $("inspect-percent").value=Math.round(scale*100)+"%";
     $("inspect-less").disabled=scale<=1;$("inspect-more").disabled=scale>=3;
@@ -56,12 +57,29 @@ function updateTools(){
     const live=!!active&&active.phase==="viewing"&&!active.stopRequested;
     if(!live)toolsCollapsed=false;
     toolsToggle.hidden=!live;tools.hidden=live&&toolsCollapsed;
+    document.body.classList.toggle("tools-open",live&&!toolsCollapsed);
     toolsToggle.setAttribute("aria-expanded",String(!tools.hidden));
     toolsToggle.textContent=t(tools.hidden?"Show tools":"Hide tools");
+    sessionSummary.hidden=!live;
+    const mode=inspection.active?"zoom":inputActive?"input":active?.control?"disabled":"view";
+    sessionInput.dataset.mode=mode;
+    const modeLabel=t(mode==="zoom"?"Local zoom":mode==="input"?"Input active":mode==="disabled"?"Input disabled":"read-only");
+    if(sessionInput.textContent!==modeLabel)sessionInput.textContent=modeLabel;
+    if(!live){sessionRemaining.textContent="—";sessionRoute.textContent="—";}
 }
-toolsToggle.addEventListener("click",()=>{if(!active||active.phase!=="viewing"||active.stopRequested)return;active.releaseInput();toolsCollapsed=!toolsCollapsed;updateTools();});
+toolsToggle.addEventListener("click",e=>{if(!e.isTrusted||!active||active.phase!=="viewing"||active.stopRequested)return;active.releaseInput();toolsCollapsed=!toolsCollapsed;updateTools();});
 window.addEventListener("resize",()=>{if(inputActive)active?.releaseInput();});
 window.visualViewport?.addEventListener("resize",()=>{if(inputActive)active?.releaseInput();});
+if(typeof ResizeObserver==="function"){
+    let previous=null;
+    const observer=new ResizeObserver(()=>{
+        const {width,height}=$("inspection-frame").getBoundingClientRect();
+        const size=width+"x"+height;
+        if(previous!==null&&previous!==size&&inputActive)active?.releaseInput();
+        previous=size;
+    });
+    observer.observe($("inspection-frame"));
+}
 if(matchMedia("(pointer: coarse)").matches)inputMode.value="smart";
 function state(kind,label){status.dataset.state=kind;status.textContent=t(label);$("view-placeholder").hidden=!video.hidden;document.body.classList.toggle("session-live",kind==="viewing");}
 function controls(){
@@ -158,6 +176,8 @@ function metrics(m){
     displayCount=m.count;$("view-route").textContent=t("Transport: ")+(m.route==="relay-both"||m.route==="relay"?t("TURN relay"):m.route==="direct"?t("Direct"):t("Verifying"));$("view-frames").textContent=String(m.frames);
     $("view-resolution").textContent=m.width&&m.height?m.width+" × "+m.height:"—";
     $("view-time").textContent=m.seconds+" s";
+    sessionRemaining.textContent=$("view-time").textContent;
+    sessionRoute.textContent=m.route==="relay-both"||m.route==="relay"?"TURN":m.route==="direct"?"P2P":"—";
     $("view-layout").textContent=m.layout===m.count?t("All {count} approved displays",{count:m.count}):t("Display {index} of {count}",{index:m.layout+1,count:m.count});
     if(m.quality)$("quality-status").textContent=t("Host quality: ")+t(QUALITY_MODES[m.quality.mode])+" / "+t(QUALITY_MODES[m.quality.tier])+(m.qualityPending!==null?t(" — applying"):"")+(active?.control&&m.quality.tier!==1?t(" — input disabled at reduced resolution"):"");
     controls();

@@ -86,8 +86,13 @@ try{
     assert.equal(await page.locator("#view-resolution").textContent(),"960 × 540");
     const surface=page.locator("#view-video");
     assert(await page.locator("#view-tools-toggle").isVisible());
+    assert(await page.locator("#session-summary").isVisible());
+    assert.equal(await page.locator("#session-input-state").getAttribute("data-mode"),"disabled");
+    assert.match(await page.locator("#session-remaining").textContent(),/^\d+ s$/);
     await page.locator("#view-tools-toggle").click();
     assert(await page.locator("#view-tools").isHidden());
+    assert(await page.locator("#session-summary").isVisible());
+    assert.equal(await page.locator("#session-input-state").getAttribute("data-mode"),"disabled");
     assert(await page.locator("#view-disconnect").isVisible());
     assert.equal(await page.locator("#view-tools-toggle").getAttribute("aria-expanded"),"false");
     await page.locator("#view-tools-toggle").click();
@@ -95,12 +100,14 @@ try{
     // Zoom only changes local presentation; the signed input coordinate
     // space is available again only after returning to the fitted view.
     await page.locator("#inspect-toggle").click();
+    assert.equal(await page.locator("#session-input-state").getAttribute("data-mode"),"zoom");
     assert(await page.locator("#input-enable").isDisabled());
     await page.locator("#inspect-more").click();
     assert.equal(await page.locator("#inspect-percent").textContent(),"125%");
     assert(await surface.evaluate(v=>v.classList.contains("inspect-active")&&getComputedStyle(v).transform!=="none"));
     await page.locator("#inspect-toggle").click();
     assert(await surface.evaluate(v=>!v.classList.contains("inspect-active")&&!v.style.transform));
+    assert.equal(await page.locator("#session-input-state").getAttribute("data-mode"),"disabled");
     // Decoded media and host permission do not activate input implicitly.
     assert(await page.locator("#input-disable").isDisabled());
     await surface.click();await page.keyboard.press("a");
@@ -111,6 +118,7 @@ try{
     assert(await page.locator('[data-virtual-key="KeyA"]').isDisabled());
     await page.locator("#input-enable").click();
     await page.waitForFunction(()=>document.querySelector("#virtual-keyboard").contains(document.activeElement)&&!document.querySelector("#input-disable").disabled);
+    assert.equal(await page.locator("#session-input-state").getAttribute("data-mode"),"input");
     await page.locator('[data-virtual-mod="ControlLeft"]').click();
     assert.equal(await page.locator('[data-virtual-mod="ControlLeft"]').getAttribute("aria-pressed"),"true");
     await page.locator('[data-virtual-key="KeyA"]').dispatchEvent("click");
@@ -120,6 +128,7 @@ try{
     assert.equal(await page.locator('[data-virtual-mod="ControlLeft"]').getAttribute("aria-pressed"),"false");
     await page.locator("#view-disconnect").focus();
     await page.waitForFunction(()=>document.querySelector("#input-disable").disabled);
+    assert.equal(await page.locator("#session-input-state").getAttribute("data-mode"),"disabled");
     await page.locator("#input-mode").selectOption("mouse");
     assert(await page.locator("#virtual-keyboard").isHidden());
     await page.locator("#input-enable").click();
@@ -142,6 +151,7 @@ try{
     await page.waitForFunction(()=>["stopped","error"].includes(document.querySelector("#view-status").dataset.state),{},{timeout:12000});
     assert.equal(await page.locator("#view-status").getAttribute("data-state"),"stopped",await page.locator("#view-status").textContent());
     assert(await page.evaluate(()=>document.querySelector("#view-video").srcObject===null));
+    assert(await page.locator("#session-summary").isHidden());
     await page.waitForFunction(()=>document.querySelector("#history-save-status").textContent==="Session saved locally.");
     const recorded=await page.evaluate(async()=>{const h=await import("/connection-book.js");return h.readHistory(localStorage.getItem(h.HISTORY_KEY));});
     assert.equal(recorded.length,1);assert.equal(recorded[0].hostKey,hostKey);assert.equal(recorded[0].serverId,serverId);assert.equal(recorded[0].mode,"control");assert.equal(recorded[0].outcome,"ended");

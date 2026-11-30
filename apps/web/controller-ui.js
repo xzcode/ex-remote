@@ -24,6 +24,9 @@ export function takeSelection(){
 }
 
 const ZH=Object.freeze({
+  "Local zoom": "本地缩放",
+  "Input active": "输入已启用",
+  "Input disabled": "输入已禁用",
   "Save this session to local connection history.": "将本次会话保存到本机连接记录。",
   "Session saved locally.": "会话已保存到本机。",
   "Session history could not be saved.": "无法保存会话记录。",
@@ -244,6 +247,9 @@ const ZH=Object.freeze({
 });
 // Explicitly keyed translation rows: de, fr, es, pt, ja, ko. No runtime translation or network dependency.
 const EXTRA_ROWS=Object.freeze([
+["Local zoom", "Lokaler Zoom", "Zoom local", "Zoom local", "Zoom local", "ローカル拡大", "로컬 확대"],
+["Input active", "Eingabe aktiv", "Saisie active", "Entrada activa", "Entrada ativa", "入力有効", "입력 활성"],
+["Input disabled", "Eingabe deaktiviert", "Saisie désactivée", "Entrada desactivada", "Entrada desativada", "入力無効", "입력 비활성화"],
 ["Save this session to local connection history.","Diese Sitzung im lokalen Verbindungsverlauf speichern.","Enregistrer cette session dans l'historique local.","Guardar esta sesión en el historial local.","Guardar esta sessão no histórico local.","このセッションをローカル接続履歴に保存する。","이 세션을 로컬 연결 기록에 저장합니다."],
 ["Session saved locally.","Sitzung lokal gespeichert.","Session enregistrée localement.","Sesión guardada localmente.","Sessão guardada localmente.","セッションをローカルに保存しました。","세션이 로컬에 저장되었습니다."],
 ["Session history could not be saved.","Sitzungsverlauf konnte nicht gespeichert werden.","Impossible d'enregistrer l'historique de session.","No se pudo guardar el historial de sesión.","Não foi possível guardar o histórico da sessão.","セッション履歴を保存できませんでした。","세션 기록을 저장하지 못했습니다."],

@@ -58,3 +58,85 @@
 
 /* Localized labels may be longer than English; keep equal-width navigation and wrap safely. */
 .mobile-nav button{min-width:0;padding-inline:3px}.mobile-nav button span{max-width:100%;overflow-wrap:anywhere;line-height:1.15;text-align:center}.controller-shell .capability-list li>span{min-width:0;overflow-wrap:anywhere}.controller-shell .viewer-header-actions button{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+
+/* M7 compact authenticated controller: dedicated screen and tool surfaces.
+   Tools never overlay the remote picture, even with long translations. */
+.viewer-heading>div{min-width:0}
+.viewer-header-actions{min-width:0;max-width:60%}
+.viewer-header-actions button{min-width:0;flex-shrink:1;overflow-wrap:anywhere}
+.session-live{min-height:0}
+.session-live .viewer-main{margin:0}
+.session-live .view-grid{align-items:stretch}
+.session-live .viewer-card{min-width:0;min-height:0;display:flex;flex-direction:column}
+.session-live .viewer-header{padding:6px max(10px,env(safe-area-inset-right,0px)) 6px max(10px,env(safe-area-inset-left,0px));min-height:54px}
+.session-live .viewer-heading{flex:1 1 0}
+.session-live .viewer-heading #view-status{position:absolute;width:1px;height:1px;clip:rect(0,0,0,0);overflow:hidden;white-space:nowrap}
+.session-summary{display:flex;align-items:center;gap:5px 9px;flex-wrap:wrap;font-size:11px;line-height:1.3;color:var(--muted);min-width:0}
+.session-summary span{overflow-wrap:anywhere}
+.session-input-state{font-weight:650;color:var(--text)}
+.session-input-state[data-mode="input"]{color:#8be1ae}
+.session-input-state[data-mode="zoom"]{color:#b9d8ff}
+.session-clock{white-space:nowrap;font-variant-numeric:tabular-nums}
+.session-clock strong{color:var(--text);font-weight:600}
+.session-live .viewer-header-actions{max-width:61%;flex:0 1 auto}
+.session-live .viewer-header-actions button{line-height:1.15;min-height:40px}
+.session-live .view-screen{flex:1 1 0;width:100%;height:auto;min-height:0;min-width:0}
+.session-live .view-tools{flex:0 1 auto;min-height:0;max-height:44vh;max-height:44dvh;overscroll-behavior:contain;border-top:1px solid var(--border)}
+.session-live .view-tools:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.session-live .view-tools .viewer-card-heading{padding:8px 10px}
+.session-live .view-tools .metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;padding:5px 10px}
+.session-live .metrics div{min-width:0;flex-direction:column;align-items:flex-start;overflow-wrap:anywhere}
+.session-live .view-tools .session-tools{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;padding:8px 10px max(8px,env(safe-area-inset-bottom,0px))}
+.session-live .session-tools .buttons{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.session-live .session-tools .buttons:has(>button[hidden]){display:none}
+.session-live .session-tools label{min-width:0}
+.session-live .session-tools select{min-width:0;width:100%;font-size:14px}
+.session-live .session-tools p{display:block;overflow-wrap:anywhere;font-size:11px}
+.session-live #input-mode-wrap,.session-live #quality-wrap{display:grid;grid-template-columns:minmax(0,1fr);gap:6px}
+.session-live #quality-apply{width:100%}
+.session-live .virtual-keyboard{min-width:0}
+.session-live.keyboard-selected .view-tools{max-height:min(61vh,calc(100% - 72px));max-height:min(61dvh,calc(100% - 72px))}
+.session-live.keyboard-selected .view-tools .metrics{display:none}
+@media(pointer:coarse){
+  .session-live #view-tools-toggle,.session-live .viewer-header-actions button,.session-live .viewer-card-heading button,.session-live .session-tools button,.session-live .session-tools select,.session-live .inspection-tools button{min-height:44px}
+}
+@media(max-width:360px){
+  .viewer-header,.session-live .viewer-header{display:grid;grid-template-columns:minmax(0,1fr);gap:5px}
+  .viewer-header-actions,.session-live .viewer-header-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));max-width:100%;width:100%}
+  .viewer-header-actions button:only-child,.viewer-header-actions button[hidden]+button{grid-column:1/-1}
+  .session-live .viewer-heading strong{font-size:12px}
+  .session-summary{font-size:10px;gap:4px 8px}
+}
+/* In short landscape, move the tools beside the video. Keyboard mode
+   remains a wide bottom dock so narrow sidebars never crush the keys. */
+@media(orientation:landscape) and (min-width:640px) and (max-height:540px){
+  .session-live .viewer-header{min-height:48px;padding-block:4px}
+  .session-live.tools-open:not(.keyboard-selected) .viewer-card{flex-direction:row}
+  .session-live.tools-open:not(.keyboard-selected) .view-screen{width:auto;height:100%}
+  .session-live.tools-open:not(.keyboard-selected) .view-tools{flex:0 0 clamp(228px,38vw,320px);height:100%;max-height:none;border-top:0;border-left:1px solid var(--border);padding-right:env(safe-area-inset-right,0px)}
+  .session-live .view-tools .viewer-card-heading{justify-content:flex-start}
+  .session-live .view-tools .viewer-card-heading h2{display:block}
+  .session-live .view-tools .viewer-card-heading button:disabled{display:inline-block}
+  .session-live .session-tools .buttons{grid-template-columns:minmax(0,1fr)}
+  .session-live.keyboard-selected .view-tools{max-height:min(65vh,calc(100% - 72px));max-height:min(65dvh,calc(100% - 72px))}
+  .session-live.keyboard-selected .session-tools .buttons{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+
+/* Reserve a stable line for the safety/route/remaining-time summary.
+   Switching the short input label must not move the remote input surface. */
+.session-live .viewer-header{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,auto);gap:4px 10px}
+.session-live .viewer-header-actions{max-width:100%;width:auto;justify-self:end}
+.session-live .session-summary{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) auto auto;min-height:24px;gap:8px;border-top:1px solid var(--border);padding-top:4px}
+.session-live .session-input-state{min-width:0;line-height:1.2}
+@media(max-width:360px){
+  .session-live .viewer-header{grid-template-columns:minmax(68px,1fr) minmax(0,2.2fr);gap:3px 6px}
+  .session-live .viewer-header-actions{display:flex;max-width:100%;width:100%}
+  .session-live .viewer-header-actions button{flex:1}
+  .session-live .session-summary{min-height:24px;gap:6px;font-size:10px}
+}
+@media(orientation:landscape) and (min-width:640px) and (max-height:540px){
+  .session-live .viewer-header{grid-template-columns:minmax(78px,auto) minmax(0,1fr) auto;gap:10px}
+  .session-live .viewer-heading{grid-column:1}
+  .session-live .viewer-header-actions{grid-column:3;grid-row:1}
+  .session-live .session-summary{grid-column:2;grid-row:1;border:0;padding:0;min-height:24px;justify-self:stretch;display:grid}
+}

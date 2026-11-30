@@ -103,7 +103,7 @@ try{
         await page.locator("#mobile-language").selectOption(lang);
         await page.waitForFunction(expected=>document.documentElement.lang===expected&&!document.querySelector("#home-settings").hidden,lang,{timeout:45000});
         assert(await page.getByRole("heading",{name:heading,exact:true}).isVisible());
-        assert.match(await page.locator("#language-coverage").textContent(),/217\/217/);
+        assert.match(await page.locator("#language-coverage").textContent(),/220\/220/);
         assert.equal(await page.locator("html").getAttribute("data-theme"),"gray");
         assert(await fits());
         await snap("mobile-settings-"+lang);

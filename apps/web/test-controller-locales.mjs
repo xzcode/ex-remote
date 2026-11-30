@@ -5,7 +5,7 @@ assert.deepEqual(LANGUAGES,["system",...languages]);
 const menu=["Connect","Devices","History","Settings"],seen=new Set();
 for(const language of languages){
     const coverage=localeCoverage(language);
-    assert.equal(coverage.total,217);assert.equal(coverage.translated,coverage.total);
+    assert.equal(coverage.total,220);assert.equal(coverage.translated,coverage.total);
     const text=menu.map(k=>localeText(language,k)).join("|");assert(!seen.has(text));seen.add(text);
     const key="I verified the identities and request one {scope} session (up to {duration}). Separate host approval is required.";
     const consent=localeText(language,key,{scope:"SCOPE-TEST",duration:"DURATION-TEST"});
