@@ -47,6 +47,7 @@ function type(name){
     if(name.endsWith(".js"))return "text/javascript; charset=utf-8";
     if(name.endsWith(".css"))return "text/css; charset=utf-8";
     if(name.endsWith(".wasm"))return "application/wasm";
+    if(name==="ex-brand.png")return "image/png";
     return "application/json; charset=utf-8";
 }
 function canonicalConfig(v){
@@ -130,7 +131,7 @@ if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.ur
         if(mode==="--check-config")console.log(JSON.stringify(report(prepared),null,2));
         else{
             const server=await listen(prepared);
-            console.log("Remote EX reviewed HTTPS controller site listening (static assets only)");
+            console.log("EX Remote reviewed HTTPS controller site listening (static assets only)");
             const stop=()=>{const timer=setTimeout(()=>{server.closeAllConnections();process.exit(0);},5000);timer.unref();server.close(()=>process.exit(0));};
             for(const sig of ["SIGINT","SIGTERM"])process.once(sig,stop);
         }

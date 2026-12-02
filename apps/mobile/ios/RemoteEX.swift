@@ -75,7 +75,7 @@ final class Controller: UIViewController, WKNavigationDelegate, WKUIDelegate {
         super.viewDidLoad()
         view.backgroundColor = .systemBackground
         let title = UILabel()
-        title.text = "Remote EX"
+        title.text = "EX Remote"
         title.font = .preferredFont(forTextStyle: .headline)
         status.font = .preferredFont(forTextStyle: .body)
         status.numberOfLines = 0

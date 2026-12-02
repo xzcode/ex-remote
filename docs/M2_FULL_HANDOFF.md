@@ -12,9 +12,9 @@
 - c485e24：实际输入对端 ID 必须与可信 key fingerprint 匹配，已登记身份可选择 synthetic 模式，新增真实重注册回归、systemd 部署示例。
 
 ## 实际验证
-- M1 已有旧开发包：[#45577251479](https://github.com/xzcode/remote-ex/actions/runs/45577251479)，Windows x64 与 macOS ARM64，构建 SHA ed2aca9（不含 M2）。
+- M1 已有旧开发包：[#45577251479](https://github.com/xzcode/ex-remote/actions/runs/45577251479)，Windows x64 与 macOS ARM64，构建 SHA ed2aca9（不含 M2）。
 - Core CI #45583806655（97d3a71）成功；前序核心与原生输入单元测试已通过，未代表完整 M2 验收。
-- 最终代码 c485e24：Core CI [#45584030066](https://github.com/xzcode/remote-ex/actions/runs/45584030066)、Native media engine [#45584030116](https://github.com/xzcode/remote-ex/actions/runs/45584030116)、Desktop checks [#45584030101](https://github.com/xzcode/remote-ex/actions/runs/45584030101) 记录时运行中。包含真实本地 WSS+Noise+DTLS+inert、强制 TURN、重连等验证。开发包 [#45583806921](https://github.com/xzcode/remote-ex/actions/runs/45583806921) 源 97d3a71，不含最后 ID 确认/重连测试；未获得新产物。之前频繁提交取消部分 runs，不宣称通过。
+- 最终代码 c485e24：Core CI [#45584030066](https://github.com/xzcode/ex-remote/actions/runs/45584030066)、Native media engine [#45584030116](https://github.com/xzcode/ex-remote/actions/runs/45584030116)、Desktop checks [#45584030101](https://github.com/xzcode/ex-remote/actions/runs/45584030101) 记录时运行中。包含真实本地 WSS+Noise+DTLS+inert、强制 TURN、重连等验证。开发包 [#45583806921](https://github.com/xzcode/ex-remote/actions/runs/45583806921) 源 97d3a71，不含最后 ID 确认/重连测试；未获得新产物。之前频繁提交取消部分 runs，不宣称通过。
 - 未使用真实显示器或执行真实键鼠，未使用用户主机、未部署服务、未创建正式 Release。
 
 ## 尚未通过的退出门槛

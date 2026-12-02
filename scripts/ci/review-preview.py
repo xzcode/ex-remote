@@ -12,7 +12,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-ROOT = "https://api.github.com/repos/xzcode/remote-ex"
+ROOT = "https://api.github.com/repos/xzcode/ex-remote"
 WORKFLOWS = (
     "core-ci.yml", "desktop-ci.yml", "input-ci.yml", "media-engine-ci.yml",
     "development-build.yml", "linux-x11-ci.yml", "container-ci.yml", "workspace-ui-ci.yml",
@@ -29,7 +29,7 @@ def get(path, missing=False):
     # All paths are built below from fixed repo strings and validated SHA/tag.
     req = urllib.request.Request(ROOT + path, headers={
         "Accept": "application/vnd.github+json",
-        "User-Agent": "Remote-EX-read-only-candidate-review",
+        "User-Agent": "EX-Remote-read-only-candidate-review",
         "X-GitHub-Api-Version": "2022-11-28",
     })
     try:
@@ -83,7 +83,7 @@ def review(sha, tag):
         and type(marker.get("attempt")) is int and marker["attempt"] > 0 and changed
     )
     notes = content(".github/release-notes/" + tag + ".md", sha, missing=True)
-    notes_ok = bool(notes and notes.splitlines()[0] == "# Remote EX " + tag
+    notes_ok = bool(notes and notes.splitlines()[0] == "# EX Remote " + tag
                     and "desktop-only" in notes and "Known limits" in notes)
     release = get("/releases/tags/" + tag, missing=True)
     runs = {}

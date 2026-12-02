@@ -106,7 +106,7 @@ def main():
                 env.update(REMOTE_EX_STUN_URL=f"stun://{ip}:{turn_port}",REMOTE_EX_TURN_URL=f"turn://{ip}:{turn_port}",REMOTE_EX_TURN_SECRET_FILE=secret_path)
             server=start([server_exe],env)
             peers.append(server)
-            addr=expect(server,"Remote EX loopback WSS development signaling: ",deadline)
+            addr=expect(server,"EX Remote loopback WSS development signaling: ",deadline)
             port=addr.rsplit(":",1)[1]
             url=f"wss://localhost:{port}/v1/ws"
             flags=["--ca",cert]+(["--relay-only"] if relay_only else [])

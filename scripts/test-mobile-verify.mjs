@@ -14,6 +14,10 @@ try{
     const bad=JSON.parse(original);bad["Content-Security-Policy"]="default-src *";
     await fs.writeFile(headers,JSON.stringify(bad));await assert.rejects(verify(target),/headers/);
     await fs.writeFile(headers,original);
+    const brand=path.join(target,"ex-brand.png"),logo=await fs.readFile(brand);
+    const changed=Buffer.from(logo);changed[changed.length-1]^=1;
+    await fs.writeFile(brand,changed);await assert.rejects(verify(target),/EX Brand logo/);
+    await fs.writeFile(brand,logo);
     await fs.writeFile(path.join(target,"unexpected.txt"),"unexpected");await assert.rejects(verify(target),/file list/);
     await fs.unlink(path.join(target,"unexpected.txt"));
     await fs.symlink("mobile.html",path.join(target,"extra-link"));await assert.rejects(verify(target),/Symlink/);

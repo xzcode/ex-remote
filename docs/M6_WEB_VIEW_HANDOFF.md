@@ -1,6 +1,6 @@
 # M6 第六批：实际只读 Web 主控候选
 
-基线 25c8be4。第四批 c757557 Web CI [45775548072](https://github.com/xzcode/remote-ex/actions/runs/45775548072) 完整通过。第五批 [45775869679](https://github.com/xzcode/remote-ex/actions/runs/45775869679) Rust、WASM、Chromium 与双浏览器 WSS 通过，独立 GStreamer host 尚在构建。复核发现第五批 native harness 缺 --desktop-session，已有 barrier 要求该参数；本批修复，保持 no-feature synthetic 约束。
+基线 25c8be4。第四批 c757557 Web CI [45775548072](https://github.com/xzcode/ex-remote/actions/runs/45775548072) 完整通过。第五批 [45775869679](https://github.com/xzcode/ex-remote/actions/runs/45775869679) Rust、WASM、Chromium 与双浏览器 WSS 通过，独立 GStreamer host 尚在构建。复核发现第五批 native harness 缺 --desktop-session，已有 barrier 要求该参数；本批修复，保持 no-feature synthetic 约束。
 
 ## 开发内容
 - 源码 checkout 显式启用 local loopback viewer：node apps/web/serve.mjs 8080 --view wss://your-server/v1/ws，访问 /view.html。配置由 operator 启动参数固定；精确 CSP WSS origin；正常 lab 没有 viewer endpoint。仅自建 WSS + TLS 可信链与独立 server ID、设备 allowlist、精确 Web Origin。没有默认公共服务或自动部署。

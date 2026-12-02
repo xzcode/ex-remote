@@ -12,8 +12,9 @@ if (!(Test-Path $nsis)) {
   if ($LASTEXITCODE -ne 0 -or !(Test-Path $nsis)) { throw 'Cannot install NSIS build tool' }
 }
 $stage = (Resolve-Path stage).Path
-$out = Join-Path (Resolve-Path artifacts).Path 'Remote-EX-dev-Windows-x64-Setup.exe'
-& $nsis "/DBUILD_ID=$id" "/DSTAGE=$stage" "/DOUTFILE=$out" scripts/ci/windows-installer.nsi
+$out = Join-Path (Resolve-Path artifacts).Path 'EX-Remote-dev-Windows-x64-Setup.exe'
+$brandIcon = (Resolve-Path apps/desktop/src-tauri/icons/icon.ico).Path
+& $nsis "/DBUILD_ID=$id" "/DSTAGE=$stage" "/DOUTFILE=$out" "/DBRAND_ICON=$brandIcon" scripts/ci/windows-installer.nsi
 if ($LASTEXITCODE -ne 0 -or !(Test-Path $out)) { throw 'NSIS compilation failed' }
 $dir = Join-Path $env:LOCALAPPDATA "Programs\Remote EX\$id"
 if (Test-Path $dir) { throw 'Expected unused fixture directory' }

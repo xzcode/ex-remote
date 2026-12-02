@@ -1,4 +1,4 @@
-# Remote EX M2 self-host deployment candidate
+# EX Remote M2 self-host deployment candidate
 
 Do not expose the loopback development server through a proxy. The service can opt in to an enrolled, TLS-only bind. A public deployment requires an explicit nonempty allowlist of device IDs, a CA-trusted server certificate with a matching DNS name, a nonzero independently provisioned server ID and a fixed bind port. Keep the private keys and the TURN shared secret outside the repository. Configure a dedicated unprivileged service account, firewall and resource limits. No shared public/default service is configured by the client.
 

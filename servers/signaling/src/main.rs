@@ -92,7 +92,7 @@ async fn main()->Result<(),Error>{
     match settings.tls{
         None=>{
             let listener=tokio::net::TcpListener::bind(settings.address).await?;
-            println!("Remote EX loopback plaintext development signaling: {}",listener.local_addr()?);
+            println!("EX Remote loopback plaintext development signaling: {}",listener.local_addr()?);
             axum::serve(listener,remote_ex_rendezvous::router()).with_graceful_shutdown(shutdown_signal()).await?;
         },
         Some((app,config))=>{
@@ -100,8 +100,8 @@ async fn main()->Result<(),Error>{
             listener.set_nonblocking(true)?;
             let handle=axum_server::Handle::new();let shutdown=handle.clone();
             tokio::spawn(async move{shutdown_signal().await;shutdown.graceful_shutdown(Some(Duration::from_secs(5)));});
-            if settings.public{println!("Remote EX enrolled WSS signaling: {}",listener.local_addr()?);}
-            else{println!("Remote EX loopback WSS development signaling: {}",listener.local_addr()?);}
+            if settings.public{println!("EX Remote enrolled WSS signaling: {}",listener.local_addr()?);}
+            else{println!("EX Remote loopback WSS development signaling: {}",listener.local_addr()?);}
             axum_server::from_tcp_rustls(listener,config)?.handle(handle).serve(app.into_make_service()).await?;
         },
     }Ok(())

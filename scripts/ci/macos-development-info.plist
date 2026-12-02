@@ -3,8 +3,9 @@
 <plist version="1.0">
 <dict>
   <key>CFBundleIdentifier</key><string>com.xzcode.remoteex</string>
-  <key>CFBundleName</key><string>Remote EX</string>
-  <key>CFBundleDisplayName</key><string>Remote EX</string>
+  <key>CFBundleName</key><string>EX Remote</string>
+  <key>CFBundleDisplayName</key><string>EX Remote</string>
+  <key>CFBundleIconFile</key><string>icon.icns</string>
   <key>CFBundleExecutable</key><string>remote-ex-desktop</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>

@@ -3,7 +3,7 @@
 日期：2026-11-25
 
 ## 已确认的历史结果
-- Core CI [45564676252](https://github.com/xzcode/remote-ex/actions/runs/45564676252) 成功，Rust protocol/core/security 测试通过。
+- Core CI [45564676252](https://github.com/xzcode/ex-remote/actions/runs/45564676252) 成功，Rust protocol/core/security 测试通过。
 - 本地容器有 Node/npm，无 Rust 和 GStreamer。首尔服务器上轮只做工具检测，本轮未修改服务器、未部署任何服务。
 
 ## 实现
@@ -15,7 +15,7 @@
 - 依赖版本仍未完整锁定，Cargo.lock/package-lock.json 待提交，传递依赖许可待审。
 
 ## 验收与下一步
-1. 查看 [Desktop checks #45569412142](https://github.com/xzcode/remote-ex/actions/runs/45569412142) 和 [Synthetic media probe #45569412163](https://github.com/xzcode/remote-ex/actions/runs/45569412163)，修复编译/依赖问题并记录实测。
+1. 查看 [Desktop checks #45569412142](https://github.com/xzcode/ex-remote/actions/runs/45569412142) 和 [Synthetic media probe #45569412163](https://github.com/xzcode/ex-remote/actions/runs/45569412163)，修复编译/依赖问题并记录实测。
 2. 按 apps/desktop/README.md 在已登录 Windows/macOS 真实机器测试显示器、授权、采集、清除、主题、语言。CI 无法代替实际权限与显示器验证。
 3. 锁定依赖，完成原生连续采集适配，GStreamer RTP/WebRTC 双端传输，连续视频不走 Tauri 普通 IPC。先合成视频，再经本地同意的真实画面。
 4. 接入身份确认、受限局域网信令、会话 gate、可靠数据通道和授权系统输入，断开释放键鼠。

@@ -10,7 +10,7 @@ import {createRequire} from "node:module";
 const require=createRequire(new URL("../../apps/web/package.json",import.meta.url));
 const {chromium}=require("playwright");
 const root=fileURLToPath(new URL("../../apps/desktop/dist/",import.meta.url));
-const routes=new Map([["/",["index.html","text/html; charset=utf-8"]]]);
+const routes=new Map([["/",["index.html","text/html; charset=utf-8"]],["/ex-brand.png",["ex-brand.png","image/png"]]]);
 for(const item of await fs.readdir(path.join(root,"assets"),{withFileTypes:true})){
     assert(item.isFile()&&!item.isSymbolicLink());
     const type=item.name.endsWith(".js")?"text/javascript":item.name.endsWith(".css")?"text/css":item.name.endsWith(".svg")?"image/svg+xml":null;
@@ -39,6 +39,9 @@ try{
     const fits=()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1&&document.querySelector(".body").scrollWidth<=document.querySelector(".body").clientWidth+1);
     const snap=async name=>{if(out)await page.screenshot({path:path.join(out,name+".png"),animations:"disabled"});};
     await page.getByRole("heading",{name:"Ready to connect"}).waitFor();
+    assert.equal(await page.title(),"EX Remote");
+    await page.locator(".brand img").evaluate(img=>img.decode());
+    assert(await page.locator(".brand img").evaluate(img=>img.naturalWidth>0));
     assert(await page.locator("#quick-invite").isVisible());
     assert(await page.getByRole("button",{name:"Review invitation",exact:true}).isDisabled());
     assert(await page.locator(".first-use").getByRole("heading",{name:"Getting started"}).isVisible());

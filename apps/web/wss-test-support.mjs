@@ -37,7 +37,7 @@ async function ready(child){
  await new Promise((resolve,reject)=>{
     let out="";
     const finish=e=>{clearTimeout(timer);child.stdout.off("data",onData);child.off("exit",onExit);child.off("error",onError);if(e)reject(e);else resolve();};
-    const onData=b=>{out+=b.toString();if(out.length>8192)finish(Error("Unexpected fixture startup output"));else if(out.includes("Remote EX loopback WSS development signaling:"))finish();};
+    const onData=b=>{out+=b.toString();if(out.length>8192)finish(Error("Unexpected fixture startup output"));else if(out.includes("EX Remote loopback WSS development signaling:"))finish();};
     const onExit=()=>finish(Error("WSS fixture exited before ready"));
     const onError=()=>finish(Error("Cannot launch WSS fixture"));
     child.stdout.on("data",onData);child.once("exit",onExit);child.once("error",onError);

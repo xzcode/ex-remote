@@ -12,7 +12,7 @@ fn local_identity(persistent:bool)->Result<DeviceIdentity>{
     #[cfg(all(feature="persistent",any(target_os="windows",target_os="macos")))]
     {
         if !io::stdin().is_terminal(){return Err("Persistent identity requires an interactive local terminal".into());}
-        print!("Use your system credential store for the persistent Remote EX signing key? Type STORE IDENTITY: ");
+        print!("Use your system credential store for the persistent EX Remote signing key? Type STORE IDENTITY: ");
         io::stdout().flush().map_err(|e|e.to_string())?;
         let mut consent=String::new();
         io::stdin().read_line(&mut consent).map_err(|e|e.to_string())?;

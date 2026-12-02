@@ -1,6 +1,6 @@
 # M6 第四批：浏览器身份存储与原生协议顺序实验
 
-基线 996a054：Core、Native media、Container 及 Web lab 自动化成功；Web lab [45774460916](https://github.com/xzcode/remote-ex/actions/runs/45774460916) 的真实 Chromium WSS fixture 成功。alpha.2 仍指向 6a42d6e，不修改 release。
+基线 996a054：Core、Native media、Container 及 Web lab 自动化成功；Web lab [45774460916](https://github.com/xzcode/ex-remote/actions/runs/45774460916) 的真实 Chromium WSS fixture 成功。alpha.2 仍指向 6a42d6e，不修改 release。
 
 本批候选：
 - 独立本地浏览器身份页，显式创建、显示完整 SHA-256 设备 ID 与 Ed25519 公钥、刷新、明确确认删除；IndexedDB 保存不可导出的 CryptoKey，读取时验证算法、用途、指纹及随机域隔离签名。add 防止跨标签覆盖；存储失败不回退到可导出密钥。清除浏览器数据/更换 origin 会丢失或隔离身份。仅删除本地身份不等于服务器撤销。

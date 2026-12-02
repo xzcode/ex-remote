@@ -1,6 +1,6 @@
 # M6 browser control acceptance candidate
 
-Baseline afdeb10. f41c864 Web CI [45777198147](https://github.com/xzcode/remote-ex/actions/runs/45777198147) passed independent native GStreamer video and actual Xvfb read-only view. 6c84eeb Core passed; both Android debug and unsigned iOS simulator jobs in [45780556723](https://github.com/xzcode/remote-ex/actions/runs/45780556723) passed. Latest Web/TURN/extended CI still pending at inspection.
+Baseline afdeb10. f41c864 Web CI [45777198147](https://github.com/xzcode/ex-remote/actions/runs/45777198147) passed independent native GStreamer video and actual Xvfb read-only view. 6c84eeb Core passed; both Android debug and unsigned iOS simulator jobs in [45780556723](https://github.com/xzcode/ex-remote/actions/runs/45780556723) passed. Latest Web/TURN/extended CI still pending at inspection.
 
 New dedicated browser_control_fixture executable (ci-browser-control, no native features) is not built by standard desktop/release workflows. It only accepts numeric loopback WSS with explicit test CA, ephemeral keys, enrollment barrier and one-shot inert consent. Uses actual profile 2 RouteBinding and native authenticated media path, signed exact SDP/DTLS, encrypted geometry and real Dispatcher. No OS capture, input API, commands, file access or background mode. A bounded inert backend accepts only the planned synthetic key/button/wheel, verifies pointer mapping, and requires a received ReleaseAll with both key and button held before accepting STOP. No real user input is recorded.
 

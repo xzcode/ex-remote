@@ -63,7 +63,7 @@ fn parse_records(build_bytes:&[u8],sum_bytes:&[u8])->Result<Build,String>{
     }
     let mut names=BTreeSet::new();
     for (suffix,platform) in PACKAGES{
-        let name=format!("Remote-EX-{}-{suffix}",b.tag);
+        let name=format!("{}{}-{suffix}",updates::package_prefix(&b.tag),b.tag);
         let p=b.packages.iter().find(|p|p.name==name).ok_or("Missing exact release package")?;
         let workflow=if platform=="linux"{"linux-x11-ci.yml"}else{"development-build.yml"};
         if p.platform!=platform||p.size==0||p.size>MAX_PACKAGE||!lower_hex(&p.sha256,64)
@@ -111,7 +111,7 @@ mod tests{
         let payload=b"offline package fixture, not executable".to_vec();
         let hash=remote_ex_signaling::hex(&Sha256::digest(&payload));
         let runs:BTreeMap<_,_>=WORKFLOWS.iter().take(if legacy{7}else{8}).map(|w|(*w,"123")).collect();
-        let packages:Vec<_>=PACKAGES.iter().map(|(suffix,platform)|json!({"name":format!("Remote-EX-{tag}-{suffix}"),"size":payload.len(),"sha256":hash,"native_run_id":"123","platform":platform})).collect();
+        let packages:Vec<_>=PACKAGES.iter().map(|(suffix,platform)|json!({"name":format!("{}{tag}-{suffix}",updates::package_prefix(tag)),"size":payload.len(),"sha256":hash,"native_run_id":"123","platform":platform})).collect();
         let mut b=json!({"schema":1,"tag":tag,"commit":"a".repeat(40),"prerelease":true,"required_workflow_runs":runs,"packages":packages,
             "physical_device_acceptance":"pending","license_review":"incomplete","publisher_signing":"not_established"});
         if !legacy{b["distribution_scope"]=json!("desktop");}

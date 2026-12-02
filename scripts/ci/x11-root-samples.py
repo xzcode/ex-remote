@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Sample nine pixels from a disposable CI Xvfb root window.
 
-Independent of the Remote EX capture and decoder. No full screenshot,
+Independent of the EX Remote capture and decoder. No full screenshot,
 filesystem output, physical screen access, or network connection.
 """
 import ctypes as C

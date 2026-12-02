@@ -60,7 +60,7 @@ pub mod native {
         std::fs::create_dir_all(&dir).map_err(|_| "Cannot create identity lock directory")?;
         let lock = OpenOptions::new().read(true).write(true).create(true).truncate(false)
             .open(dir.join("identity.lock")).map_err(|_| "Cannot open identity lock")?;
-        lock.try_lock_exclusive().map_err(|_| "Another Remote EX instance is opening its identity")?;
+        lock.try_lock_exclusive().map_err(|_| "Another EX Remote instance is opening its identity")?;
         let vault = Vault(keyring::Entry::new("com.xzcode.remoteex", credential)
             .map_err(|_| "Cannot access the system credential store")?);
         let result = load_or_create(&vault);

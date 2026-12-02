@@ -3,6 +3,8 @@ on:
   push:
     branches: [master]
     paths:
+      - 'assets/ex-brand/**'
+      - 'scripts/ci/check-brand.py'
       - 'apps/desktop/src/**'
       - 'apps/desktop/vite.config.ts'
       - 'scripts/ci/test-desktop-workspace.mjs'
@@ -36,6 +38,7 @@ jobs:
       - name: Check all eight desktop dictionaries and real catalog projection
         run: |
           python3 scripts/ci/check_locales.py
+          python3 scripts/ci/check-brand.py
           python3 scripts/ci/check-preview-notes.py
           python3 scripts/ci/review-preview.py --self-test
           node --experimental-strip-types scripts/ci/test-catalog-view.mjs
@@ -51,7 +54,7 @@ jobs:
         run: node scripts/ci/test-desktop-workspace.mjs
       - uses: actions/upload-artifact@v4
         with:
-          name: Remote-EX-M7-desktop-visual-preview
+          name: EX-Remote-M7-desktop-visual-preview
           path: build/workspace-preview/*.png
           if-no-files-found: error
           retention-days: 14

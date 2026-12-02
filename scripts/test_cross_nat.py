@@ -147,7 +147,7 @@ def case(names, server_exe, peer_exe, relay_only):
                        REMOTE_EX_TURN_SECRET_FILE=secret_path)
             server = spawn(lab, [server_exe], env)
             peers.append(server)
-            expect(server, "Remote EX enrolled WSS signaling: ", deadline)
+            expect(server, "EX Remote enrolled WSS signaling: ", deadline)
             for pair in (host, controller):
                 pair[0].stdin.write("REGISTER TEST\n")
                 pair[0].stdin.flush()

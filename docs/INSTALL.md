@@ -1,8 +1,10 @@
-# Remote EX — 安装、首次使用及排错 / Install and troubleshoot
+# EX Remote — 安装、首次使用及排错 / Install and troubleshoot
+
+Brand migration: alpha.1/alpha.2 retain their original Remote-EX-* asset names and macOS Remote EX.app bundle filename. New previews use EX-Remote-* and EX Remote.app. Keep the original package/checksum filenames; do not rename downloaded historical assets.
 
 ## 1. 下载 / Download
 
-[alpha.2 发布页](https://github.com/xzcode/remote-ex/releases/tag/v0.1.0-alpha.2) 提供三平台六种安装/便携档案、SHA256SUMS.txt 和 RELEASE_BUILD.json。只下载当前设备架构对应的档案；保留全部文件，不要只移动主程序。发布页是预发行版，不是已签名或公证的安装器。后续开发包内容以 BUILD_INFO.txt 为准。
+[alpha.2 发布页](https://github.com/xzcode/ex-remote/releases/tag/v0.1.0-alpha.2) 提供三平台六种安装/便携档案、SHA256SUMS.txt 和 RELEASE_BUILD.json。只下载当前设备架构对应的档案；保留全部文件，不要只移动主程序。发布页是预发行版，不是已签名或公证的安装器。后续开发包内容以 BUILD_INFO.txt 为准。
 
 校验下载的档案：
 - Windows PowerShell: `Get-FileHash -Algorithm SHA256 .\Remote-EX-v0.1.0-alpha.2-Windows-x64.zip`
@@ -16,7 +18,7 @@ Compare the result with the matching SHA256SUMS.txt entry. A checksum detects fi
 | Platform | Install and launch |
 | --- | --- |
 | Windows x64 | WebView2 Runtime and official GStreamer MSVC x86_64 runtime (1.26.11 was used for alpha.1). Extract the ZIP and run remote-ex-desktop.exe beside its sidecars. Restart the app after installing runtime; for alpha.1 ensure the official runtime bin directory is on PATH. |
-| macOS ARM64 | Install the official GStreamer 1.26.11 framework, extract the archive and open Remote EX.app. Ad-hoc signature only, not notarized; obey Gatekeeper and ordinary Screen Recording / Accessibility permissions. Do not disable system security. |
+| macOS ARM64 | Install the official GStreamer 1.26.11 framework, extract the archive and open EX Remote.app. Ad-hoc signature only, not notarized; obey Gatekeeper and ordinary Screen Recording / Accessibility permissions. Do not disable system security. |
 | Linux x64 | Use a compatible distribution with WebKitGTK 4.1, GStreamer 1.22+ with WebRTC/VP8/ICE/Opus plugins, and its native desktop dependencies. Extract the archive and run remote-ex-desktop from the extracted directory. X11 needs a normal local X11 session; Wayland requires the installed ScreenCast/RemoteDesktop portal backend and PipeWire plugin. |
 
 Official runtime: https://gstreamer.freedesktop.org/download/ . For exact Ubuntu build prerequisites consult the Linux CI workflow. Do not use unrelated DLL/plugin downloads. Development-package ABI compatibility is not universal across Linux distributions. The application does not auto-install libraries or ask for root.
@@ -43,8 +45,8 @@ These candidates are not retroactively included in alpha.1 and are not yet relea
 
 | Platform | New package | Scope and removal |
 | --- | --- | --- |
-| Windows x64 | Setup.exe (NSIS) | Installs into a fixed, version/commit-specific directory under the current user's LocalAppData Programs folder. Start-menu shortcut and current-user uninstall entry. No service, elevation or automatic launch. Disable login startup in Remote EX and disconnect/close before uninstall. The uninstaller removes only its known application files, preserving credentials and user data. |
-| macOS ARM64 | DMG | Drag Remote EX.app to Applications; close the app and disable login launch before removal. External GStreamer framework required. Ad-hoc signature, not notarized. |
+| Windows x64 | Setup.exe (NSIS) | Installs into a fixed, version/commit-specific directory under the current user's LocalAppData Programs folder. Start-menu shortcut and current-user uninstall entry. No service, elevation or automatic launch. Disable login startup in EX Remote and disconnect/close before uninstall. The uninstaller removes only its known application files, preserving credentials and user data. |
+| macOS ARM64 | DMG | Drag EX Remote.app to Applications; close the app and disable login launch before removal. External GStreamer framework required. Ad-hoc signature, not notarized. |
 | Linux x64 | DEB | On a compatible build-distribution system, inspect with `dpkg-deb --info <file.deb>`, then explicitly use your package manager, e.g. `sudo apt install ./<file.deb>`. Files go under /opt/remote-ex with an application menu entry; package manager handles declared dependencies. No service or privileged listener is installed. Actual distro installation and GUI launch remain unverified. |
 
 All formats preserve the prior portable archives. Windows/macOS do not silently download or install GStreamer/WebView2; Diagnostics provides fixed official help links. Linux uses package metadata to declare linked libraries and GStreamer plugins. The DEB is not guaranteed compatible with other distributions or older glibc. Always close sessions before upgrading or uninstalling.
@@ -78,7 +80,7 @@ New native routed view/control windows wrap local toolbar buttons when narrow, p
 
 ## 9. Complete UI dictionaries, native fonts and exact CA scope
 
-The eight application dictionaries contain all 423 current keys. A dictionary coverage check runs in desktop CI; translation accuracy, native dialogs, OS errors and legacy LAN viewer still need review. Routed viewer renders its fixed translated toolbar labels with installed fonts in a background worker; a cached bitmap fallback remains available if fonts are missing. Install an appropriate system CJK font through your normal OS package manager if Chinese, Japanese or Korean labels remain in English. No fonts are included or downloaded by Remote EX. Native viewer acceptance is still pending.
+The eight application dictionaries contain all 423 current keys. A dictionary coverage check runs in desktop CI; translation accuracy, native dialogs, OS errors and legacy LAN viewer still need review. Routed viewer renders its fixed translated toolbar labels with installed fonts in a background worker; a cached bitmap fallback remains available if fonts are missing. Install an appropriate system CJK font through your normal OS package manager if Chinese, Japanese or Korean labels remain in English. No fonts are included or downloaded by EX Remote. Native viewer acceptance is still pending.
 
 Private CA selection is now consistent across server registration, WSS preflight, routed sessions and registration CLI: an explicitly selected certificate-only PEM replaces public trust roots for that connection. Use an absolute local path, no symlink/private key, at most 256 KiB and 32 certificates; hostname and validity checks remain mandatory. No fallback to public roots after a custom CA validation failure. Server profiles do not save CA paths.
 
@@ -87,7 +89,7 @@ Package DEPENDENCIES.json adds declared-license evidence and triage flags; see [
 
 ## 10. alpha.2 preview candidate
 
-See the [official Releases page](https://github.com/xzcode/remote-ex/releases) for actual published versions. The next requested alpha.2 is not available until its seven same-commit CI checks and publication complete. For alpha.2, choose the matching Setup.exe/ZIP, DMG/TAR.GZ, or DEB/TAR.GZ. Check SHA256SUMS.txt against your selected exact file; RELEASE_BUILD.json records the revision and build workflow IDs. Review [M5 acceptance](M5_ACCEPTANCE.md) for test coverage and unresolved physical device/signing/license gates. No automatic upgrade or runtime install.
+See the [official Releases page](https://github.com/xzcode/ex-remote/releases) for actual published versions. The next requested alpha.2 is not available until its seven same-commit CI checks and publication complete. For alpha.2, choose the matching Setup.exe/ZIP, DMG/TAR.GZ, or DEB/TAR.GZ. Check SHA256SUMS.txt against your selected exact file; RELEASE_BUILD.json records the revision and build workflow IDs. Review [M5 acceptance](M5_ACCEPTANCE.md) for test coverage and unresolved physical device/signing/license gates. No automatic upgrade or runtime install.
 
 
 The alpha.2 release is now published; see the verified record in PREVIEW_RELEASE.md. M6 features below are newer source candidates, not present in the existing alpha.2 binaries.

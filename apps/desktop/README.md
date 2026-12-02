@@ -1,4 +1,4 @@
-# Remote EX desktop (M1 development build)
+# EX Remote desktop (M1 development build)
 
 This is a local screen-capture diagnostic, not a remote-control client yet.
 The Vue app uses Tauri 2, with xcap 0.9.10 (Apache-2.0 candidate; full transitive audit pending) for monitor enumeration and one-shot capture. This selection does NOT replace GStreamer as the continuous media candidate.

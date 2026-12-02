@@ -10,7 +10,7 @@
 ## 新增代码
 - 5b34843：crates/signaling，版本化有界 JSON/TCP framing、明确本地地址、一次连接、会话隔离、读写与总超时。仅诊断，非 TLS 生产信令。
 - c21fda1：GStreamer 1.22+ 可靠有序数据通道、队列/消息大小/发送积压限制；lan_diagnostic CLI；双方独立进程临时 Ed25519 公钥、明确本地许可、一次性双签名、ICE、实际 WebRTC/DTLS/SCTP、固定模拟输入 → SessionGate → 回执。支持明确的私有 LAN 地址；CI Python harness 仅使用 loopback，不启动长期服务。真实屏幕与 OS 输入均不在此路径，不能宣称可以控制电脑。
-- Native media engine [#45570886138](https://github.com/xzcode/remote-ex/actions/runs/45570886138) 与 Core CI [#45570886109](https://github.com/xzcode/remote-ex/actions/runs/45570886109) 已触发，最终结果待查。CI 将运行两种历史 loopback 和双独立进程诊断。
+- Native media engine [#45570886138](https://github.com/xzcode/ex-remote/actions/runs/45570886138) 与 Core CI [#45570886109](https://github.com/xzcode/ex-remote/actions/runs/45570886109) 已触发，最终结果待查。CI 将运行两种历史 loopback 和双独立进程诊断。
 - 未改动用户服务器、未部署服务、未发行。依赖锁、GStreamer 跨平台运行时、真实窗口/屏幕权限实机验证及第三方许可审查仍待完成。
 
 ## 下一步

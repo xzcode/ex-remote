@@ -1,4 +1,4 @@
-# Remote EX Web compatibility lab (M6)
+# EX Remote Web compatibility lab (M6)
 
 **Synthetic-only local development candidate, not a remote desktop client.**
 Two browser peer connections in one page, one explicitly authorized run lasting at most 30 seconds. No remote endpoint field, signaling server, registration, screen capture, microphone/camera, input, clipboard, file transfer, background session, STUN/TURN, or persistent identity in the synthetic test itself. Browser-generated host ICE candidates are exchanged only between the two local peer connections. Do not publish this lab as a real remote-access service.

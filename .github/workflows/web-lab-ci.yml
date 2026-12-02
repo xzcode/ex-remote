@@ -144,7 +144,7 @@ jobs:
       - name: Upload M7 mobile UI preview (local-only fixture)
         uses: actions/upload-artifact@v4
         with:
-          name: Remote-EX-M7-mobile-visual-preview
+          name: EX-Remote-M7-mobile-visual-preview
           path: build/mobile-ui-preview/*.png
           if-no-files-found: error
           retention-days: 14
@@ -153,15 +153,16 @@ jobs:
           mkdir -p apps/web/dist/pkg
           cp apps/web/index.html apps/web/style.css apps/web/crypto.js apps/web/wasm-loader.js apps/web/capabilities.js apps/web/controller-ui.js apps/web/app.js apps/web/identity.html apps/web/identity.js apps/web/identity-page.js apps/web/dist/
           cp apps/web/pkg/noise.js apps/web/pkg/noise_bg.wasm apps/web/dist/pkg/
+          cp apps/web/public/ex-brand.png apps/web/dist/ex-brand.png
           cp docs/protocol/v1-fixture.json apps/web/dist/
           cp apps/web/serve.mjs apps/web/dist/
           cp apps/web/README.md apps/web/dist/
           printf '{"private":true,"type":"module"}\n' > apps/web/dist/package.json
           printf 'commit=%s\nmode=synthetic-local-only\n' "$GITHUB_SHA" > apps/web/dist/BUILD_INFO.txt
-          tar -C apps/web/dist -czf /tmp/Remote-EX-web-lab.tar.gz .
+          tar -C apps/web/dist -czf /tmp/EX-Remote-web-lab.tar.gz .
       - uses: actions/upload-artifact@v4
         with:
-          name: Remote-EX-web-lab
-          path: /tmp/Remote-EX-web-lab.tar.gz
+          name: EX-Remote-web-lab
+          path: /tmp/EX-Remote-web-lab.tar.gz
           if-no-files-found: error
           retention-days: 14

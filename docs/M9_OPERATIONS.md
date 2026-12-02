@@ -24,14 +24,14 @@ Device list has favorite-first/name/group ordering, reset and visible result cou
 ## Evidence
 
 M8 final source e45cf15 passed all eight workflows:
-- [Core](https://github.com/xzcode/remote-ex/actions/runs/46341892643)
-- [Desktop](https://github.com/xzcode/remote-ex/actions/runs/46341892640)
-- [Development builds](https://github.com/xzcode/remote-ex/actions/runs/46341892617)
-- [Linux X11](https://github.com/xzcode/remote-ex/actions/runs/46341892607)
-- [Native media](https://github.com/xzcode/remote-ex/actions/runs/46341892668)
-- [Web lab](https://github.com/xzcode/remote-ex/actions/runs/46341892645)
-- [Workspace](https://github.com/xzcode/remote-ex/actions/runs/46341892615)
-- [Signaling container](https://github.com/xzcode/remote-ex/actions/runs/46341892621)
+- [Core](https://github.com/xzcode/ex-remote/actions/runs/46341892643)
+- [Desktop](https://github.com/xzcode/ex-remote/actions/runs/46341892640)
+- [Development builds](https://github.com/xzcode/ex-remote/actions/runs/46341892617)
+- [Linux X11](https://github.com/xzcode/ex-remote/actions/runs/46341892607)
+- [Native media](https://github.com/xzcode/ex-remote/actions/runs/46341892668)
+- [Web lab](https://github.com/xzcode/ex-remote/actions/runs/46341892645)
+- [Workspace](https://github.com/xzcode/ex-remote/actions/runs/46341892615)
+- [Signaling container](https://github.com/xzcode/ex-remote/actions/runs/46341892621)
 
 M9 first batch: actual Linux native cargo check and 17/17 desktop tests passed, including real JSON file roundtrip, nonregular-file/overwrite refusal, strict schema, independent confirmation, duplicate/conflict preview, transactional rollback and capacity. Actual Vue/TypeScript production build and Chromium workspace passed, including visible library and disabled native-only controls in the nonnative browser. All 543 desktop keys in eight languages, transfer/catalog regression and preview-note gate passed. The actual platform-native file picker interaction and latest Windows/macOS package builds remain CI/device acceptance; this is not a successful native file dialog test. New M9 CI pending. No release marker or production service changed.
 
@@ -45,7 +45,7 @@ LAN now follows the existing routed/presence polling safety model: until a nativ
 
 ## Final M9 implementation evidence and pending acceptance
 
-First M9 revision 22689e9 passed [Windows/macOS desktop checks](https://github.com/xzcode/remote-ex/actions/runs/46362863045), [workspace](https://github.com/xzcode/remote-ex/actions/runs/46362863054) and [Linux X11](https://github.com/xzcode/remote-ex/actions/runs/46362863044); full [Windows/macOS development builds](https://github.com/xzcode/remote-ex/actions/runs/46362863038) were still running at this inspection.
+First M9 revision 22689e9 passed [Windows/macOS desktop checks](https://github.com/xzcode/ex-remote/actions/runs/46362863045), [workspace](https://github.com/xzcode/ex-remote/actions/runs/46362863054) and [Linux X11](https://github.com/xzcode/ex-remote/actions/runs/46362863044); full [Windows/macOS development builds](https://github.com/xzcode/ex-remote/actions/runs/46362863038) were still running at this inspection.
 
 Final M9 batch: actual Ubuntu native Rust check and 18/18 desktop tests passed, including support projection redaction with sentinel strings, invalid metrics, terminal network-field omission and all three native slots. Prior real WSS, transfer, SQLite and configuration backup tests remain applicable; the native suite includes the configuration backup and transfer-history regression. Vue/TypeScript production build and actual Chromium workspace (report entry, refusal without native IPC, configuration library, navigation/layout) passed. The browser fixture does not simulate live sessions or native file dialogs. All eight desktop dictionaries contain 550 keys; catalog/transfer projection, release-note preflight and git diff checks passed. Native snapshot report is not a performance or OS permission check. Latest same-commit native packages and cross-platform integration remain pending. M9 planned implementation complete; physical device/modern Android runtime, signing, license review and explicit alpha.3 publication gates remain open. No release marker or production service changed.
 

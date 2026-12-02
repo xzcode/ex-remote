@@ -75,7 +75,7 @@ jobs:
           base64 -d notes.b64 > candidate-notes.md
           test -s candidate-notes.md
           test "$(wc -c < candidate-notes.md)" -le 16384
-          test "$(head -n 1 candidate-notes.md)" = "# Remote EX $tag"
+          test "$(head -n 1 candidate-notes.md)" = "# EX Remote $tag"
           grep -Fq 'desktop-only' candidate-notes.md
           grep -Fq 'Known limits' candidate-notes.md
           : > checked-runs.tsv
@@ -106,15 +106,15 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p release
-          gh run download "$DESKTOP_RUN" --repo "$REPO" --name Remote-EX-dev-Windows-X64 --dir downloads/windows
-          gh run download "$DESKTOP_RUN" --repo "$REPO" --name Remote-EX-dev-macOS-ARM64 --dir downloads/macos
-          gh run download "$LINUX_RUN" --repo "$REPO" --name Remote-EX-dev-Linux-x64 --dir downloads/linux
-          cp downloads/windows/Remote-EX-dev-Windows-x64.zip "release/Remote-EX-$TAG-Windows-x64.zip"
-          cp downloads/macos/Remote-EX-dev-macOS-arm64.tar.gz "release/Remote-EX-$TAG-macOS-arm64.tar.gz"
-          cp downloads/linux/Remote-EX-dev-Linux-x64.tar.gz "release/Remote-EX-$TAG-Linux-x64.tar.gz"
-          cp downloads/windows/Remote-EX-dev-Windows-x64-Setup.exe "release/Remote-EX-$TAG-Windows-x64-Setup.exe"
-          cp downloads/macos/Remote-EX-dev-macOS-arm64.dmg "release/Remote-EX-$TAG-macOS-arm64.dmg"
-          cp downloads/linux/Remote-EX-dev-Linux-x64.deb "release/Remote-EX-$TAG-Linux-x64.deb"
+          gh run download "$DESKTOP_RUN" --repo "$REPO" --name EX-Remote-dev-Windows-X64 --dir downloads/windows
+          gh run download "$DESKTOP_RUN" --repo "$REPO" --name EX-Remote-dev-macOS-ARM64 --dir downloads/macos
+          gh run download "$LINUX_RUN" --repo "$REPO" --name EX-Remote-dev-Linux-x64 --dir downloads/linux
+          cp downloads/windows/EX-Remote-dev-Windows-x64.zip "release/EX-Remote-$TAG-Windows-x64.zip"
+          cp downloads/macos/EX-Remote-dev-macOS-arm64.tar.gz "release/EX-Remote-$TAG-macOS-arm64.tar.gz"
+          cp downloads/linux/EX-Remote-dev-Linux-x64.tar.gz "release/EX-Remote-$TAG-Linux-x64.tar.gz"
+          cp downloads/windows/EX-Remote-dev-Windows-x64-Setup.exe "release/EX-Remote-$TAG-Windows-x64-Setup.exe"
+          cp downloads/macos/EX-Remote-dev-macOS-arm64.dmg "release/EX-Remote-$TAG-macOS-arm64.dmg"
+          cp downloads/linux/EX-Remote-dev-Linux-x64.deb "release/EX-Remote-$TAG-Linux-x64.deb"
       - name: Inspect archive contents, commit stamps and checksums
         if: steps.gate.outputs.ready == 'true'
         env:
@@ -145,10 +145,10 @@ jobs:
               assert evidence['platform'] == platform and evidence['architecture'] == arch and evidence['run_id'] == run
               records = evidence['packages']
               assert len(records) == 2
-              assert {p['name'] for p in records} == {'Remote-EX-dev-'+suffix for suffix in names}
+              assert {p['name'] for p in records} == {'EX-Remote-dev-'+suffix for suffix in names}
               for suffix in names:
-                  name = f'Remote-EX-{tag}-{suffix}'
-                  native = next(p for p in records if p['name']=='Remote-EX-dev-'+suffix)
+                  name = f'EX-Remote-{tag}-{suffix}'
+                  native = next(p for p in records if p['name']=='EX-Remote-dev-'+suffix)
                   path = root/name
                   assert 0 < path.stat().st_size == native['size'] <= 1024*1024*1024
                   with path.open('rb') as stream:
@@ -163,7 +163,7 @@ jobs:
           (root/'RELEASE_BUILD.json').write_text(json.dumps(build,indent=2)+'\n',encoding='utf-8')
           cases = [
               ('Windows-x64.zip', {'remote-ex-desktop.exe','routed_control.exe','routed_diagnostic.exe','remote-ex-rendezvous.exe'}, 'x64'),
-              ('macOS-arm64.tar.gz', {'Remote EX.app/Contents/MacOS/remote-ex-desktop','Remote EX.app/Contents/MacOS/routed_control','Remote EX.app/Contents/MacOS/remote-ex-mac-audio','remote-ex-rendezvous'}, 'arm64'),
+              ('macOS-arm64.tar.gz', {'EX Remote.app/Contents/MacOS/remote-ex-desktop','EX Remote.app/Contents/MacOS/routed_control','EX Remote.app/Contents/MacOS/remote-ex-mac-audio','remote-ex-rendezvous'}, 'arm64'),
               ('Linux-x64.tar.gz', {'remote-ex-desktop','routed_x11_view','routed_diagnostic','remote-ex-rendezvous'}, 'x64'),
           ]
           def check_components(names, open_member, size, platform, arch, prefix, manifest_name):
@@ -213,7 +213,7 @@ jobs:
                   names = {x.name.removeprefix('./'):x for x in archive.getmembers() if x.isfile()}
                   assert required <= names.keys(), f'{path.name}: missing binaries'
                   if 'macOS-arm64' in path.name:
-                      check_components(names, archive.extractfile, lambda m:m.size, 'macos', 'aarch64', 'Remote EX.app/Contents/MacOS/', 'Remote EX.app/Contents/Resources/sidecars.json')
+                      check_components(names, archive.extractfile, lambda m:m.size, 'macos', 'aarch64', 'EX Remote.app/Contents/MacOS/', 'EX Remote.app/Contents/Resources/sidecars.json')
                   else:
                       check_components(names, archive.extractfile, lambda m:m.size, 'linux', 'x86_64', '', 'sidecars.json')
                   check_inventory(names, archive.extractfile, lambda m:m.size, 'macos' if 'macOS-arm64' in path.name else 'linux')
@@ -221,17 +221,17 @@ jobs:
                   assert stamp.size <= 4096
                   return archive.extractfile(stamp).read()
           for suffix, required, arch in cases:
-              path = root / f'Remote-EX-{tag}-{suffix}'
+              path = root / f'EX-Remote-{tag}-{suffix}'
               info = dict(line.split('=',1) for line in inspect(path, required).decode('utf-8-sig').splitlines() if '=' in line)
               assert info.get('commit') == sha, f'{path.name}: wrong commit'
               assert info.get('release') == tag, f'{path.name}: wrong release tag'
               assert info.get('architecture','').lower() == arch, f'{path.name}: wrong architecture'
               print(f'Validated {path.name}: {sha}, {arch}')
           PY
-          test -s "release/Remote-EX-$TAG-Windows-x64-Setup.exe"
-          test -s "release/Remote-EX-$TAG-macOS-arm64.dmg"
-          test "$(dpkg-deb -f "release/Remote-EX-$TAG-Linux-x64.deb" Architecture)" = amd64
-          (cd release && sha256sum Remote-EX-* RELEASE_BUILD.json > SHA256SUMS.txt)
+          test -s "release/EX-Remote-$TAG-Windows-x64-Setup.exe"
+          test -s "release/EX-Remote-$TAG-macOS-arm64.dmg"
+          test "$(dpkg-deb -f "release/EX-Remote-$TAG-Linux-x64.deb" Architecture)" = amd64
+          (cd release && sha256sum EX-Remote-* RELEASE_BUILD.json > SHA256SUMS.txt)
       - name: Publish the immutable alpha release
         if: steps.gate.outputs.ready == 'true'
         env:
@@ -269,7 +269,7 @@ jobs:
           ### Packages
           - Windows x64: run the unsigned per-user Setup.exe or extract the ZIP. Requires
             WebView2 and the matching official GStreamer 1.26.11 MSVC x64 runtime.
-          - macOS ARM64: open the DMG and copy Remote EX.app to Applications, or extract tar.gz. The app is
+          - macOS ARM64: open the DMG and copy EX Remote.app to Applications, or extract tar.gz. The app is
             ad-hoc signed, not Developer ID signed/notarized; requires the official
             GStreamer 1.26.11 framework and ordinary Screen Recording/Accessibility
             permissions when explicitly sharing or controlling a desktop.
@@ -288,7 +288,7 @@ jobs:
           NOTES
           printf '\nSource commit: %s\n' "$HEAD_SHA" >> release-notes.md
           printf '\n[Build and runtime guide](https://github.com/%s/blob/%s/docs/DEV_BUILD.md)\n' "$REPO" "$HEAD_SHA" >> release-notes.md
-          gh release create "$TAG" release/Remote-EX-* release/SHA256SUMS.txt release/RELEASE_BUILD.json \
-            --repo "$REPO" --target "$HEAD_SHA" --title "Remote EX $TAG" \
+          gh release create "$TAG" release/EX-Remote-* release/SHA256SUMS.txt release/RELEASE_BUILD.json \
+            --repo "$REPO" --target "$HEAD_SHA" --title "EX Remote $TAG" \
             --notes-file release-notes.md --prerelease --latest=false
           gh release view "$TAG" --repo "$REPO" --json url,tagName,isPrerelease,assets

@@ -27,7 +27,7 @@ fn pointer(g:Geometry,x:f32,y:f32)->Option<(u32,u32)>{
 pub fn run(peer:&Peer,channel:&ControlChannel,session:[u8;16],geometry:Geometry,allow_input:bool)->MediaResult<(u32,bool)>{
     let config=peer.config();
     let(w,h)=(config.width as usize,config.height as usize);
-    let mut window=Window::new(if allow_input{"Remote EX — authorized control (Esc disconnects)"}else{"Remote EX — view only (Esc disconnects)"},w,h,WindowOptions{resize:true,scale_mode:minifb::ScaleMode::AspectRatioStretch,..Default::default()}).map_err(|e|e.to_string())?;
+    let mut window=Window::new(if allow_input{"EX Remote — authorized control (Esc disconnects)"}else{"EX Remote — view only (Esc disconnects)"},w,h,WindowOptions{resize:true,scale_mode:minifb::ScaleMode::AspectRatioStretch,..Default::default()}).map_err(|e|e.to_string())?;
     window.set_target_fps(60);
     let mut seq=0u64;
     let mut emit=|event:Event|->MediaResult<()>{
@@ -60,7 +60,7 @@ pub fn run(peer:&Peer,channel:&ControlChannel,session:[u8;16],geometry:Geometry,
             if metric_at.elapsed()>=Duration::from_secs(1){
                 let seconds=metric_at.elapsed().as_secs_f64();
                 let fps=metric_frames as f64/seconds;
-                window.set_title(&format!("Remote EX — {}×{} | {:.1} fps | Esc disconnects",w,h,fps));
+                window.set_title(&format!("EX Remote — {}×{} | {:.1} fps | Esc disconnects",w,h,fps));
                 // These are measured decoded frame throughput, not network bitrate.
                 println!("VIEW_STATS {:.1} {}",fps,(metric_bytes as f64*8.0/seconds) as u64);
                 metric_at=Instant::now();metric_frames=0;metric_bytes=0;

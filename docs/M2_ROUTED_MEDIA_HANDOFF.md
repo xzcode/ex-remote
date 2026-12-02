@@ -4,7 +4,7 @@
 
 ## 已证实
 - M2.2 Windows/macOS Desktop checks #45578147789 全部通过；核心 #45578147785 通过。
-- M1 Windows 开发包 [#45577251479 artifact](https://github.com/xzcode/remote-ex/actions/runs/45577251479/artifacts/15005652383) 已生成：4,413,956 bytes，构建源 ed2aca98bbdfeee490e1ae2001e146cf5c4947ad，2026-12-09 到期。登录 GitHub 下载。Windows SDK、完整 release 编译、Noise/TCP、inert input release 三场景与上传通过。依赖官方 GStreamer 1.26.11 MSVC x64 runtime；unsigned，非正式 installer/Release。该产物不包含 M2 新代码。
+- M1 Windows 开发包 [#45577251479 artifact](https://github.com/xzcode/ex-remote/actions/runs/45577251479/artifacts/15005652383) 已生成：4,413,956 bytes，构建源 ed2aca98bbdfeee490e1ae2001e146cf5c4947ad，2026-12-09 到期。登录 GitHub 下载。Windows SDK、完整 release 编译、Noise/TCP、inert input release 三场景与上传通过。依赖官方 GStreamer 1.26.11 MSVC x64 runtime；unsigned，非正式 installer/Release。该产物不包含 M2 新代码。
 - 同 run macOS 已完成编译及 GStreamer 动态库链接检查，最终测试待查。#45577182682 的旧版本已确认 rpath 修复生效，但未含 socket 修复，运行失败。
 - #45579568307 核心 CI、#45579568305 Native input checks 通过（46975e1）。
 
@@ -21,4 +21,4 @@
 
 ## 构建结果补记
 
-#45577251479 已确认两个平台 job 全部成功，macOS ARM64 [artifact 15004599699](https://github.com/xzcode/remote-ex/actions/runs/45577251479/artifacts/15004599699)，4,563,606 bytes，标准 .app / ad-hoc 签名，运行合成控制测试成功；与 Windows 同属 ed2aca9 M1 基线，外部 GStreamer runtime，未验证物理设备或正式发行。#45579708473 core CI 成功；因本批 README 更新触发了最新媒体 CI #45579865842，检查该 run 的三进程 WSS 结果。
+#45577251479 已确认两个平台 job 全部成功，macOS ARM64 [artifact 15004599699](https://github.com/xzcode/ex-remote/actions/runs/45577251479/artifacts/15004599699)，4,563,606 bytes，标准 .app / ad-hoc 签名，运行合成控制测试成功；与 Windows 同属 ed2aca9 M1 基线，外部 GStreamer runtime，未验证物理设备或正式发行。#45579708473 core CI 成功；因本批 README 更新触发了最新媒体 CI #45579865842，检查该 run 的三进程 WSS 结果。

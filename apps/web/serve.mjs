@@ -11,6 +11,7 @@ const routes=new Map([
  ["/",["index.html","text/html; charset=utf-8"]],
  ["/index.html",["index.html","text/html; charset=utf-8"]],
  ["/style.css",["style.css","text/css; charset=utf-8"]],
+ ["/ex-brand.png",[existsSync(path.join(root,"public/ex-brand.png"))?"public/ex-brand.png":"ex-brand.png","image/png"]],
  ["/app.js",["app.js","text/javascript; charset=utf-8"]],
  ["/crypto.js",["crypto.js","text/javascript; charset=utf-8"]],
  ["/wasm-loader.js",["wasm-loader.js","text/javascript; charset=utf-8"]],

@@ -6,14 +6,14 @@
 
 | 源提交 | 自动化检查 | 结果 |
 |---|---|---|
-| 89ba615 | [Windows/macOS development builds](https://github.com/xzcode/remote-ex/actions/runs/45749483630) | 通过：Windows 当前用户安装/卸载及运行环境探测；macOS DMG 挂载、签名及运行环境探测 |
-| 89ba615 | [Linux](https://github.com/xzcode/remote-ex/actions/runs/45749483693) | 通过：DEB 解包、依赖信息、组件及运行环境检查 |
-| 3d98ba8 | [Core](https://github.com/xzcode/remote-ex/actions/runs/45765313210) | 通过：核心与配置/私有 CA 单元及集成测试 |
-| 3d98ba8 | [Native media](https://github.com/xzcode/remote-ex/actions/runs/45765313251) | 通过：隔离媒体与网络测试 |
-| 3d98ba8 | [Linux](https://github.com/xzcode/remote-ex/actions/runs/45765313158) | 通过：CJK 系统字体 fixture、Xvfb、Portal pipeline、DEB、运行环境及依赖清单 |
-| 3d98ba8 | [Container](https://github.com/xzcode/remote-ex/actions/runs/45765313211) | 通过：非 root、配置预检、隔离健康检查及 SIGTERM |
-| 3d98ba8 | [Desktop](https://github.com/xzcode/remote-ex/actions/runs/45765313261) | 失败：默认工作目录 apps/desktop，未找到字典脚本；本候选修复调用目录，脚本本身从 __file__ 定位仓库根 |
-| 3d98ba8 | [Windows/macOS native](https://github.com/xzcode/remote-ex/actions/runs/45765313195) | 记录时未结束，不计通过 |
+| 89ba615 | [Windows/macOS development builds](https://github.com/xzcode/ex-remote/actions/runs/45749483630) | 通过：Windows 当前用户安装/卸载及运行环境探测；macOS DMG 挂载、签名及运行环境探测 |
+| 89ba615 | [Linux](https://github.com/xzcode/ex-remote/actions/runs/45749483693) | 通过：DEB 解包、依赖信息、组件及运行环境检查 |
+| 3d98ba8 | [Core](https://github.com/xzcode/ex-remote/actions/runs/45765313210) | 通过：核心与配置/私有 CA 单元及集成测试 |
+| 3d98ba8 | [Native media](https://github.com/xzcode/ex-remote/actions/runs/45765313251) | 通过：隔离媒体与网络测试 |
+| 3d98ba8 | [Linux](https://github.com/xzcode/ex-remote/actions/runs/45765313158) | 通过：CJK 系统字体 fixture、Xvfb、Portal pipeline、DEB、运行环境及依赖清单 |
+| 3d98ba8 | [Container](https://github.com/xzcode/ex-remote/actions/runs/45765313211) | 通过：非 root、配置预检、隔离健康检查及 SIGTERM |
+| 3d98ba8 | [Desktop](https://github.com/xzcode/ex-remote/actions/runs/45765313261) | 失败：默认工作目录 apps/desktop，未找到字典脚本；本候选修复调用目录，脚本本身从 __file__ 定位仓库根 |
+| 3d98ba8 | [Windows/macOS native](https://github.com/xzcode/ex-remote/actions/runs/45765313195) | 记录时未结束，不计通过 |
 
 静态检查已核对八套字典的全部 423 个键、无重复或空字符串；不等同母语审校或真实窗口测试。不得用旧提交的成功记录为新发布候选背书。
 
@@ -52,4 +52,4 @@
 
 ## alpha.2 publication verified — 2026-11-26
 
-[v0.1.0-alpha.2](https://github.com/xzcode/remote-ex/releases/tag/v0.1.0-alpha.2) was published at 06:32:30 UTC (14:32:30 Malaysia time), a published prerelease, not a draft. The Git tag and release target both point to `6a42d6e1fb85d6ecee90a2486e01ac165ead14cf`. All seven exact-commit runs succeeded: [Core](https://github.com/xzcode/remote-ex/actions/runs/45766782091), [Desktop](https://github.com/xzcode/remote-ex/actions/runs/45766782111), [Native input](https://github.com/xzcode/remote-ex/actions/runs/45766782214), [Native media](https://github.com/xzcode/remote-ex/actions/runs/45766782370), [Windows/macOS](https://github.com/xzcode/remote-ex/actions/runs/45766782137), [Linux](https://github.com/xzcode/remote-ex/actions/runs/45766782074), [Container](https://github.com/xzcode/remote-ex/actions/runs/45766782115). [Publisher](https://github.com/xzcode/remote-ex/actions/runs/45768863134) passed every step. GitHub API confirms eight uploaded assets (Windows Setup 7,837,600 bytes and ZIP 16,225,272; macOS DMG 18,262,344 and TAR.GZ 16,769,943; Linux DEB 25,822,306 and TAR.GZ 37,927,547; SHA256SUMS.txt and RELEASE_BUILD.json). The physical acceptance, OS publisher signing and third-party license review gates remain open. No public deployment occurred. No existing tag or asset has been changed.
+[v0.1.0-alpha.2](https://github.com/xzcode/ex-remote/releases/tag/v0.1.0-alpha.2) was published at 06:32:30 UTC (14:32:30 Malaysia time), a published prerelease, not a draft. The Git tag and release target both point to `6a42d6e1fb85d6ecee90a2486e01ac165ead14cf`. All seven exact-commit runs succeeded: [Core](https://github.com/xzcode/ex-remote/actions/runs/45766782091), [Desktop](https://github.com/xzcode/ex-remote/actions/runs/45766782111), [Native input](https://github.com/xzcode/ex-remote/actions/runs/45766782214), [Native media](https://github.com/xzcode/ex-remote/actions/runs/45766782370), [Windows/macOS](https://github.com/xzcode/ex-remote/actions/runs/45766782137), [Linux](https://github.com/xzcode/ex-remote/actions/runs/45766782074), [Container](https://github.com/xzcode/ex-remote/actions/runs/45766782115). [Publisher](https://github.com/xzcode/ex-remote/actions/runs/45768863134) passed every step. GitHub API confirms eight uploaded assets (Windows Setup 7,837,600 bytes and ZIP 16,225,272; macOS DMG 18,262,344 and TAR.GZ 16,769,943; Linux DEB 25,822,306 and TAR.GZ 37,927,547; SHA256SUMS.txt and RELEASE_BUILD.json). The physical acceptance, OS publisher signing and third-party license review gates remain open. No public deployment occurred. No existing tag or asset has been changed.

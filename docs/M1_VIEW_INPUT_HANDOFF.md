@@ -3,8 +3,8 @@
 2026-11-25
 
 ## 已确认的运行证据
-- Native media engine [#45571851093](https://github.com/xzcode/remote-ex/actions/runs/45571851093) 成功：同/跨进程 WebRTC，可靠模拟输入，以及 Noise 加密只读 synthetic profile 的实际 DTLS 证书校验与解码。
-- Desktop checks [#45571374218](https://github.com/xzcode/remote-ex/actions/runs/45571374218) Windows/macOS 均成功；属于上一版本 GUI。
+- Native media engine [#45571851093](https://github.com/xzcode/ex-remote/actions/runs/45571851093) 成功：同/跨进程 WebRTC，可靠模拟输入，以及 Noise 加密只读 synthetic profile 的实际 DTLS 证书校验与解码。
+- Desktop checks [#45571374218](https://github.com/xzcode/ex-remote/actions/runs/45571374218) Windows/macOS 均成功；属于上一版本 GUI。
 - 真实显示器和原生预览窗口未在物理机器测试，不声称远程控制已可用。
 
 ## 本轮提交
@@ -13,7 +13,7 @@
 - 本轮不安装/部署服务，不改用户服务器，不发布安装包。
 
 ## 待验证
-- [Desktop #45572297978](https://github.com/xzcode/remote-ex/actions/runs/45572297978)、[Media #45572298025](https://github.com/xzcode/remote-ex/actions/runs/45572298025)、[Core #45572463188](https://github.com/xzcode/remote-ex/actions/runs/45572463188)、[Native input #45572463267](https://github.com/xzcode/remote-ex/actions/runs/45572463267)，记录时未结束；先修真实失败。
+- [Desktop #45572297978](https://github.com/xzcode/ex-remote/actions/runs/45572297978)、[Media #45572298025](https://github.com/xzcode/ex-remote/actions/runs/45572298025)、[Core #45572463188](https://github.com/xzcode/ex-remote/actions/runs/45572463188)、[Native input #45572463267](https://github.com/xzcode/ex-remote/actions/runs/45572463267)，记录时未结束；先修真实失败。
 - 真实共享仍依赖用户自行构建/安装可信 lan_view + GStreamer runtime，同目录 sidecar 未签名/自动打包，local-screen feature 和 macOS TCC、Windows屏幕采集、实际视频窗口与两台电脑仍待验。
 - 只读30秒研发限制；连续截图采集方案并非最终性能方案。输入模块尚未具备真正的跨设备控制；突然终止进程不能保证释放，生产 owner 必须可撤销、正常清理并处理失败。不要把 Enigo 编译成功当作键鼠操作已验收。
 

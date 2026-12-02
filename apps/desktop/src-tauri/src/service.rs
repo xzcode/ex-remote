@@ -16,7 +16,7 @@ fn disconnect(app:&AppHandle){
 }
 pub(crate) fn setup_tray(app:&AppHandle){
     let result=(||->tauri::Result<()>{
-        let show=MenuItem::with_id(app,"rex_show","Show Remote EX / 显示",true,None::<&str>)?;
+        let show=MenuItem::with_id(app,"rex_show","Show EX Remote / 显示",true,None::<&str>)?;
         let stop=MenuItem::with_id(app,"rex_stop","Disconnect all / 断开全部",true,None::<&str>)?;
         let quit=MenuItem::with_id(app,"rex_quit","Quit / 退出",true,None::<&str>)?;
         let menu=Menu::with_items(app,&[&show,&stop,&quit])?;
@@ -27,7 +27,7 @@ pub(crate) fn setup_tray(app:&AppHandle){
             for y in 25..29{for x in 12..20{let i=(y*32+x)*4;pixels[i..i+4].copy_from_slice(&[65,128,210,255]);}}
             tauri::image::Image::new_owned(pixels,32,32)
         }};
-        TrayIconBuilder::with_id("remote-ex-tray").icon(icon).menu(&menu).tooltip("Remote EX — open for session status").on_menu_event(|app,event|{
+        TrayIconBuilder::with_id("remote-ex-tray").icon(icon).menu(&menu).tooltip("EX Remote — open for session status").on_menu_event(|app,event|{
             match event.id.as_ref(){
                 "rex_show"=>{if let Some(w)=app.get_webview_window("main"){let _=w.unminimize();let _=w.show();let _=w.set_focus();}},
                 "rex_stop"=>disconnect(app),

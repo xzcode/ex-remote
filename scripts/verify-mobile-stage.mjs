@@ -36,6 +36,8 @@ export async function verify(root){
     if(!same(hdr,policyFor(canonical)))fail("Staged HTTP security headers do not match canonical policy");
     const index=await boundedFile(root,"index.html"),landing=await boundedFile(root,"mobile.html");
     if(!index.equals(landing))fail("Landing page differs from reviewed mobile landing");
+    const logo=await boundedFile(root,"ex-brand.png",256*1024);
+    if(createHash("sha256").update(logo).digest("hex")!=="247ff1627728eb5c47db3a6b58f922dc49b17dad0add1c00a710e67a2e6ae854")fail("Staged EX Brand logo differs from approved artwork");
     const wasm=await boundedFile(root,"pkg/noise_bg.wasm");
     if(wasm.length<8||!wasm.subarray(0,8).equals(Buffer.from([0,97,115,109,1,0,0,0])))fail("Invalid WASM header");
     const digest=createHash("sha256");let bytes=0;

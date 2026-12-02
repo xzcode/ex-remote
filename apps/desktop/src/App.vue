@@ -49,7 +49,7 @@ const refreshLanguage=()=>{systemLanguage.value=systemLocale(navigator.languages
 const locale = computed(() => language.value === "system" ? systemLanguage.value : language.value);
 const translationCoverage=computed(()=>coverage(locale.value));
 const t = (key: TextKey) => translate(locale.value,key);
-const buildLabel=ref("Remote EX");
+const buildLabel=ref("EX Remote");
 onMounted(()=>{window.addEventListener("languagechange",refreshLanguage);if(native)void invoke<{version:string;tag:string|null;commit:string|null}>("build_info").then(b=>{buildLabel.value=b.tag??(b.version+" · "+(b.commit?.slice(0,8)??"dev"));}).catch(()=>{});});
 onBeforeUnmount(()=>window.removeEventListener("languagechange",refreshLanguage));
 watch(locale,value=>{if(native)void invoke("set_viewer_locale",{locale:value}).catch(()=>{});},{immediate:true});
@@ -152,7 +152,7 @@ function reviewDevice(peer:Target){
 <template>
   <div class="app-shell">
     <aside class="sidebar">
-      <header class="brand"><span class="brand-icon" style="background:none;border:0;padding:0;box-shadow:none"><img src="/ex-brand.png" alt="" style="width:100%;height:100%;object-fit:contain;display:block;background:none;border:0;padding:0;box-shadow:none" /></span><div><strong>Remote EX</strong><small>{{ t("development") }}</small></div></header>
+      <header class="brand"><span class="brand-icon" style="background:none;border:0;padding:0;box-shadow:none"><img src="/ex-brand.png" alt="" style="width:100%;height:100%;object-fit:contain;display:block;background:none;border:0;padding:0;box-shadow:none" /></span><div><strong>EX Remote</strong><small>{{ t("development") }}</small></div></header>
       <nav :aria-label="t('workspace')">
         <template v-for="group in (['workspace','management'] as const)" :key="group">
           <div class="nav-group">{{ t(group) }}</div>

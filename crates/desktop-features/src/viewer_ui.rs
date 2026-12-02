@@ -31,14 +31,14 @@ impl Locale{
     pub fn code(self)->&'static str{match self{Self::En=>"en",Self::Zh=>"zh",Self::De=>"de",Self::Fr=>"fr",Self::Es=>"es",Self::Pt=>"pt",Self::Ja=>"ja",Self::Ko=>"ko"}}
     pub fn from_index(i:u8)->Self{match i{1=>Self::Zh,2=>Self::De,3=>Self::Fr,4=>Self::Es,5=>Self::Pt,6=>Self::Ja,7=>Self::Ko,_=>Self::En}}
     pub fn title(self)->&'static str{match self{
-        Self::En=>"Remote EX — Esc disconnects · F11 fullscreen",
-        Self::Zh=>"Remote EX — Esc 断开 · F11 全屏 · Pause input 暂停输入 · Next screen 下一屏 · Quality 画质",
-        Self::De=>"Remote EX — Esc trennt · F11 Vollbild",
-        Self::Fr=>"Remote EX — Échap déconnecte · F11 plein écran",
-        Self::Es=>"Remote EX — Esc desconecta · F11 pantalla completa",
-        Self::Pt=>"Remote EX — Esc desconecta · F11 tela cheia",
-        Self::Ja=>"Remote EX — Esc 切断 · F11 全画面 · Pause input 入力停止 · Next screen 次の画面 · Quality 画質",
-        Self::Ko=>"Remote EX — Esc 연결 해제 · F11 전체 화면 · Pause input 입력 중지 · Next screen 다음 화면 · Quality 화질",
+        Self::En=>"EX Remote — Esc disconnects · F11 fullscreen",
+        Self::Zh=>"EX Remote — Esc 断开 · F11 全屏 · Pause input 暂停输入 · Next screen 下一屏 · Quality 画质",
+        Self::De=>"EX Remote — Esc trennt · F11 Vollbild",
+        Self::Fr=>"EX Remote — Échap déconnecte · F11 plein écran",
+        Self::Es=>"EX Remote — Esc desconecta · F11 pantalla completa",
+        Self::Pt=>"EX Remote — Esc desconecta · F11 tela cheia",
+        Self::Ja=>"EX Remote — Esc 切断 · F11 全画面 · Pause input 入力停止 · Next screen 次の画面 · Quality 画質",
+        Self::Ko=>"EX Remote — Esc 연결 해제 · F11 전체 화면 · Pause input 입력 중지 · Next screen 다음 화면 · Quality 화질",
     }}
     pub fn localized_labels(self)->[&'static str;12]{match self{
         Self::Zh=>["断开连接","全屏","仅查看","暂停输入","启用输入","下一屏","切换中…","画质 自动","画质 高","画质 中","画质 低","调整中…"],

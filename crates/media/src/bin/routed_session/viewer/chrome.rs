@@ -45,7 +45,7 @@ pub(super) fn paint(buf:&mut[u32],w:u32,h:u32,bar:&Toolbar,scale:u32,font:Option
         rounded(buf,w,h,mark,6*scale,0x3465ad);
         draw_mark(buf,w,h,mark.x+9*scale,mark.y+9*scale,3,scale,0xffffff);
         let label=Rect{x:mark.x+39*scale,y:r.y,width:r.width.saturating_sub(39*scale),height:r.height};
-        text(buf,w,h,label,"Remote EX",scale,p.text,font);
+        text(buf,w,h,label,"EX Remote",scale,p.text,font);
     }
     let indices=[0,1,if !s.allow_input{2}else if s.input_enabled{3}else{4},if s.switching{6}else{5},if s.changing{11}else{match s.quality{0=>7,1=>8,2=>9,_=>10}}];
     let labels=s.locale.labels();

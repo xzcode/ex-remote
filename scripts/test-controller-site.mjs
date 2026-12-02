@@ -14,7 +14,8 @@ let server;
 try{
     const root=path.join(dir,"site");await fs.mkdir(root);await fs.mkdir(path.join(root,"pkg"));
     const landing=Buffer.from("<!doctype html><title>Inert test fixture</title>\n");
-    for(const n of names)await fs.writeFile(path.join(root,n),n==="pkg/noise_bg.wasm"?Buffer.from([0,97,115,109,1,0,0,0]):n==="mobile.html"?landing:"fixture\n");
+    const logo=await fs.readFile(new URL("../apps/web/public/ex-brand.png",import.meta.url));
+    for(const n of names)await fs.writeFile(path.join(root,n),n==="ex-brand.png"?logo:n==="pkg/noise_bg.wasm"?Buffer.from([0,97,115,109,1,0,0,0]):n==="mobile.html"?landing:"fixture\n");
     await fs.writeFile(path.join(root,"index.html"),landing);
     const v=config(null);await fs.writeFile(path.join(root,"view-config.json"),JSON.stringify(v));await fs.writeFile(path.join(root,"headers.json"),JSON.stringify(policyFor(v)));
     const cert=path.join(dir,"cert.pem"),key=path.join(dir,"key.pem");
@@ -44,6 +45,7 @@ try{
     const home=await request("/");assert.equal(home.code,200);assert.deepEqual(home.body,landing);
     for(const [k,value] of Object.entries(policyFor(v)))assert.equal(home.headers[k.toLowerCase()],value,k);
     assert.equal(home.headers["strict-transport-security"],"max-age=86400");
+    const brand=await request("/ex-brand.png");assert.equal(brand.code,200);assert.equal(brand.headers["content-type"],"image/png");assert.deepEqual(brand.body,logo);
     const wasm=await request("/pkg/noise_bg.wasm");assert.equal(wasm.code,200);assert.equal(wasm.headers["content-type"],"application/wasm");
     assert.equal((await request("/","HEAD")).body.length,0);
     for(const target of ["/headers.json","/pkg/","/../cert.pem","/%2e%2e/key.pem","/view.html?x=1","/wss-fixture.js","/v1/ws","/unknown"]){

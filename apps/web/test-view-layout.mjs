@@ -20,6 +20,8 @@ try{
         page.on("pageerror",e=>errors.push(e.name));
         page.on("websocket",()=>sockets.push("unexpected"));
         await page.goto(url+"/view.html");
+        await page.locator(".viewer-brand img").evaluate(img=>img.decode());
+        assert(await page.locator(".viewer-brand img").evaluate(img=>img.naturalWidth>0));
         await page.waitForFunction(()=>!document.querySelector("#view-recheck").disabled&&["idle","error"].includes(document.querySelector("#view-status").dataset.state),null,{timeout:45000});
         assert(await page.locator("#session-summary").isHidden());
         assert(await page.locator("#view-connect").isDisabled());

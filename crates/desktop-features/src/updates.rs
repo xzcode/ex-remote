@@ -2,9 +2,13 @@
 //! to the desktop command. No executable download or installation.
 use semver::Version;
 use serde::{Deserialize,Serialize};
-const PREFIX:&str="Remote-EX-";
-pub const RELEASES_PAGE:&str="https://github.com/xzcode/remote-ex/releases";
-pub const RELEASES_API:&str="https://api.github.com/repos/xzcode/remote-ex/releases?per_page=20";
+/// Published alpha.1/.2 assets are immutable. All subsequent releases
+/// use the EX-Remote brand; do not accept ambiguous alternate asset names.
+pub(crate) fn package_prefix(tag:&str)->&'static str{
+    if matches!(tag,"v0.1.0-alpha.1"|"v0.1.0-alpha.2"){"Remote-EX-"}else{"EX-Remote-"}
+}
+pub const RELEASES_PAGE:&str="https://github.com/xzcode/ex-remote/releases";
+pub const RELEASES_API:&str="https://api.github.com/repos/xzcode/ex-remote/releases?per_page=20";
 #[derive(Deserialize)]
 struct RemoteRelease{tag_name:String,draft:bool,prerelease:bool,assets:Vec<RemoteAsset>}
 #[derive(Deserialize)]
@@ -79,7 +83,7 @@ pub fn select(json:&[u8],installed:Option<&str>,commit:Option<&str>,platform:&st
         if row.prerelease==v.pre.is_empty()||row.prerelease&&!include_previews{continue;}
         let mut assets=Vec::new();
         for suffix in suffixes{
-            let expected=format!("{PREFIX}{}-{suffix}",row.tag_name);
+            let expected=format!("{}{}-{suffix}",package_prefix(&row.tag_name),row.tag_name);
             let mut matching=row.assets.iter().filter(|a|a.name==expected&&a.state=="uploaded"&&a.size>0&&a.size<=1024*1024*1024);
             if let Some(a)=matching.next(){if matching.next().is_none(){assets.push(Asset{name:a.name.clone(),size:a.size,sha256:digest(a.digest.as_deref())});}}
         }
@@ -94,7 +98,7 @@ pub fn select(json:&[u8],installed:Option<&str>,commit:Option<&str>,platform:&st
 }
 #[cfg(test)]mod tests{
     use super::*;
-    fn rows()->Vec<u8>{br#"[{"tag_name":"v0.1.0-alpha.10","draft":false,"prerelease":true,"assets":[{"name":"Remote-EX-v0.1.0-alpha.10-Windows-x64.zip","state":"uploaded","size":1}]},{"tag_name":"v0.1.0","draft":false,"prerelease":false,"assets":[{"name":"Remote-EX-v0.1.0-Windows-x64.zip","state":"uploaded","size":1}]},{"tag_name":"v9.0.0","draft":true,"prerelease":false,"assets":[{"name":"Remote-EX-v9.0.0-Windows-x64.zip","state":"uploaded","size":1}]}]"#.to_vec()}
+    fn rows()->Vec<u8>{br#"[{"tag_name":"v0.1.0-alpha.10","draft":false,"prerelease":true,"assets":[{"name":"EX-Remote-v0.1.0-alpha.10-Windows-x64.zip","state":"uploaded","size":1}]},{"tag_name":"v0.1.0","draft":false,"prerelease":false,"assets":[{"name":"EX-Remote-v0.1.0-Windows-x64.zip","state":"uploaded","size":1}]},{"tag_name":"v9.0.0","draft":true,"prerelease":false,"assets":[{"name":"EX-Remote-v9.0.0-Windows-x64.zip","state":"uploaded","size":1}]}]"#.to_vec()}
     #[test]fn check_archive_never_executes_or_unpacks(){
         use sha2::{Sha256,Digest};
         let d=tempfile::tempdir().unwrap();
@@ -107,10 +111,19 @@ pub fn select(json:&[u8],installed:Option<&str>,commit:Option<&str>,platform:&st
         assert!(check_archive(&d.path().join("different.zip"),&a).is_err());
     }
     #[test]fn only_exact_release_links_and_digests(){
-        assert_eq!(release_page("v0.1.0-alpha.1").unwrap(),"https://github.com/xzcode/remote-ex/releases/tag/v0.1.0-alpha.1");
+        assert_eq!(release_page("v0.1.0-alpha.1").unwrap(),"https://github.com/xzcode/ex-remote/releases/tag/v0.1.0-alpha.1");
         assert!(release_page("v1.0.0/../other").is_err());
         assert_eq!(digest(Some(&format!("sha256:{}","ab".repeat(32)))),Some("ab".repeat(32)));
         assert!(digest(Some("sha256:bad")).is_none());assert!(digest(Some("https://example.org")).is_none());
+    }
+    #[test]fn renamed_repo_and_immutable_legacy_assets(){
+        let data=br#"[{"tag_name":"v0.1.0-alpha.2","draft":false,"prerelease":true,"assets":[{"name":"Remote-EX-v0.1.0-alpha.2-Linux-x64.deb","state":"uploaded","size":1},{"name":"EX-Remote-v0.1.0-alpha.2-Linux-x64.deb","state":"uploaded","size":1}]},{"tag_name":"v0.1.0-alpha.3","draft":false,"prerelease":true,"assets":[{"name":"Remote-EX-v0.1.0-alpha.3-Linux-x64.deb","state":"uploaded","size":1},{"name":"EX-Remote-v0.1.0-alpha.3-Linux-x64.deb","state":"uploaded","size":1}]}]"#;
+        let r=select(data,Some("v0.1.0-alpha.2"),None,"linux","x86_64",true).unwrap();
+        assert_eq!(r.status,"update_available");
+        assert_eq!(r.candidate.unwrap().assets[0].name,"EX-Remote-v0.1.0-alpha.3-Linux-x64.deb");
+        let legacy=br#"[{"tag_name":"v0.1.0-alpha.2","draft":false,"prerelease":true,"assets":[{"name":"Remote-EX-v0.1.0-alpha.2-Linux-x64.deb","state":"uploaded","size":1}]}]"#;
+        assert_eq!(select(legacy,None,None,"linux","x86_64",true).unwrap().candidate.unwrap().assets[0].name,"Remote-EX-v0.1.0-alpha.2-Linux-x64.deb");
+        assert_eq!(RELEASES_API,"https://api.github.com/repos/xzcode/ex-remote/releases?per_page=20");
     }
     #[test]fn semantic_order_and_exact_assets(){
         let x=select(&rows(),Some("v0.1.0-alpha.2"),None,"windows","x86_64",true).unwrap();

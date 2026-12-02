@@ -27,7 +27,7 @@ The command emits a bounded JSON report with no local path or credentials and ex
 
 ## Evidence
 
-Final M9 source 1a00782 passed [workspace](https://github.com/xzcode/remote-ex/actions/runs/46364597542), [Linux X11](https://github.com/xzcode/remote-ex/actions/runs/46364597515), [desktop](https://github.com/xzcode/remote-ex/actions/runs/46364597492) and [Windows/macOS native packages](https://github.com/xzcode/remote-ex/actions/runs/46364597489).
+Final M9 source 1a00782 passed [workspace](https://github.com/xzcode/ex-remote/actions/runs/46364597542), [Linux X11](https://github.com/xzcode/ex-remote/actions/runs/46364597515), [desktop](https://github.com/xzcode/ex-remote/actions/runs/46364597492) and [Windows/macOS native packages](https://github.com/xzcode/ex-remote/actions/runs/46364597489).
 
 M10 local: 36/36 desktop-features library tests and 18/18 actual Linux desktop tests passed, including the new offline record roundtrip, schema/size/conflict/tamper and platform-mismatch tests. Real published alpha.2 assets were independently downloaded to a disposable directory: RELEASE_BUILD.json (2035 bytes), SHA256SUMS.txt (735 bytes), Linux DEB (25,822,306 bytes). Their actual SHA-256 values matched the official GitHub release metadata. The new Rust example verified the real DEB against the two actual records, reporting seven workflow references, matching local OS/architecture and publisher_authenticated=false. No package was installed or executed; the temporary downloads were removed. Existing release assets unchanged.
 
@@ -61,3 +61,7 @@ Actual live review of 5a5e4fd: core, desktop checks, media and workspace passed;
 ## Final implementation evidence
 
 19/19 actual Linux desktop tests passed (new strict CLI output-path/no-overwrite test included), 36/36 previous desktop-features tests passed; the actual newly built unpackaged Linux main executable emitted ready=false/manifest=absent/component_unavailable, exit 1, and rejected the same output file with exit 2. This proves native CLI dispatch and failure behavior, not successful installed media execution. Actual three-platform installed-binary success must come from the new CI. Read-only review self-test and real public API review passed. Existing release marker remains alpha.2. M10 planned feature development is complete; exact-candidate package CI, physical devices, supported mobile runtime, signing, license review and explicit publication remain open.
+
+## Final M10 cross-platform CI — 2026-12-02
+
+All four c447fc0 workflows passed, including actual main-program installation self-checks for the three desktop packaging platforms. See M11_BRAND.md for exact run links and the new repository/brand migration. Physical acceptance and release intent remain open.

@@ -4,10 +4,10 @@
 
 | Work package | Latest recorded passing evidence | Remaining scope |
 |---|---|---|
-| Desktop theme, file catalog and native renderer | [a27a6b7 desktop development builds](https://github.com/xzcode/remote-ex/actions/runs/46224284130), [X11](https://github.com/xzcode/remote-ex/actions/runs/46224284121) | Physical Windows/macOS/Linux sessions and installer use |
-| Transfer task and three independent routed summaries | [17b18c5 desktop checks](https://github.com/xzcode/remote-ex/actions/runs/46330122105), [workspace](https://github.com/xzcode/remote-ex/actions/runs/46330122021), [Linux X11](https://github.com/xzcode/remote-ex/actions/runs/46330122090) | Physical multi-session and transfer task end-to-end UI |
-| Responsive mobile, touch modes, keyboard, local zoom, history, eight languages | [2794583 complete Web lab](https://github.com/xzcode/remote-ex/actions/runs/46331884044), [WebKit receiver](https://github.com/xzcode/remote-ex/actions/runs/46331884134) | Physical Android/iOS, actual device input and cross-network |
-| Native mobile failure recovery | [f1dfa0f Android build](https://github.com/xzcode/remote-ex/actions/runs/46336513086) | Android runtime lanes did not start; iOS 18.6 install/launch/relaunch passed (launch smoke only) |
+| Desktop theme, file catalog and native renderer | [a27a6b7 desktop development builds](https://github.com/xzcode/ex-remote/actions/runs/46224284130), [X11](https://github.com/xzcode/ex-remote/actions/runs/46224284121) | Physical Windows/macOS/Linux sessions and installer use |
+| Transfer task and three independent routed summaries | [17b18c5 desktop checks](https://github.com/xzcode/ex-remote/actions/runs/46330122105), [workspace](https://github.com/xzcode/ex-remote/actions/runs/46330122021), [Linux X11](https://github.com/xzcode/ex-remote/actions/runs/46330122090) | Physical multi-session and transfer task end-to-end UI |
+| Responsive mobile, touch modes, keyboard, local zoom, history, eight languages | [2794583 complete Web lab](https://github.com/xzcode/ex-remote/actions/runs/46331884044), [WebKit receiver](https://github.com/xzcode/ex-remote/actions/runs/46331884134) | Physical Android/iOS, actual device input and cross-network |
+| Native mobile failure recovery | [f1dfa0f Android build](https://github.com/xzcode/ex-remote/actions/runs/46336513086) | Android runtime lanes did not start; iOS 18.6 install/launch/relaunch passed (launch smoke only) |
 | Desktop alpha.3 publication | Prepared notes and expanded gate; **not published** | Explicit owner release request, eight same-commit workflows, six packages plus evidence/checksums |
 
 ## Mobile blocker

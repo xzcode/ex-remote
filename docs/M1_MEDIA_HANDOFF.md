@@ -15,7 +15,7 @@
 - Native media engine #45569853979 运行中；最新 Core CI #45569930118 待结果。未宣称新增代码编译或双端 WebRTC 运行通过。依赖锁定/许可证审查仍待完成。
 
 ## 后续
-1. 核对 https://github.com/xzcode/remote-ex/actions 的新 run 日志，修复 native engine build/loopback 或 core session test 的真实问题。确认 Windows 最后测试状态。必要时保存依赖锁文件。
+1. 核对 https://github.com/xzcode/ex-remote/actions 的新 run 日志，修复 native engine build/loopback 或 core session test 的真实问题。确认 Windows 最后测试状态。必要时保存依赖锁文件。
 2. 采用受平台授权的连续采集源（XCap video recorder 能力待验，或系统原生采集）接入 appsrc；限制速率、尺寸、生命周期，避免普通 UI IPC 连续传帧。完成独立原生窗口渲染。
 3. 独立配对确认和信任记录；定义本地有界信令、nonce 生命周期及双方 SDP 证明交换，真实 DTLS 连接后才开放经授权的画面。再建立可靠有序 data channel 接入 SessionGate。
 4. 真实双设备输入控制、坐标/DPI 映射、权限拒绝/撤销及释放键鼠验证。M0 技术门槛及 M1 退出条件不变。

@@ -10,9 +10,9 @@ import pathlib
 import re
 
 NAMES = {
-    "windows": ("Remote-EX-dev-Windows-x64.zip", "Remote-EX-dev-Windows-x64-Setup.exe"),
-    "macos": ("Remote-EX-dev-macOS-arm64.tar.gz", "Remote-EX-dev-macOS-arm64.dmg"),
-    "linux": ("Remote-EX-dev-Linux-x64.tar.gz", "Remote-EX-dev-Linux-x64.deb"),
+    "windows": ("EX-Remote-dev-Windows-x64.zip", "EX-Remote-dev-Windows-x64-Setup.exe"),
+    "macos": ("EX-Remote-dev-macOS-arm64.tar.gz", "EX-Remote-dev-macOS-arm64.dmg"),
+    "linux": ("EX-Remote-dev-Linux-x64.tar.gz", "EX-Remote-dev-Linux-x64.deb"),
 }
 ARCH = {"windows": "X64", "macos": "ARM64", "linux": "X64"}
 

@@ -3,6 +3,8 @@ on:
   push:
     branches: [master]
     paths:
+      - 'assets/ex-brand/**'
+      - 'scripts/ci/check-brand.py'
       - 'apps/mobile/**'
       - 'apps/web/**'
       - 'crates/security/**'
@@ -45,6 +47,7 @@ jobs:
           (cd apps/web && npm run test:touch && npm run test:policy-input && npm run test:session-policy && npm run test:connection-book && npm run test:wasm-loader && node --check mobile.js && node --check capabilities.js)
           node scripts/test-mobile-stage.mjs
           python3 scripts/ci/test-native-mobile-locales.py
+          python3 scripts/ci/check-brand.py
       - name: Build existing WASM session core
         run: |
           rustup target add wasm32-unknown-unknown
@@ -93,7 +96,7 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump permissions apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: Remote-EX-Android-offline-debug-candidate
+          name: EX-Remote-Android-offline-debug-candidate
           path: apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
@@ -103,7 +106,7 @@ jobs:
         run: gradle --no-daemon :app:assembleDebugAndroidTest
       - uses: actions/upload-artifact@v4
         with:
-          name: Remote-EX-Android-offline-test-apk
+          name: EX-Remote-Android-offline-test-apk
           path: apps/mobile/android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
           if-no-files-found: error
           retention-days: 3
@@ -139,11 +142,11 @@ jobs:
           sudo apt-get install -y --no-install-recommends libpulse0
       - uses: actions/download-artifact@v4
         with:
-          name: Remote-EX-Android-offline-debug-candidate
+          name: EX-Remote-Android-offline-debug-candidate
           path: apps/mobile/android/app/build/outputs/apk/debug
       - uses: actions/download-artifact@v4
         with:
-          name: Remote-EX-Android-offline-test-apk
+          name: EX-Remote-Android-offline-test-apk
           path: apps/mobile/android/app/build/outputs/apk/androidTest/debug
       - name: Android actual offline WebView runtime on disposable emulator
         timeout-minutes: 25
@@ -213,7 +216,7 @@ jobs:
           ditto -c -k --keepParent build/ios-derived/Build/Products/Debug-iphonesimulator/RemoteEX.app /tmp/RemoteEX-iOS-simulator.zip
       - uses: actions/upload-artifact@v4
         with:
-          name: Remote-EX-iOS-offline-simulator-candidate
+          name: EX-Remote-iOS-offline-simulator-candidate
           path: /tmp/RemoteEX-iOS-simulator.zip
           if-no-files-found: error
           retention-days: 14

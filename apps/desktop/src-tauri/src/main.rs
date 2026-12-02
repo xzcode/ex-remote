@@ -17,7 +17,9 @@ use tauri::Manager;
 fn main() {
     if let Some(code)=runtime_check::installation_check_cli(){std::process::exit(code);}
     tauri::Builder::default()
-        .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent,None))
+        // Keep the existing login-launch entry identity across the display-name
+        // change. Existing users may explicitly disable/re-enable it.
+        .plugin(tauri_plugin_autostart::Builder::new().app_name("Remote EX").build())
         .plugin(tauri_plugin_opener::init())
         .setup(|app|{service::setup_tray(app.handle());Ok(())})
         .manage(lan::SessionManager::default())
@@ -101,7 +103,7 @@ fn main() {
             }
         })
         .build(tauri::generate_context!())
-        .expect("failed to build Remote EX")
+        .expect("failed to build EX Remote")
         .run(|app, event| {
             if matches!(event, tauri::RunEvent::Exit) {
                 app.state::<presence::PresenceManager>().request_stop();

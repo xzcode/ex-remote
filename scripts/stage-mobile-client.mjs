@@ -6,7 +6,7 @@ import {fileURLToPath} from "node:url";
 import {headers,viewEndpoint} from "../apps/web/serve.mjs";
 import {normalizePolicy} from "../apps/web/ice-policy.js";
 const root=fileURLToPath(new URL("../apps/web/",import.meta.url));
-export const names=["mobile.html","mobile.js","identity.html","identity.js","identity-page.js","view.html","view-page.js","view-session.js","crypto.js","ice-policy.js","input.js","touch.js","session-policy.js","connection-book.js","wasm-loader.js","capabilities.js","controller-ui.js","style.css","pkg/noise.js","pkg/noise_bg.wasm"];
+export const names=["mobile.html","mobile.js","identity.html","identity.js","identity-page.js","view.html","view-page.js","view-session.js","crypto.js","ice-policy.js","input.js","touch.js","session-policy.js","connection-book.js","wasm-loader.js","capabilities.js","controller-ui.js","style.css","ex-brand.png","pkg/noise.js","pkg/noise_bg.wasm"];
 export function config(raw){
     if(raw===null)return {schema:1,mode:"disabled"};
     if(!raw||typeof raw!=="object"||Array.isArray(raw)||!["control,endpoint,ice","control,endpoint,extended,ice"].includes(Object.keys(raw).sort().join(","))||typeof raw.control!=="boolean"||(raw.extended!==undefined&&typeof raw.extended!=="boolean"))throw Error("Invalid mobile operator config");
@@ -20,7 +20,7 @@ export function policyFor(v){
 export async function stage(out,raw){
     const v=config(raw),policy=policyFor(v),assets=new Map();
     for(const name of names){
-        let data=await fs.readFile(path.join(root,name));
+        let data=await fs.readFile(path.join(root,name==="ex-brand.png"?"public/ex-brand.png":name));
         if(data.length===0||data.length>16*1024*1024)throw Error("Invalid staged asset size: "+name);
         if(name==="identity.html"||name==="view.html"){
             data=Buffer.from(data.toString("utf8").replace(/href="\/">Back to (?:the local diagnostic lab|the synthetic compatibility lab)/,'href="/mobile.html">Back to mobile controller'));

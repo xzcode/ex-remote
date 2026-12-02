@@ -1,7 +1,7 @@
 # Review paths, DNS, certificate permissions and bind before installation.
 # This template does not start or enable a service.
 [Unit]
-Description=Remote EX static HTTPS controller site
+Description=EX Remote static HTTPS controller site
 After=network.target
 
 [Service]

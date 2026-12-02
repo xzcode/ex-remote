@@ -41,13 +41,13 @@
 双 NAT lab 只在明确 opt-in 的 GitHub-hosted Linux Runner 上运行。独立 namespaces 中建立 lab bridge、两个 NAT gateway 与两个 peer namespace，禁止直接媒体流和外网路径；只允许 WSS/turn listener。临时测试证书、密钥、准入名单和 relay secret 均为当次生成，不写入仓库。实际服务通过 explicit TLS + allowlist bind 启动，诊断程序仅合成视频与 inert input。全部 namespaces 和进程在测试后清理。该测试仍是单一虚拟机内的隔离网络实验，不是跨公网、物理设备验收。
 
 验收批次代码源 bb65000d467ef893683aae441602d2512d087b2e。没有启动或修改用户服务器，没有部署或发行。以下 CI 在记录时尚未结束，必须检查实际结论：
-- [最新核心 #45585068192](https://github.com/xzcode/remote-ex/actions/runs/45585068192)
-- [双 NAT/媒体 #45585068195](https://github.com/xzcode/remote-ex/actions/runs/45585068195)
-- [桌面重验 #45584544562](https://github.com/xzcode/remote-ex/actions/runs/45584544562)
-- [新 M2 开发包 #45585068172](https://github.com/xzcode/remote-ex/actions/runs/45585068172)
+- [最新核心 #45585068192](https://github.com/xzcode/ex-remote/actions/runs/45585068192)
+- [双 NAT/媒体 #45585068195](https://github.com/xzcode/ex-remote/actions/runs/45585068195)
+- [桌面重验 #45584544562](https://github.com/xzcode/ex-remote/actions/runs/45584544562)
+- [新 M2 开发包 #45585068172](https://github.com/xzcode/ex-remote/actions/runs/45585068172)
 
 
 ## 第十七批：M2 自动化结论（M3 开发前核对）
 
 - bb65000 核心 #45585068192、媒体（包含隔离双 NAT 自动回退与强制 TURN）#45585068195、开发包 #45585068172 均 success；修正桌面 #45584544562 success。
-- 开发包 [Windows x64](https://github.com/xzcode/remote-ex/actions/runs/45585068172/artifacts/15008819036) / [macOS ARM64](https://github.com/xzcode/remote-ex/actions/runs/45585068172/artifacts/15008019517)，外部 runtime，非正式发行。B06 自动化通过，B11 构建部分通过；B08 等真实桌面、跨公网、运营审查仍 BLOCKED，不能以 M3 开发代表实机验收。
+- 开发包 [Windows x64](https://github.com/xzcode/ex-remote/actions/runs/45585068172/artifacts/15008819036) / [macOS ARM64](https://github.com/xzcode/ex-remote/actions/runs/45585068172/artifacts/15008019517)，外部 runtime，非正式发行。B06 自动化通过，B11 构建部分通过；B08 等真实桌面、跨公网、运营审查仍 BLOCKED，不能以 M3 开发代表实机验收。

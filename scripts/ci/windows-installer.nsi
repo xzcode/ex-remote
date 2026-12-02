@@ -9,13 +9,18 @@ Unicode true
 !ifndef OUTFILE
   !error "OUTFILE is required"
 !endif
-Name "Remote EX (${BUILD_ID})"
+Name "EX Remote (${BUILD_ID})"
 OutFile "${OUTFILE}"
 InstallDir "$LOCALAPPDATA\Programs\Remote EX\${BUILD_ID}"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
 ShowInstDetails show
 ShowUninstDetails show
+!ifndef BRAND_ICON
+  !error "BRAND_ICON is required"
+!endif
+!define MUI_ICON "${BRAND_ICON}"
+!define MUI_UNICON "${BRAND_ICON}"
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_PAGE_FINISH
@@ -31,11 +36,11 @@ Function .onInit
   IfFileExists "$INSTDIR\*.*" exists
   Return
   exists:
-    MessageBox MB_OK|MB_ICONSTOP "This build already exists. Close Remote EX and uninstall it first." /SD IDOK
+    MessageBox MB_OK|MB_ICONSTOP "This build already exists. Close EX Remote and uninstall it first." /SD IDOK
     SetErrorLevel 1
     Abort
 FunctionEnd
-Section "Remote EX"
+Section "EX Remote"
   SetOutPath "$INSTDIR"
   SetOverwrite off
   File "${STAGE}\remote-ex-desktop.exe"
@@ -51,9 +56,9 @@ Section "Remote EX"
   File "${STAGE}\INSTALL.md"
   File "${STAGE}\DEPENDENCIES.json"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
-  CreateDirectory "$SMPROGRAMS\Remote EX"
-  CreateShortcut "$SMPROGRAMS\Remote EX\Remote EX ${BUILD_ID}.lnk" "$INSTDIR\remote-ex-desktop.exe"
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\RemoteEX-${BUILD_ID}" "DisplayName" "Remote EX (${BUILD_ID})"
+  CreateDirectory "$SMPROGRAMS\EX Remote"
+  CreateShortcut "$SMPROGRAMS\EX Remote\EX Remote ${BUILD_ID}.lnk" "$INSTDIR\remote-ex-desktop.exe"
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\RemoteEX-${BUILD_ID}" "DisplayName" "EX Remote (${BUILD_ID})"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\RemoteEX-${BUILD_ID}" "InstallLocation" "$INSTDIR"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\RemoteEX-${BUILD_ID}" "UninstallString" '$"$INSTDIR\Uninstall.exe$"'
   WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\RemoteEX-${BUILD_ID}" "NoModify" 1
@@ -79,14 +84,14 @@ Section "Uninstall"
   Delete "$INSTDIR\INSTALL.md"
   Delete "$INSTDIR\DEPENDENCIES.json"
   IfErrors failed
-  Delete "$SMPROGRAMS\Remote EX\Remote EX ${BUILD_ID}.lnk"
-  RMDir "$SMPROGRAMS\Remote EX"
+  Delete "$SMPROGRAMS\EX Remote\EX Remote ${BUILD_ID}.lnk"
+  RMDir "$SMPROGRAMS\EX Remote"
   DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\RemoteEX-${BUILD_ID}"
   Delete "$INSTDIR\Uninstall.exe"
   RMDir "$INSTDIR"
   Goto done
   failed:
-    MessageBox MB_OK|MB_ICONSTOP "Some files could not be removed. Close Remote EX and retry. User data is retained." /SD IDOK
+    MessageBox MB_OK|MB_ICONSTOP "Some files could not be removed. Close EX Remote and retry. User data is retained." /SD IDOK
     SetErrorLevel 1
   done:
 SectionEnd

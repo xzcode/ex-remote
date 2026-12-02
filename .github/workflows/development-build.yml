@@ -166,14 +166,15 @@ jobs:
           @("commit=$env:GITHUB_SHA", "runtime=$env:GST_VERSION", "architecture=$env:RUNNER_ARCH", "release=$env:REMOTE_EX_BUILD_TAG") | Set-Content stage/BUILD_INFO.txt
           python scripts/ci/dependency_inventory.py --out stage/DEPENDENCIES.json --platform windows
           if ($LASTEXITCODE -ne 0) { throw 'Dependency inventory generation failed' }
-          Compress-Archive -Path stage/* -DestinationPath artifacts/Remote-EX-dev-Windows-x64.zip -Force
+          Compress-Archive -Path stage/* -DestinationPath artifacts/EX-Remote-dev-Windows-x64.zip -Force
       - name: Collect macOS development package
         if: runner.os == 'macOS'
         shell: bash
         run: |
-          app="stage/Remote EX.app"
+          app="stage/EX Remote.app"
           mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" artifacts
           cp scripts/ci/macos-development-info.plist "$app/Contents/Info.plist"
+          cp apps/desktop/src-tauri/icons/icon.icns "$app/Contents/Resources/icon.icns"
           plutil -lint "$app/Contents/Info.plist"
           cp apps/desktop/src-tauri/target/release/remote-ex-desktop "$app/Contents/MacOS/"
           for name in lan_view lan_diagnostic lan_control routed_diagnostic routed_control; do
@@ -193,7 +194,7 @@ jobs:
           cp docs/INSTALL.md stage/INSTALL.md
           printf 'commit=%s\nruntime=%s\narchitecture=%s\nrelease=%s\n' "$GITHUB_SHA" "$GST_VERSION" "$RUNNER_ARCH" "$REMOTE_EX_BUILD_TAG" > stage/BUILD_INFO.txt
           python3 scripts/ci/dependency_inventory.py --out stage/DEPENDENCIES.json --platform macos
-          tar -czf "artifacts/Remote-EX-dev-macOS-$(uname -m).tar.gz" -C stage .
+          tar -czf "artifacts/EX-Remote-dev-macOS-$(uname -m).tar.gz" -C stage .
       - name: Build and test current-user Windows installer
         if: runner.os == 'Windows'
         shell: pwsh
@@ -210,7 +211,7 @@ jobs:
           python3 scripts/ci/package_evidence.py --platform "$platform" --dir artifacts
       - uses: actions/upload-artifact@v4
         with:
-          name: Remote-EX-dev-${{ runner.os }}-${{ runner.arch }}
+          name: EX-Remote-dev-${{ runner.os }}-${{ runner.arch }}
           path: artifacts/*
           if-no-files-found: error
           retention-days: 14

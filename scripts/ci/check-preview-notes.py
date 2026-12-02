@@ -17,7 +17,7 @@ for path in files:
     raw = path.read_bytes()
     assert 0 < len(raw) <= 16384 and b"\0" not in raw, path
     text = raw.decode("utf-8")
-    assert text.splitlines()[0] == "# Remote EX " + path.stem, path
+    assert text.splitlines()[0] == "# EX Remote " + path.stem, path
     assert "Known limits" in text and "desktop-only" in text, path
 
 # alpha.1 and alpha.2 were published before versioned notes existed.

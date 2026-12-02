@@ -80,6 +80,6 @@ mod tests{
         assert!(m.validate("linux","aarch64").is_err());
     }
     #[test]fn macos_bundle_resources_path(){
-        assert_eq!(manifest_path(Path::new("/tmp/Remote EX.app/Contents/MacOS"),"macos"),PathBuf::from("/tmp/Remote EX.app/Contents/Resources/sidecars.json"));
+        assert_eq!(manifest_path(Path::new("/tmp/EX Remote.app/Contents/MacOS"),"macos"),PathBuf::from("/tmp/EX Remote.app/Contents/Resources/sidecars.json"));
     }
 }

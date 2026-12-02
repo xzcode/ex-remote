@@ -1,4 +1,4 @@
-# Remote EX 开发约定
+# EX Remote 开发约定
 
 ## 工作入口
 先读 README.md、docs/PRD.md、docs/ARCHITECTURE.md、docs/PROTOCOL_SECURITY.md、docs/ROADMAP.md、docs/TECH_SPIKES.md；接手时检查当前分支、HEAD 与实际代码状态。

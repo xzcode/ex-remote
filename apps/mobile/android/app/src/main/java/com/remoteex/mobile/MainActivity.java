@@ -45,7 +45,7 @@ public final class MainActivity extends Activity {
         return Collections.unmodifiableSet(new HashSet<>(Arrays.asList(values)));
     }
     private static final Set<String> PAGES = routes("/", "/index.html", "/mobile.html", "/identity.html", "/view.html");
-    private static final Set<String> ASSETS = routes("/mobile.js", "/identity.js", "/identity-page.js", "/view-page.js", "/view-session.js", "/crypto.js", "/ice-policy.js", "/input.js", "/touch.js", "/session-policy.js", "/connection-book.js", "/wasm-loader.js", "/capabilities.js", "/controller-ui.js", "/style.css", "/pkg/noise.js", "/pkg/noise_bg.wasm", "/view-config.json");
+    private static final Set<String> ASSETS = routes("/mobile.js", "/identity.js", "/identity-page.js", "/view-page.js", "/view-session.js", "/crypto.js", "/ice-policy.js", "/input.js", "/touch.js", "/session-policy.js", "/connection-book.js", "/wasm-loader.js", "/capabilities.js", "/controller-ui.js", "/style.css", "/ex-brand.png", "/pkg/noise.js", "/pkg/noise_bg.wasm", "/view-config.json");
     private FrameLayout root;
     private WebView web;
     private Map<String,String> headers;
@@ -77,7 +77,7 @@ public final class MainActivity extends Activity {
         panel.setGravity(Gravity.CENTER_VERTICAL);
         panel.setPadding(dp(24),dp(24),dp(24),dp(24));
         TextView title=new TextView(this);
-        title.setText("Remote EX");title.setTextSize(22);
+        title.setText("EX Remote");title.setTextSize(22);
         TextView label=new TextView(this);
         label.setText(message);label.setTextSize(16);
         label.setPadding(0,dp(12),0,dp(20));
@@ -120,14 +120,14 @@ public final class MainActivity extends Activity {
     }
     private static String route(Uri u){return local(u)?u.getEncodedPath():null;}
     private WebResourceResponse response(String type,int code,String reason,InputStream data){
-        return new WebResourceResponse(type,type.equals("application/wasm")?null:"UTF-8",code,reason,headers,data);
+        return new WebResourceResponse(type,(type.equals("application/wasm")||type.equals("image/png"))?null:"UTF-8",code,reason,headers,data);
     }
     private WebResourceResponse denied(){return response("text/plain",403,"Forbidden",new ByteArrayInputStream("Blocked".getBytes(StandardCharsets.UTF_8)));}
     private WebResourceResponse asset(WebResourceRequest req){
         String p=route(req.getUrl());
         if(p==null||!"GET".equals(req.getMethod())||(!PAGES.contains(p)&&!ASSETS.contains(p)))return denied();
         String name=p.equals("/")?"index.html":p.substring(1);
-        String type=name.endsWith(".html")?"text/html":name.endsWith(".js")?"application/javascript":name.endsWith(".css")?"text/css":name.endsWith(".wasm")?"application/wasm":"application/json";
+        String type=name.endsWith(".html")?"text/html":name.endsWith(".js")?"application/javascript":name.endsWith(".css")?"text/css":name.endsWith(".wasm")?"application/wasm":name.equals("ex-brand.png")?"image/png":"application/json";
         try{return response(type,200,"OK",getAssets().open(name));}catch(Exception e){return denied();}
     }
     private void start(){

@@ -5,7 +5,7 @@ test "$(dpkg --print-architecture)" = amd64
 [[ "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ]]
 [[ "$GITHUB_RUN_NUMBER" =~ ^[0-9]+$ ]]
 stage="$PWD/dist/linux-dev"
-out="$PWD/dist/Remote-EX-dev-Linux-x64.deb"
+out="$PWD/dist/EX-Remote-dev-Linux-x64.deb"
 version="0.1.0~dev.$GITHUB_RUN_NUMBER+${GITHUB_SHA:0:12}"
 if [[ -n "${REMOTE_EX_BUILD_TAG:-}" ]]; then
   [[ "$REMOTE_EX_BUILD_TAG" =~ ^v([0-9]+\.[0-9]+\.[0-9]+)-alpha\.([0-9]+)$ ]]
@@ -20,7 +20,7 @@ cp apps/desktop/src-tauri/icons/icon.png "$root/usr/share/pixmaps/remote-ex.png"
 cat > "$root/usr/share/applications/remote-ex.desktop" <<'EOF'
 [Desktop Entry]
 Type=Application
-Name=Remote EX
+Name=EX Remote
 Comment=Authorized remote desktop preview
 Exec=/opt/remote-ex/remote-ex-desktop
 Icon=remote-ex
@@ -31,11 +31,11 @@ cat > "$temp/debian/control" <<'EOF'
 Source: remote-ex
 Section: net
 Priority: optional
-Maintainer: Remote EX Project
+Maintainer: EX Remote Project
 
 Package: remote-ex
 Architecture: amd64
-Description: Remote EX experimental remote desktop
+Description: EX Remote experimental remote desktop
 EOF
 args=()
 for bin in remote-ex-desktop routed_x11_view routed_diagnostic lan_view lan_diagnostic remote-ex-rendezvous; do
@@ -50,10 +50,10 @@ Version: $version
 Architecture: amd64
 Section: net
 Priority: optional
-Maintainer: Remote EX Project
+Maintainer: EX Remote Project
 Depends: $deps, gstreamer1.0-plugins-base, gstreamer1.0-plugins-good, gstreamer1.0-plugins-bad, gstreamer1.0-nice, gstreamer1.0-pipewire
 Recommends: xdg-desktop-portal
-Description: Remote EX experimental remote desktop
+Description: EX Remote experimental remote desktop
  Authorized local sessions only; no automatic service or public listener.
 EOF
 dpkg-deb --root-owner-group --build "$root" "$out"
