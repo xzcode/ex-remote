@@ -4,15 +4,25 @@ use std::{sync::{Mutex,Arc,atomic::{AtomicBool,AtomicI64,Ordering}},time::{Durat
 use serde::{Deserialize,Serialize};
 use remote_ex_security::{DeviceIdentity,identity_store::decode_seed};
 use remote_ex_signaling::decode_hex;
-use remote_ex_rendezvous_client::{mobile_controller::{ReviewedController,MobileProfile},mobile_media::{OfferState,IceReview}};
+use remote_ex_rendezvous_client::{mobile_controller::{ReviewedController,MobileProfile},mobile_media::{OfferState,IceReview},tls_roots};
 use remote_ex_rendezvous_protocol::IceItem;
 use tokio::sync::mpsc;
 use zeroize::Zeroizing;
 type Result<T>=std::result::Result<T,String>;
 const MAX:usize=64*1024;
+const MAX_REVIEW:usize=24*1024;
+const MAX_CA:usize=16*1024;
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Review{url:String,server:String,host:String,control:bool,ice:IceReview,confirmed:bool}
+struct Review{url:String,server:String,host:String,control:bool,ice:IceReview,confirmed:bool,
+    #[serde(default)] ca_pem:Option<String>}
+fn reviewed_roots(pem:Option<&str>)->Result<rustls::RootCertStore>{
+    match pem{
+        None=>Ok(tls_roots::public()),
+        Some(text) if !text.is_empty()&&text.len()<=MAX_CA=>tls_roots::from_pem(text.as_bytes()),
+        _=>Err("Invalid reviewed CA bundle size".into()),
+    }
+}
 #[derive(Deserialize)]
 #[serde(tag="type",rename_all="snake_case",deny_unknown_fields)]
 enum Command{Answer{sdp:String},Ice{items:Vec<IceItem>},Connected{local:String,remote:String,relay_both:bool},Close}
@@ -38,8 +48,8 @@ fn emit(tx:&mpsc::Sender<Vec<u8>>,event:Event<'_>)->Result<()>{
 async fn command(rx:&mut mpsc::Receiver<Command>,seconds:u64)->Result<Command>{
     tokio::time::timeout(Duration::from_secs(seconds),rx.recv()).await.map_err(|_|"Native media step timed out")?.ok_or_else(||"Native owner closed".into())
 }
-async fn run(review:ReviewedController,identity:DeviceIdentity,ice:IceReview,rx:&mut mpsc::Receiver<Command>,tx:&mpsc::Sender<Vec<u8>>)->Result<()>{
-    let route=review.connect(&identity).await?;
+async fn run(review:ReviewedController,identity:DeviceIdentity,ice:IceReview,roots:rustls::RootCertStore,rx:&mut mpsc::Receiver<Command>,tx:&mpsc::Sender<Vec<u8>>)->Result<()>{
+    let route=review.connect_with_roots(&identity,roots).await?;
     let (offer,cfg)=OfferState::open(route,&ice).await?;
     emit(tx,Event::Offer{session:&offer.session(),sdp:offer.offer(),config:&cfg})?;
     drop(cfg);
@@ -67,10 +77,11 @@ async fn run(review:ReviewedController,identity:DeviceIdentity,ice:IceReview,rx:
     }
 }
 fn start(seed:&[u8],data:&[u8])->Result<i64>{
-    if data.is_empty()||data.len()>4096{return Err("Invalid native review size".into());}
+    if data.is_empty()||data.len()>MAX_REVIEW{return Err("Invalid native review size".into());}
     let identity=decode_seed(seed)?;
     let spec:Review=serde_json::from_slice(data).map_err(|_|"Invalid native review")?;
     spec.ice.validate()?;
+    let roots=reviewed_roots(spec.ca_pem.as_deref())?;
     let server=decode_hex::<32>(&spec.server).map_err(|_|"Invalid server pin")?;
     let host=decode_hex::<32>(&spec.host).map_err(|_|"Invalid host pin")?;
     let profile=if spec.control{MobileProfile::Control}else{MobileProfile::View};
@@ -88,7 +99,7 @@ fn start(seed:&[u8],data:&[u8])->Result<i64>{
             tokio::select!{
                 biased;
                 _=async{while !c.load(Ordering::Acquire){tokio::time::sleep(Duration::from_millis(25)).await;}}=>Ok(()),
-                result=tokio::time::timeout(Duration::from_secs(240),run(review,identity,spec.ice,&mut cmd_rx,&event_tx))=>result.map_err(|_|"Native attempt exceeded limit".to_owned())?,
+                result=tokio::time::timeout(Duration::from_secs(240),run(review,identity,spec.ice,roots,&mut cmd_rx,&event_tx))=>result.map_err(|_|"Native attempt exceeded limit".to_owned())?,
             }
         }));
         let _=emit(&event_tx,if result.is_ok(){Event::Ended}else{Event::Failed});
@@ -122,7 +133,7 @@ fn stop(id:i64){
 // bounded and zeroized; commands never contain credentials or arbitrary data.
 #[no_mangle]
 pub unsafe extern "C" fn rex_android_session_start(seed:*const u8,seed_len:usize,data:*const u8,len:usize)->i64{
-    if seed.is_null()||data.is_null()||seed_len!=32||len==0||len>4096{return 0;}
+    if seed.is_null()||data.is_null()||seed_len!=32||len==0||len>MAX_REVIEW{return 0;}
     let mut key=Zeroizing::new([0u8;32]);
     unsafe{std::ptr::copy_nonoverlapping(seed,key.as_mut_ptr(),32);}
     start(key.as_ref(),unsafe{std::slice::from_raw_parts(data,len)}).unwrap_or(0)
@@ -141,6 +152,13 @@ pub unsafe extern "C" fn rex_android_session_poll(id:i64,out:*mut u8,len:usize)-
 pub extern "C" fn rex_android_session_stop(id:i64){stop(id)}
 #[cfg(test)]mod tests{
     use super::*;
+    #[test]fn explicit_ca_never_falls_back(){
+        assert!(!reviewed_roots(None).unwrap().is_empty());
+        assert!(reviewed_roots(Some("")).is_err());
+        assert!(reviewed_roots(Some("-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----")).is_err());
+        assert!(reviewed_roots(Some(&"A".repeat(MAX_CA+1))).is_err());
+        assert!(reviewed_roots(Some("-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----")).is_err());
+    }
     #[test]fn invalid_review_and_stale_handle_fail_closed(){
         let seed=[1;32];assert!(start(&seed,b"{}").is_err());
         let request=serde_json::json!({"url":"wss://localhost/v1/ws","server":"01".repeat(32),"host":"00".repeat(32),"control":false,"confirmed":true,"ice":{"stun":null,"turn":null,"relay_only":false}});

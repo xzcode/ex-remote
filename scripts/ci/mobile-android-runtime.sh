@@ -306,4 +306,10 @@ else
 fi
 grep -Eq '^INSTRUMENTATION_CODE: -1[[:space:]]*$' "$result"
 if grep -Fq 'FAIL REMOTE EX ANDROID OFFLINE RUNTIME:' "$result"; then exit 1; fi
+if [[ "${REMOTE_EX_ANDROID_ROUTE_FIXTURE:-0}" = 1 ]]; then
+    test "$api:$expectation" = 26:native
+    mark native-routed-integration
+    bounded 155s node scripts/ci/test-android-routed.mjs "$serial"
+    adb_run 10s logcat -d -s RemoteEXOfflineSmoke:I '*:S' | tail -n 22 || true
+fi
 mark verified

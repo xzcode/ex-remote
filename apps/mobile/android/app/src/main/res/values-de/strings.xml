@@ -56,4 +56,7 @@
     <string name="native_key_escape">Esc</string>
     <string name="native_web_entry">Browser-Steuerung (optional)</string>
     <string name="native_controller_wait_video">Warte auf genehmigtes Video…</string>
+    <string name="native_controller_ca">Private CA-Zertifikate (optionales PEM, keine privaten Schlüssel)</string>
+    <string name="native_controller_public_ca">TLS: integrierte öffentliche Vertrauensanker</string>
+    <string name="native_controller_private_ca">TLS: Nur das unabhängig geprüfte private CA-Bündel für diesen Versuch verwenden. PEM-SHA-256 vergleichen; Hostname und Pins bleiben erforderlich.</string>
 </resources>

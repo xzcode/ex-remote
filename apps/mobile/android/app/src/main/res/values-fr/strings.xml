@@ -56,4 +56,7 @@
     <string name="native_key_escape">Échap</string>
     <string name="native_web_entry">Contrôleur navigateur (facultatif)</string>
     <string name="native_controller_wait_video">Attente de la vidéo approuvée…</string>
+    <string name="native_controller_ca">Certificats CA privés (PEM facultatif, sans clés privées)</string>
+    <string name="native_controller_public_ca">TLS : racines de confiance publiques intégrées</string>
+    <string name="native_controller_private_ca">TLS : utiliser uniquement le lot CA privé vérifié indépendamment pour cette tentative. Comparez le SHA-256 du PEM ; nom d’hôte et clés épinglées restent requis.</string>
 </resources>

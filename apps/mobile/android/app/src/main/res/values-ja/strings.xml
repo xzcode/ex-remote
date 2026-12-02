@@ -56,4 +56,7 @@
     <string name="native_key_escape">Esc</string>
     <string name="native_web_entry">ブラウザー操作（任意）</string>
     <string name="native_controller_wait_video">承認済み映像を待機中…</string>
+    <string name="native_controller_ca">プライベート CA 証明書（任意の PEM、秘密鍵不可）</string>
+    <string name="native_controller_public_ca">TLS：組み込みの公開信頼ルート</string>
+    <string name="native_controller_private_ca">TLS：今回のみ独立確認したプライベート CA を使用します。PEM の SHA-256 を照合してください。ホスト名とピンの検証は必須です。</string>
 </resources>

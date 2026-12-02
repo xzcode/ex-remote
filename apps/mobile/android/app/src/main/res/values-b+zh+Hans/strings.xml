@@ -56,4 +56,7 @@
     <string name="native_key_escape">Esc</string>
     <string name="native_web_entry">浏览器主控（备用）</string>
     <string name="native_controller_wait_video">正在等待已授权画面…</string>
+    <string name="native_controller_ca">私有 CA 证书（可选 PEM，不含私钥）</string>
+    <string name="native_controller_public_ca">TLS：内置公共信任根</string>
+    <string name="native_controller_private_ca">TLS：本次仅信任独立核对的私有 CA 证书。请核对 PEM 文本的 SHA-256；仍须验证主机名和固定公钥。</string>
 </resources>

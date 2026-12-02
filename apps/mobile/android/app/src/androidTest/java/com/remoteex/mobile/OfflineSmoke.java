@@ -22,9 +22,10 @@ public final class OfflineSmoke extends Instrumentation {
     private static final String IDENTITY = "https://appassets.androidplatform.net/identity.html";
     private String expectation="supported";
     private boolean lastSupported=false;
+    private Bundle fixtureArgs;
     @Override public void onCreate(Bundle args) {
         super.onCreate(args);
-        if(args!=null)expectation=args.getString("expectation","supported");
+        if(args!=null){expectation=args.getString("expectation","supported");fixtureArgs=new Bundle(args);}
         start();
     }
     private static void require(boolean ok, String message) {
@@ -315,6 +316,15 @@ public final class OfflineSmoke extends Instrumentation {
     @Override public void onStart() {
         Bundle result = new Bundle();
         try {
+            if("route-enroll".equals(expectation)){
+                String evidence=new NativeRouteSmoke(this).enroll();
+                result.putString("stream","\n"+evidence+"\n");finish(Activity.RESULT_OK,result);return;
+            }
+            if("route-control".equals(expectation)){
+                new NativeRouteSmoke(this).run(fixtureArgs);
+                result.putString("stream","\nPASS EX REMOTE ANDROID ROUTED CONTROL: real native Activity, WSS/Noise/SDP/DTLS, rendered desktop synthetic media, authorized input and confirmed release\n");
+                finish(Activity.RESULT_OK,result);return;
+            }
             require("legacy".equals(expectation)||"supported".equals(expectation)||"native".equals(expectation)||"native32".equals(expectation),"Invalid runtime expectation");
             if("native32".equals(expectation))require(!android.os.Process.is64Bit(),"Expected actual 32-bit process");
             nativeIdentitySmoke();

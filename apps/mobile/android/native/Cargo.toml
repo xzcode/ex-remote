@@ -13,6 +13,7 @@ crate-type = ["staticlib", "rlib"]
 remote-ex-security = { path = "../../../../crates/security" }
 remote-ex-rendezvous-client = { path = "../../../../crates/rendezvous-client" }
 zeroize = "1"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 remote-ex-rendezvous-protocol = { path = "../../../../crates/rendezvous-protocol" }
 remote-ex-signaling = { path = "../../../../crates/signaling" }
 serde = { version = "1", features = ["derive"] }

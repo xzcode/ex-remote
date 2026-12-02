@@ -25,6 +25,10 @@ on:
       - 'scripts/test-mobile-verify.mjs'
       - 'scripts/configure-ios-controller.py'
       - 'scripts/ci/mobile-android-runtime.sh'
+      - 'scripts/ci/test-android-routed.mjs'
+      - 'apps/web/wss-test-support.mjs'
+      - 'crates/media/**'
+      - 'servers/signaling/**'
       - 'scripts/ci/android-storage-kib.py'
       - 'scripts/ci/select-android-image.py'
       - 'scripts/ci/mobile-ios-runtime.sh'
@@ -164,13 +168,14 @@ jobs:
     # Never rebuild the APK under test or use artifacts from another run.
     needs: android
     runs-on: ubuntu-24.04
-    timeout-minutes: 28
+    timeout-minutes: 50
     strategy:
       fail-fast: false
       matrix:
         include:
           - api: 26
             expectation: native
+            route_fixture: true
           - api: 26
             expectation: native32
           - api: 28
@@ -212,11 +217,20 @@ jobs:
           cd apps/mobile/android/app/build/outputs/apk/debug
           sha256sum -c SHA256SUMS.txt
           python3 -c 'import json,os; d=json.load(open("ANDROID_BUILD.json")); assert d["commit"]==os.environ["GITHUB_SHA"] and d["min_sdk"]==26'
+      - name: Build isolated desktop synthetic media host
+        if: matrix.route_fixture == true
+        timeout-minutes: 25
+        run: |
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          sudo apt-get install -y pkg-config openssl libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev libgstreamer-plugins-bad1.0-dev gstreamer1.0-tools gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-nice
+          cargo build -p remote-ex-rendezvous
+          cargo build --manifest-path crates/media/Cargo.toml --no-default-features --features ci-browser-control --bin browser_control_fixture
       - name: Android actual native identity or WebView runtime on disposable emulator
         timeout-minutes: 25
         env:
           REMOTE_EX_ANDROID_API: ${{ matrix.api }}
           REMOTE_EX_ANDROID_EXPECTATION: ${{ matrix.expectation }}
+          REMOTE_EX_ANDROID_ROUTE_FIXTURE: ${{ matrix.route_fixture && '1' || '0' }}
         run: |
           python3 scripts/ci/select-android-image.py --self-test
           python3 scripts/ci/android-storage-kib.py --self-test

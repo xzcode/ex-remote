@@ -47,9 +47,13 @@ impl Backend for FixtureBackend{
 }
 
 pub(super) async fn serve(peer:&Peer,channel:&ControlChannel,conn:&mut Connection,cipher:&mut RouteCipher,
-    session:&str,gate:SessionGate,config:VideoConfig)->MediaResult<()>{
+    session:&str,gate:SessionGate,config:VideoConfig,android:bool)->MediaResult<()>{
     if config.width!=960||config.height!=540{return Err("Fixture requires compat canvas".into());}
     let evidence=Rc::new(RefCell::new(Evidence::default()));
+    // Android performs a complete tap before using its scroll button, then
+    // holds a second press for the explicit release test. Browser behavior
+    // retains its original one held press requirement.
+    let expected_buttons=if android{2}else{1};
     let mut dispatcher=Dispatcher::new(gate,FixtureBackend(evidence.clone()),AREA)?;
     cipher.send(conn,Geometry::from_area(AREA,config)?.signal()).await?;
     wait_data(peer,channel,conn,READY).await?;
@@ -67,7 +71,7 @@ pub(super) async fn serve(peer:&Peer,channel:&ControlChannel,conn:&mut Connectio
                 if bytes==HEARTBEAT{last=Instant::now();continue;}
                 if bytes==STOP{
                     let v=evidence.borrow();
-                    if !v.released||!v.chord_verified||v.modifier_held||v.modifier_down!=1||v.modifier_up!=1||v.key_held||v.button_held||v.key_down!=2||v.key_up!=2||v.button_down!=1||v.button_up!=1||v.moves==0||!v.center||v.scroll==0||frames<10{
+                    if !v.released||!v.chord_verified||v.modifier_held||v.modifier_down!=1||v.modifier_up!=1||v.key_held||v.button_held||v.key_down!=2||v.key_up!=2||v.button_down!=expected_buttons||v.button_up!=expected_buttons||v.moves==0||!v.center||v.scroll==0||frames<10{
                         return Err("Browser input or explicit release evidence incomplete".into());
                     }
                     return Ok(());
@@ -114,7 +118,9 @@ pub(super) async fn run()->MediaResult<()>{
     }
     if io::stdin().is_terminal()||io::stdout().is_terminal(){return Err("Fixture requires supervisor pipes".into());}
     let args:Vec<_>=std::env::args().skip(1).collect();
-    let [mode,url,pin,flag,ca]=args.as_slice()else{return Err("Expected --host LOOPBACK_WSS SERVER_ID --ca CA_PEM".into());};
+    let android=args.last().is_some_and(|s|s=="--android");
+    let args=if android{&args[..args.len()-1]}else{args.as_slice()};
+    let [mode,url,pin,flag,ca]=args else{return Err("Expected --host LOOPBACK_WSS SERVER_ID --ca CA_PEM [--android]".into());};
     if mode!="--host"||flag!="--ca"{return Err("Invalid browser fixture arguments".into());}
     let port=url.strip_prefix("wss://127.0.0.1:").and_then(|s|s.strip_suffix("/v1/ws")).ok_or("Only numeric IPv4 loopback WSS permitted")?;
     if port.is_empty()||!port.bytes().all(|b|b.is_ascii_digit())||port.parse::<u16>().ok().filter(|p|*p!=0).is_none(){return Err("Invalid loopback fixture port".into());}
@@ -128,7 +134,7 @@ pub(super) async fn run()->MediaResult<()>{
     out("PEER_KEY (independently verify the peer's entire public key)")?;
     let expected=decode_hex::<32>(&input()?).map_err(error)?;
     if expected==[0;32]||expected==id.public_key(){return Err("Invalid peer key".into());}
-    let profile=Profile::BrowserControlFixture;
+    let profile=Profile::BrowserControlFixture(android);
     let consent=profile.consent(true);
     out(&format!("CONSENT (type {consent}; one-shot inert test)"))?;
     if input()?!=consent||canceled(){return Err("Inert test consent denied".into());}

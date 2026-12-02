@@ -41,8 +41,8 @@ JNIEXPORT jlong JNICALL
 Java_com_remoteex_mobile_NativeSession_nativeStart(JNIEnv *env,jclass cls,jbyteArray seed,jbyteArray request){
     (void)cls;
     if(!seed||!request||(*env)->GetArrayLength(env,seed)!=32)return 0;
-    jsize len=(*env)->GetArrayLength(env,request);if(len<=0||len>4096)return 0;
-    uint8_t key[32]={0},body[4096]={0};
+    jsize len=(*env)->GetArrayLength(env,request);if(len<=0||len>24576)return 0;
+    uint8_t key[32]={0},body[24576]={0};
     (*env)->GetByteArrayRegion(env,seed,0,32,(jbyte*)key);
     (*env)->GetByteArrayRegion(env,request,0,len,(jbyte*)body);
     jlong result=0;

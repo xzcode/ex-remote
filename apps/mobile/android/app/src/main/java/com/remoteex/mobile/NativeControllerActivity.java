@@ -34,7 +34,7 @@ public final class NativeControllerActivity extends Activity {
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
     private LinearLayout root,form,toolbar,keys;
     private ScrollView keyDock;
-    private EditText endpoint,server,host,stun,turn;
+    private EditText endpoint,server,host,stun,turn,ca;
     private CheckBox control,relay;
     private TextView status;
     private Button connect,stop,input,next,keyboard,rightClick,scrollUp,scrollDown;
@@ -45,17 +45,18 @@ public final class NativeControllerActivity extends Activity {
     private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
     private static long now(){return SystemClock.elapsedRealtime();}
     private void add(LinearLayout parent,View child){parent.addView(child,new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT));}
-    private Button button(int label,View.OnClickListener listener){Button b=new Button(this);b.setText(label);b.setMinHeight(dp(48));b.setOnClickListener(listener);return b;}
+    private Button button(int label,View.OnClickListener listener){Button b=new Button(this);b.setText(label);b.setTag(getResources().getResourceEntryName(label));b.setMinHeight(dp(48));b.setOnClickListener(listener);return b;}
     private EditText field(LinearLayout parent,int label,boolean address,int max){
         TextView title=new TextView(this);title.setText(label);add(parent,title);
         EditText v=new EditText(this);v.setSingleLine(true);v.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(max)});
         v.setInputType(android.text.InputType.TYPE_CLASS_TEXT|(address?android.text.InputType.TYPE_TEXT_VARIATION_URI:android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS));
+        v.setSaveEnabled(false);v.setTag(getResources().getResourceEntryName(label));
         add(parent,v);return v;
     }
     @Override public void onCreate(Bundle state){
         super.onCreate(state);getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setPadding(dp(10),dp(8),dp(10),dp(8));
-        status=new TextView(this);status.setTextSize(16);status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        status=new TextView(this);status.setTag("native_status");status.setTextSize(16);status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         add(root,status);
         ScrollView scroll=new ScrollView(this);form=new LinearLayout(this);form.setOrientation(LinearLayout.VERTICAL);scroll.addView(form);
         TextView note=new TextView(this);note.setText(R.string.native_controller_notice);note.setPadding(0,dp(8),0,dp(12));add(form,note);
@@ -64,8 +65,11 @@ public final class NativeControllerActivity extends Activity {
         host=field(form,R.string.native_controller_host,false,64);
         stun=field(form,R.string.native_controller_stun,true,512);
         turn=field(form,R.string.native_controller_turn,true,512);
+        ca=field(form,R.string.native_controller_ca,false,16384);
+        ca.setSingleLine(false);ca.setMinLines(3);ca.setMaxLines(6);
+        ca.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE|android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         relay=new CheckBox(this);relay.setText(R.string.native_controller_relay);add(form,relay);
-        control=new CheckBox(this);control.setText(R.string.native_controller_control);add(form,control);
+        control=new CheckBox(this);control.setText(R.string.native_controller_control);control.setTag("native_controller_control");add(form,control);
         connect=button(R.string.native_controller_connect,v->review());add(form,connect);
         add(form,button(R.string.native_identity_entry,v->{if(current==null&&foreground)startActivity(new android.content.Intent(this,NativeIdentityActivity.class));}));
         add(form,button(R.string.native_identity_back,v->finish()));
@@ -77,7 +81,7 @@ public final class NativeControllerActivity extends Activity {
         keyboard=button(R.string.native_controller_keyboard,v->{Attempt a=current;if(a!=null&&a.enabled&&!a.drag&&a.held.isEmpty()){a.lastPoint=null;keyDock.setVisibility(keyDock.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE);}});
         for(Button b:new Button[]{stop,input,next,keyboard})toolbar.addView(b,new LinearLayout.LayoutParams(0,-2,1));
         add(root,toolbar);
-        renderer=new NativeVideoView(this);renderer.setFocusable(true);renderer.setFocusableInTouchMode(true);
+        renderer=new NativeVideoView(this);renderer.setTag("native_video");renderer.setFocusable(true);renderer.setFocusableInTouchMode(true);
         renderer.setOnTouchListener((v,e)->current!=null&&current.touch(e));root.addView(renderer,new LinearLayout.LayoutParams(-1,0,1));
         renderer.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{if(current!=null&&current.drag&&(r-l!=or-ol||b-t!=ob-ot))current.disableInput();});
         keys=new LinearLayout(this);keys.setOrientation(LinearLayout.VERTICAL);
@@ -121,23 +125,38 @@ public final class NativeControllerActivity extends Activity {
     }
     private static Object nullable(String v){return v.isEmpty()?JSONObject.NULL:v;}
     private String value(EditText e){return e.getText().toString().trim();}
+    private static String sha256(String text) throws java.security.NoSuchAlgorithmException {
+        byte[] hash=java.security.MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8));
+        StringBuilder out=new StringBuilder(64);
+        for(byte b:hash)out.append(String.format(Locale.ROOT,"%02x",b&255));
+        return out.toString();
+    }
     private void review(){
         if(!foreground||current!=null||reviewDialog!=null)return;
-        String url=value(endpoint),s=value(server),h=value(host),st=value(stun),tu=value(turn);
+        String url=value(endpoint),s=value(server),h=value(host),st=value(stun),tu=value(turn),pem=value(ca);
         if(!url.startsWith("wss://")||!url.endsWith("/v1/ws")||!s.matches("[0-9a-f]{64}")||!h.matches("[0-9a-f]{64}")||relay.isChecked()&&tu.isEmpty()){
             status.setText(R.string.native_controller_invalid);return;
         }
         final boolean allow=control.isChecked(),force=relay.isChecked();
         try{
             JSONObject ice=new JSONObject().put("stun",nullable(st)).put("turn",nullable(tu)).put("relay_only",force);
-            JSONObject req=new JSONObject().put("url",url).put("server",s).put("host",h).put("control",allow).put("ice",ice).put("confirmed",true);
+            JSONObject req=new JSONObject().put("url",url).put("server",s).put("host",h).put("control",allow).put("ice",ice).put("confirmed",true).put("ca_pem",nullable(pem));
             byte[] request=req.toString().getBytes(StandardCharsets.UTF_8);
+            if(request.length>24576||pem.getBytes(StandardCharsets.UTF_8).length>16384||
+                !pem.isEmpty()&&(!pem.startsWith("-----BEGIN CERTIFICATE-----")||!pem.endsWith("-----END CERTIFICATE-----")||pem.contains("PRIVATE KEY"))){
+                status.setText(R.string.native_controller_invalid);return;
+            }
+            String trust=pem.isEmpty()?getString(R.string.native_controller_public_ca):
+                getString(R.string.native_controller_private_ca)+"\nSHA-256: "+sha256(pem);
+
             String scope=getString(allow?R.string.native_controller_control:R.string.native_controller_view);
             String details=getString(R.string.native_controller_review)+"\n\n"+url+"\n"+getString(R.string.native_controller_server)+": "+s+"\n"+getString(R.string.native_controller_host)+": "+h+"\n"+scope+"\n"+getString(R.string.native_controller_stun)+": "+st+"\n"+getString(R.string.native_controller_turn)+": "+tu+"\n"+(force?getString(R.string.native_controller_relay):"");
+            details+="\n\n"+trust;
             reviewDialog=new AlertDialog.Builder(this).setTitle(R.string.native_controller_connect).setMessage(details).setNegativeButton(android.R.string.cancel,null)
                 .setPositiveButton(android.R.string.ok,(d,w)->{if(foreground&&current==null)begin(request,allow,force);}).create();
             reviewDialog.setOnDismissListener(d->reviewDialog=null);reviewDialog.show();
-        }catch(JSONException e){status.setText(R.string.native_controller_invalid);}
+            reviewDialog.getButton(AlertDialog.BUTTON_POSITIVE).setTag("native_review_confirm");
+        }catch(JSONException|java.security.NoSuchAlgorithmException e){status.setText(R.string.native_controller_invalid);}
     }
     private void begin(byte[] request,boolean allow,boolean force){
         Attempt a=new Attempt(allow,force);current=a;showAttempt();status.setText(R.string.native_controller_connecting);

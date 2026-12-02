@@ -13,9 +13,11 @@ pub fn private(path:&str)->Result<rustls::RootCertStore>{
     let file=std::fs::File::open(path).map_err(|_|"Cannot open private CA file")?;
     let mut data=Vec::new();
     file.take(MAX as u64+1).read_to_end(&mut data).map_err(|_|"Cannot read private CA file")?;
-    parse(&data)
+    from_pem(&data)
 }
-fn parse(data:&[u8])->Result<rustls::RootCertStore>{
+/// Explicit certificate-only trust bundle. Replaces public roots and
+/// never disables chain, hostname, validity or application pin checks.
+pub fn from_pem(data:&[u8])->Result<rustls::RootCertStore>{
     if data.is_empty()||data.len()>MAX{return Err("CA file exceeds size bounds".into());}
     let text=std::str::from_utf8(data).map_err(|_|"CA file must contain certificate-only PEM")?;
     // Reject unrecognized PEM blocks as well as keys. rustls_pemfile otherwise
@@ -46,7 +48,7 @@ fn parse(data:&[u8])->Result<rustls::RootCertStore>{
 #[cfg(test)]mod tests{
     use super::*;
     #[test]fn malformed_and_mixed_pem_never_fall_back(){
-        for data in [b"".as_slice(),b"-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----",b"-----BEGIN CERTIFICATE-----\nAAAA",b"-----BEGIN SOMETHING-----\nAAAA\n-----END SOMETHING-----",b"-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----"]{assert!(parse(data).is_err());}
+        for data in [b"".as_slice(),b"-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----",b"-----BEGIN CERTIFICATE-----\nAAAA",b"-----BEGIN SOMETHING-----\nAAAA\n-----END SOMETHING-----",b"-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----"]{assert!(from_pem(data).is_err());}
         assert!(private("relative.pem").is_err());assert!(!public().is_empty());
     }
 }

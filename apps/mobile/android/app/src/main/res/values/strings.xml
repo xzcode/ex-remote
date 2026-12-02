@@ -56,4 +56,7 @@
     <string name="native_key_escape">Esc</string>
     <string name="native_web_entry">Browser controller (optional)</string>
     <string name="native_controller_wait_video">Waiting for approved video…</string>
+    <string name="native_controller_ca">Private CA certificates (optional PEM; no private keys)</string>
+    <string name="native_controller_public_ca">TLS: built-in public trust roots</string>
+    <string name="native_controller_private_ca">TLS: use only the independently reviewed private CA bundle for this attempt. Compare its exact PEM SHA-256; hostname verification and pins remain required.</string>
 </resources>

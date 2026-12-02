@@ -56,4 +56,7 @@
     <string name="native_key_escape">Esc</string>
     <string name="native_web_entry">Controlador web (opcional)</string>
     <string name="native_controller_wait_video">A aguardar vídeo autorizado…</string>
+    <string name="native_controller_ca">Certificados CA privados (PEM opcional, sem chaves privadas)</string>
+    <string name="native_controller_public_ca">TLS: raízes públicas de confiança integradas</string>
+    <string name="native_controller_private_ca">TLS: usar apenas o conjunto CA privado verificado para esta tentativa. Compare o SHA-256 do PEM; mantenha a verificação do nome e das chaves fixadas.</string>
 </resources>
