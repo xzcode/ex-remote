@@ -89,6 +89,11 @@ try{
     await support.locator("summary").click();
     assert.equal(await page.locator(".session-overview-head").textContent(),"SessionActive sessions: 0/3");
     await goto("Preferences");
+    const updates=page.locator(".update-panel");
+    assert(await updates.getByRole("heading",{name:"Version and updates"}).isVisible());
+    assert(await updates.getByRole("button",{name:"Check for updates"}).isDisabled());
+    assert(await updates.getByRole("button",{name:"Open official releases"}).isDisabled());
+    assert.equal(await updates.locator(".update-asset").count(),0);
     const offline=page.locator(".offline-release");
     assert(await offline.getByRole("heading",{name:"Offline package verification"}).isVisible());
     assert(await offline.getByRole("button",{name:"Choose package"}).isDisabled());

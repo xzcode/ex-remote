@@ -31,6 +31,7 @@ pub struct OfflineReport{
     pub package_matches:bool,pub recorded_workflows:usize,
     pub platform:String,pub compatible_with_local_platform:bool,
     pub publisher_authenticated:bool,
+    pub official_records_matched:bool,
 }
 fn lower_hex(s:&str,n:usize)->bool{s.len()==n&&s.bytes().all(|b|b.is_ascii_digit()||(b'a'..=b'f').contains(&b))}
 fn run_id(s:&str)->bool{!s.is_empty()&&s.len()<=24&&s.bytes().all(|b|b.is_ascii_digit())&&!s.starts_with('0')}
@@ -90,16 +91,45 @@ fn parse_records(build_bytes:&[u8],sum_bytes:&[u8])->Result<Build,String>{
 /// Select one exact package file with native dialog, read only the fixed two
 /// sibling records and the package itself. Other five packages need not exist.
 pub fn inspect(path:&Path,local_os:&str,local_arch:&str)->Result<OfflineReport,String>{
+    inspect_inner(path,local_os,local_arch,None)
+}
+/// Tie the exact selected package and both local records to the current
+/// official API metadata, then verify their schema and mutual consistency.
+/// The caller must supply an independently fetched fresh candidate.
+pub fn inspect_official(path:&Path,local_os:&str,local_arch:&str,candidate:&updates::Candidate,asset_name:&str)->Result<OfflineReport,String>{
+    inspect_inner(path,local_os,local_arch,Some((candidate,asset_name)))
+}
+fn verify_record(bytes:&[u8],candidate:&updates::Candidate,name:&str)->Result<(),String>{
+    let record=candidate.evidence.iter().find(|r|r.name==name).ok_or("Official release record unavailable")?;
+    let hash=remote_ex_signaling::hex(&Sha256::digest(bytes));
+    if record.size!=bytes.len()as u64||record.sha256.as_deref()!=Some(hash.as_str()){
+        return Err("Release record does not match official metadata".into());
+    }
+    Ok(())
+}
+fn inspect_inner(path:&Path,local_os:&str,local_arch:&str,official:Option<(&updates::Candidate,&str)>)->Result<OfflineReport,String>{
     if !path.is_absolute(){return Err("Choose an absolute local release package path".into());}
     let name=path.file_name().and_then(|n|n.to_str()).ok_or("Invalid package filename")?;
     let dir=path.parent().ok_or("Invalid package directory")?;
-    let b=parse_records(&read_record(&dir.join("RELEASE_BUILD.json"))?,&read_record(&dir.join("SHA256SUMS.txt"))?)?;
+    if official.is_some_and(|(_,expected)|name!=expected){return Err("Choose the exact selected package filename".into());}
+    let build_bytes=read_record(&dir.join("RELEASE_BUILD.json"))?;
+    let sums=read_record(&dir.join("SHA256SUMS.txt"))?;
+    if let Some((candidate,_))=official{
+        verify_record(&build_bytes,candidate,"RELEASE_BUILD.json")?;
+        verify_record(&sums,candidate,"SHA256SUMS.txt")?;
+    }
+    let b=parse_records(&build_bytes,&sums)?;
     let p=b.packages.iter().find(|p|p.name==name).ok_or("Choose the exact listed package filename")?;
     let asset=Asset{name:p.name.clone(),size:p.size,sha256:Some(p.sha256.clone())};
+    if let Some((candidate,_))=official{
+        if candidate.tag!=b.tag||!candidate.prerelease||candidate.assets.iter().find(|a|a.name==name)!=Some(&asset){
+            return Err("Package record differs from selected official release".into());
+        }
+    }
     let matches=updates::check_archive(path,&asset)?;
     let compatible=match(p.platform.as_str(),local_os,local_arch){("windows","windows","x86_64")|("macos","macos","aarch64")|("linux","linux","x86_64")=>true,_=>false};
     Ok(OfflineReport{tag:b.tag,commit:b.commit,asset:p.name.clone(),size:p.size,sha256:p.sha256.clone(),package_matches:matches,
-        recorded_workflows:b.required_workflow_runs.len(),platform:p.platform.clone(),compatible_with_local_platform:compatible,publisher_authenticated:false})
+        recorded_workflows:b.required_workflow_runs.len(),platform:p.platform.clone(),compatible_with_local_platform:compatible,publisher_authenticated:false,official_records_matched:official.is_some()})
 }
 
 #[cfg(test)]
@@ -125,6 +155,34 @@ mod tests{
         }
         sums.push_str(&format!("{}  RELEASE_BUILD.json\n",remote_ex_signaling::hex(&Sha256::digest(&bytes))));
         (bytes,sums.into_bytes())
+    }
+    #[test]fn three_file_verification_requires_official_record_hashes(){
+        let(b,payload)=fixture(false);let(bytes,sums)=encode(&b);
+        let dir=tempfile::tempdir().unwrap();let root=dir.path();
+        let name=b["packages"][4]["name"].as_str().unwrap();let path=root.join(name);
+        fs::write(root.join("RELEASE_BUILD.json"),&bytes).unwrap();fs::write(root.join("SHA256SUMS.txt"),&sums).unwrap();
+        fs::write(&path,&payload).unwrap();
+        let asset=|name:&str,data:&[u8]|Asset{name:name.into(),size:data.len()as u64,sha256:Some(remote_ex_signaling::hex(&Sha256::digest(data)))};
+        let candidate=updates::Candidate{tag:"v0.1.0-alpha.3".into(),prerelease:true,assets:vec![asset(name,&payload)],
+            evidence:vec![asset("RELEASE_BUILD.json",&bytes),asset("SHA256SUMS.txt",&sums)]};
+        let ok=inspect_official(&path,"linux","x86_64",&candidate,name).unwrap();
+        assert!(ok.package_matches&&ok.official_records_matched&&!ok.publisher_authenticated);
+        assert!(!inspect(&path,"linux","x86_64").unwrap().official_records_matched);
+        assert!(inspect_official(&path,"linux","x86_64",&candidate,"other").is_err());
+        let mut invalid=candidate.clone();invalid.evidence[0].sha256=None;
+        assert!(inspect_official(&path,"linux","x86_64",&invalid,name).is_err());
+        invalid=candidate.clone();invalid.assets[0].sha256=Some("ff".repeat(32));
+        assert!(inspect_official(&path,"linux","x86_64",&invalid,name).is_err());
+        // Recompute a self-consistent local pair with a different revision.
+        let mut altered=b.clone();altered["commit"]="b".repeat(40).into();
+        let (other_build,other_sums)=encode(&altered);
+        fs::write(root.join("RELEASE_BUILD.json"),&other_build).unwrap();fs::write(root.join("SHA256SUMS.txt"),&other_sums).unwrap();
+        assert!(inspect(&path,"linux","x86_64").unwrap().package_matches);
+        assert!(inspect_official(&path,"linux","x86_64",&candidate,name).is_err());
+        fs::write(root.join("RELEASE_BUILD.json"),&bytes).unwrap();fs::write(root.join("SHA256SUMS.txt"),&sums).unwrap();
+        fs::write(&path,vec![0;payload.len()]).unwrap();
+        let bad=inspect_official(&path,"linux","x86_64",&candidate,name).unwrap();
+        assert!(!bad.package_matches&&bad.official_records_matched);
     }
     #[test]fn actual_offline_file_roundtrip_and_tamper_detection(){
         for legacy in [true,false]{

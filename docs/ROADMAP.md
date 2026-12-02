@@ -16,6 +16,7 @@
 | M9 | 本地运营工作流、配置迁移、诊断与交付 | 计划内功能完成；1a00782 四项跨平台 CI 全部通过 | 真实设备及发行验收 |
 | M10 | 产品交付、首次使用及安装核验 | 计划内功能完成，c447fc0 四项 CI 全部通过，含三平台安装后主程序自检 | 真实设备、明确发行授权及签名/许可证门槛 |
 | M11 | EX Remote 品牌迁移与升级兼容 | 计划内实现及本地专项验收完成；旧版 SQLite、偏好保留、HTTPS 品牌资源回归及新 Android 原生验收；原生 20 项通过，最新平台 CI 待验 | 真实升级验收、支持的移动运行时、新候选 CI 及明确发行授权 |
+| M12 | 新品牌交付与用户验收 | 首批实现：官方文件下载入口、三文件官方元数据核验、缓存时效及升级指南；真实 alpha.2 包与记录通过，本地核心 39/39、原生 21/21；最新 CI 待验 | 最新平台验收、实际升级、明确发行授权、签名及许可证审查 |
 
 ## M0 执行顺序
 M0.1 产品文档与模块边界；M0.2 媒体引擎和原生渲染 spike；M0.3 平台采集/输入权限 spike；M0.4 构建打包及依赖许可证审查；M0.5 ADR、协议 schema 与版本锁定。
@@ -302,3 +303,7 @@ Canonical repository xzcode/ex-remote and product EX Remote. New artifact prefix
 ## M11.3 compatibility follow-up (2026-12-02)
 
 Fixed two remaining HTTPS fixtures after the real site CI reported the newly pinned PNG mismatch; the actual local TLS/digest/MIME tests and current native no-bind rendezvous integration pass. The published alpha.2 database schema now has a real on-disk upgrade regression (20/20 native Linux tests), compiled desktop browser preference reload checks, stable identifier guard and installed Android label/PNG acceptance. Latest Android modern emulator again failed framework-ready before APK installation; legacy refusal and APK build passed, not proof of supported runtime. See [M11 evidence](M11_BRAND.md). No release or production deployment.
+
+## M12 first integrated release delivery batch (2026-12-02)
+
+Official package/evidence browser download links, 15-minute tag-scoped metadata and failure invalidation, explicit combined package + two-record verification against official metadata and strict record consistency. Actual alpha.2 Linux DEB and both records verified against the canonical public API. See [M12 delivery](M12_RELEASE.md). No automatic install, marker change or publication.

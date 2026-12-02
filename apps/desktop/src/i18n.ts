@@ -1,4 +1,13 @@
 export const en = {
+  updatesInvalidResult:"Release verification did not return a valid result. No success was recorded.",
+  updatesVerificationScope:"Results describe only the files selected at verification time; check again if you replace or move them.",
+  updatesMetadataNotice:"Checks use fresh official metadata for 15 minutes. Download buttons open your browser; nothing is installed automatically.",
+  updatesEvidenceFile:"Release verification record",
+  updatesDownloadFile:"Download in browser",
+  updatesVerifySet:"Verify package + records",
+  updatesSetPassed:"Selected package and both records match official metadata; not a publisher signature.",
+  updatesSetNotice:"Keep the selected package, SHA256SUMS.txt and RELEASE_BUILD.json in one folder. Verify all three against the current official digests.",
+  updatesSetUnavailable:"Three-file verification requires a supported alpha release and official digests for both records and the selected package. Individual verification remains available for files with a digest.",
   offlineReleaseTitle:"Offline package verification",
   offlineReleaseChoose:"Choose package",
   offlineReleaseNotice:"Place the exact release package, SHA256SUMS.txt and RELEASE_BUILD.json together in one folder. Select the package to compare its hash and the two records without connecting to the internet.",
@@ -241,6 +250,15 @@ export const en = {
 } as const;
 export type TextKey = keyof typeof en;
 export const zh: Record<TextKey, string> = {
+  updatesInvalidResult:"发行核验未返回有效结果，未记录成功。",
+  updatesVerificationScope:"核验结果仅针对当时选择的文件；替换或移动文件后请重新核验。",
+  updatesMetadataNotice:"官方元数据有效期为 15 分钟。下载按钮打开浏览器，不会自动安装。",
+  updatesEvidenceFile:"发行校验记录",
+  updatesDownloadFile:"在浏览器下载",
+  updatesVerifySet:"核验安装包及记录",
+  updatesSetPassed:"所选安装包及两份记录均与官方元数据一致；不代表发布者签名。",
+  updatesSetNotice:"将所选安装包、SHA256SUMS.txt 和 RELEASE_BUILD.json 放在同一文件夹，一次核验三份文件与当前官方哈希。",
+  updatesSetUnavailable:"三文件核验需要受支持的 Alpha 发行记录，以及安装包和两份记录的官方哈希；已有哈希的文件仍可单独核验。",
   offlineReleaseTitle:"离线安装包核验",
   offlineReleaseChoose:"选择安装包",
   offlineReleaseNotice:"将原始发行包、SHA256SUMS.txt 和 RELEASE_BUILD.json 放在同一文件夹。选择发行包后离线核对其哈希与两份记录。",

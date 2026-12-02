@@ -16,7 +16,12 @@ struct RemoteAsset{name:String,state:String,size:u64,#[serde(default)]digest:Opt
 #[derive(Debug,Clone,Serialize,PartialEq,Eq)]
 pub struct Asset{pub name:String,pub size:u64,pub sha256:Option<String>}
 #[derive(Debug,Clone,Serialize,PartialEq,Eq)]
-pub struct Candidate{pub tag:String,pub prerelease:bool,pub assets:Vec<Asset>}
+pub struct Candidate{pub tag:String,pub prerelease:bool,pub assets:Vec<Asset>,pub evidence:Vec<Asset>}
+impl Candidate{
+    pub fn published_asset(&self,name:&str)->Option<&Asset>{
+        self.assets.iter().chain(&self.evidence).find(|a|a.name==name)
+    }
+}
 #[derive(Debug,Clone,Serialize,PartialEq,Eq)]
 pub struct Report{pub installed_tag:Option<String>,pub build_commit:Option<String>,pub status:String,pub candidate:Option<Candidate>,pub include_previews:bool}
 pub fn version(tag:&str)->Option<Version>{
@@ -51,7 +56,8 @@ pub fn check_archive(path:&std::path::Path,asset:&Asset)->Result<bool,String>{
     let meta=std::fs::symlink_metadata(path).map_err(|_|"Cannot inspect selected archive")?;
     if !meta.file_type().is_file()||meta.len()!=asset.size{return Err("Archive size or file type does not match metadata".into());}
     let mut file=std::fs::File::open(path).map_err(|_|"Cannot open selected archive")?;
-    if !file.metadata().map_err(|_|"Cannot read archive metadata")?.is_file(){return Err("Selected archive is not a regular file".into());}
+    let opened=file.metadata().map_err(|_|"Cannot read archive metadata")?;
+    if !opened.is_file()||opened.len()!=asset.size{return Err("Selected archive type or size changed".into());}
     let mut left=asset.size;let mut hash=Sha256::new();let mut chunk=vec![0u8;64*1024];let start=Instant::now();
     while left>0{
         if start.elapsed()>Duration::from_secs(60){return Err("Archive verification timed out".into());}
@@ -67,6 +73,23 @@ pub fn check_archive(path:&std::path::Path,asset:&Asset)->Result<bool,String>{
 pub fn release_page(tag:&str)->Result<String,String>{
     version(tag).ok_or("Invalid published release tag")?;
     Ok(format!("{RELEASES_PAGE}/tag/{tag}"))
+}
+/// Construct a browser download link for a fixed desktop package or evidence
+/// filename, never a caller-provided URL, API redirect, or executable path.
+pub fn asset_page(tag:&str,name:&str)->Result<String,String>{
+    version(tag).ok_or("Invalid published release tag")?;
+    let allowed=["Windows-x64.zip","Windows-x64-Setup.exe","macOS-arm64.tar.gz","macOS-arm64.dmg","Linux-x64.tar.gz","Linux-x64.deb"];
+    if !matches!(name,"SHA256SUMS.txt"|"RELEASE_BUILD.json")&&!allowed.iter().any(|suffix|name==format!("{}{tag}-{suffix}",package_prefix(tag))){
+        return Err("Invalid published release asset name".into());
+    }
+    Ok(format!("{RELEASES_PAGE}/download/{tag}/{name}"))
+}
+fn unique_asset(rows:&[RemoteAsset],name:&str,max:u64)->Option<Asset>{
+    // Reject ambiguity even if a duplicate has a different upload state.
+    let mut matching=rows.iter().filter(|a|a.name==name);
+    let a=matching.next()?;
+    if matching.next().is_some()||a.state!="uploaded"||a.size==0||a.size>max{return None;}
+    Some(Asset{name:a.name.clone(),size:a.size,sha256:digest(a.digest.as_deref())})
 }
 pub fn select(json:&[u8],installed:Option<&str>,commit:Option<&str>,platform:&str,arch:&str,include_previews:bool)->Result<Report,String>{
     if json.len()>1024*1024{return Err("Release metadata exceeds limit".into());}
@@ -84,11 +107,11 @@ pub fn select(json:&[u8],installed:Option<&str>,commit:Option<&str>,platform:&st
         let mut assets=Vec::new();
         for suffix in suffixes{
             let expected=format!("{}{}-{suffix}",package_prefix(&row.tag_name),row.tag_name);
-            let mut matching=row.assets.iter().filter(|a|a.name==expected&&a.state=="uploaded"&&a.size>0&&a.size<=1024*1024*1024);
-            if let Some(a)=matching.next(){if matching.next().is_none(){assets.push(Asset{name:a.name.clone(),size:a.size,sha256:digest(a.digest.as_deref())});}}
+            if let Some(a)=unique_asset(&row.assets,&expected,1024*1024*1024){assets.push(a);}
         }
         if assets.is_empty(){continue;}
-        if best.as_ref().is_none_or(|(old,_)|v>*old){best=Some((v,Candidate{tag:row.tag_name,prerelease:row.prerelease,assets}));}
+        let evidence=["SHA256SUMS.txt","RELEASE_BUILD.json"].iter().filter_map(|name|unique_asset(&row.assets,name,32*1024)).collect();
+        if best.as_ref().is_none_or(|(old,_)|v>*old){best=Some((v,Candidate{tag:row.tag_name,prerelease:row.prerelease,assets,evidence}));}
     }
     if let Some((v,candidate))=best{
         report.status=match installed.and_then(version){None=>"development",Some(current) if v>current=>"update_available",Some(current) if v==current=>"up_to_date",Some(_)=>"installed_newer"}.into();
@@ -124,6 +147,29 @@ pub fn select(json:&[u8],installed:Option<&str>,commit:Option<&str>,platform:&st
         let legacy=br#"[{"tag_name":"v0.1.0-alpha.2","draft":false,"prerelease":true,"assets":[{"name":"Remote-EX-v0.1.0-alpha.2-Linux-x64.deb","state":"uploaded","size":1}]}]"#;
         assert_eq!(select(legacy,None,None,"linux","x86_64",true).unwrap().candidate.unwrap().assets[0].name,"Remote-EX-v0.1.0-alpha.2-Linux-x64.deb");
         assert_eq!(RELEASES_API,"https://api.github.com/repos/xzcode/ex-remote/releases?per_page=20");
+    }
+    #[test]fn official_asset_links_and_evidence_are_exact(){
+        let tag="v0.1.0-alpha.3";let name="EX-Remote-v0.1.0-alpha.3-Linux-x64.deb";
+        let data=serde_json::to_vec(&serde_json::json!([{"tag_name":tag,"draft":false,"prerelease":true,"assets":[
+            {"name":name,"state":"uploaded","size":12,"digest":format!("sha256:{}","ab".repeat(32))},
+            {"name":"SHA256SUMS.txt","state":"uploaded","size":735,"digest":format!("sha256:{}","cd".repeat(32))},
+            {"name":"RELEASE_BUILD.json","state":"uploaded","size":2035,"digest":format!("sha256:{}","ef".repeat(32))},
+            {"name":"../bad.exe","state":"uploaded","size":1,"browser_download_url":"https://evil.invalid/"}
+        ]}])).unwrap();
+        let c=select(&data,None,None,"linux","x86_64",true).unwrap().candidate.unwrap();
+        assert_eq!(c.assets.len(),1);assert_eq!(c.evidence.len(),2);
+        assert!(c.published_asset("../bad.exe").is_none());
+        assert_eq!(asset_page(tag,name).unwrap(),format!("{RELEASES_PAGE}/download/{tag}/{name}"));
+        assert_eq!(asset_page(tag,"SHA256SUMS.txt").unwrap(),format!("{RELEASES_PAGE}/download/{tag}/SHA256SUMS.txt"));
+        assert!(asset_page(tag,"Remote-EX-v0.1.0-alpha.3-Linux-x64.deb").is_err());
+        assert!(asset_page(tag,"../bad.exe").is_err());assert!(asset_page(tag,"SHA256SUMS.txt?x").is_err());
+        assert!(asset_page("v0.1.0-alpha.2","Remote-EX-v0.1.0-alpha.2-Linux-x64.deb").is_ok());
+        let mut malformed:serde_json::Value=serde_json::from_slice(&data).unwrap();
+        let rows=malformed[0]["assets"].as_array_mut().unwrap();
+        let mut duplicate=rows[1].clone();duplicate["state"]="new".into();rows.push(duplicate);
+        rows[2]["size"]=32769.into();
+        let c=select(&serde_json::to_vec(&malformed).unwrap(),None,None,"linux","x86_64",true).unwrap().candidate.unwrap();
+        assert!(c.evidence.is_empty());
     }
     #[test]fn semantic_order_and_exact_assets(){
         let x=select(&rows(),Some("v0.1.0-alpha.2"),None,"windows","x86_64",true).unwrap();

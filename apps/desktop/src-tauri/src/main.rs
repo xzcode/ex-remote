@@ -33,6 +33,8 @@ fn main() {
             update::open_help,
             update::open_release,
             update::verify_release_archive,
+            update::open_release_asset,
+            update::verify_release_set,
             update::verify_offline_release,
             viewer_locale::set_viewer_locale,
             viewer_locale::set_viewer_theme,
