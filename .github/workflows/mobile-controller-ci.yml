@@ -26,6 +26,7 @@ on:
       - 'scripts/configure-ios-controller.py'
       - 'scripts/ci/mobile-android-runtime.sh'
       - 'scripts/ci/test-android-routed.mjs'
+      - 'scripts/ci/prepare-android-route-host.sh'
       - 'apps/web/wss-test-support.mjs'
       - 'crates/media/**'
       - 'servers/signaling/**'
@@ -168,11 +169,13 @@ jobs:
     # Never rebuild the APK under test or use artifacts from another run.
     needs: android
     runs-on: ubuntu-24.04
-    timeout-minutes: 50
+    timeout-minutes: 70
     strategy:
       fail-fast: false
       matrix:
         include:
+          - api: 26
+            expectation: native
           - api: 26
             expectation: native
             route_fixture: true
@@ -188,7 +191,7 @@ jobs:
             expectation: legacy
           - api: modern
             expectation: supported
-    name: Android runtime API ${{ matrix.api }} (${{ matrix.expectation }})
+    name: Android runtime API ${{ matrix.api }} (${{ matrix.route_fixture && 'routed' || matrix.expectation }})
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -217,14 +220,25 @@ jobs:
           cd apps/mobile/android/app/build/outputs/apk/debug
           sha256sum -c SHA256SUMS.txt
           python3 -c 'import json,os; d=json.load(open("ANDROID_BUILD.json")); assert d["commit"]==os.environ["GITHUB_SHA"] and d["min_sdk"]==26'
-      - name: Build isolated desktop synthetic media host
+      - name: Provision isolated GStreamer runtime and WebRTC development interface
         if: matrix.route_fixture == true
         timeout-minutes: 25
+        run: bash scripts/ci/prepare-android-route-host.sh
+      - name: Build isolated desktop synthetic media host
+        if: matrix.route_fixture == true
+        timeout-minutes: 20
+        env:
+          CARGO_PROFILE_DEV_DEBUG: '0'
+          CARGO_INCREMENTAL: '0'
         run: |
           test "$RUNNER_ENVIRONMENT" = github-hosted
-          sudo apt-get install -y pkg-config openssl libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev libgstreamer-plugins-bad1.0-dev gstreamer1.0-tools gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-nice
           cargo build -p remote-ex-rendezvous
           cargo build --manifest-path crates/media/Cargo.toml --no-default-features --features ci-browser-control --bin browser_control_fixture
+          # No system capture/input features were selected. Confirm linked
+          # dependencies resolve before allocating the disposable emulator.
+          ldd crates/media/target/debug/browser_control_fixture > "$RUNNER_TEMP/rex-android-route-ldd.txt"
+          cat "$RUNNER_TEMP/rex-android-route-ldd.txt"
+          ! grep -F 'not found' "$RUNNER_TEMP/rex-android-route-ldd.txt"
       - name: Android actual native identity or WebView runtime on disposable emulator
         timeout-minutes: 25
         env:
