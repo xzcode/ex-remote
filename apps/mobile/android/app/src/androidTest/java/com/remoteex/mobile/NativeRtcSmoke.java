@@ -58,6 +58,19 @@ final class NativeRtcSmoke {
         VideoFrame f=new VideoFrame(buf,0,System.nanoTime());
         try{src.getCapturerObserver().onFrameCaptured(f);}finally{f.release();}
     }
+    private static String videoCounters(RTCStatsReport report,String type){
+        StringBuilder out=new StringBuilder();
+        for(RTCStats stats:report.getStatsMap().values()){
+            Map<String,Object> row=stats.getMembers();
+            if(!type.equals(stats.getType())||!"video".equals(row.get("kind"))&&!"video".equals(row.get("mediaType")))continue;
+            for(String name:new String[]{"framesEncoded","framesDecoded","framesReceived","frameWidth","frameHeight","packetsSent","packetsReceived","bytesSent","bytesReceived"}){
+                Object value=row.get(name);
+                if(value instanceof Number)out.append(name).append(':').append(((Number)value).longValue()).append(',');
+            }
+            break;
+        }
+        return out.length()==0?"none":out.toString();
+    }
     private static byte[] hex(String text){
         byte[] b=new byte[text.length()/2];for(int i=0;i<b.length;i++)b[i]=(byte)Integer.parseInt(text.substring(i*2,i*2+2),16);return b;
     }
@@ -67,17 +80,22 @@ final class NativeRtcSmoke {
         PeerConnectionFactory factory=PeerConnectionFactory.builder().setOptions(opts)
             .setVideoEncoderFactory(new SoftwareVideoEncoderFactory()).setVideoDecoderFactory(new SoftwareVideoDecoderFactory()).createPeerConnectionFactory();
         PeerConnection a=null,b=null;VideoSource source=null;VideoTrack tx=null,rx=null;DataChannel da=null,db=null;
-        final AtomicReference<EglBase> egl=new AtomicReference<>();final AtomicReference<SurfaceViewRenderer> surface=new AtomicReference<>();
-        final AtomicBoolean firstRendered=new AtomicBoolean(),dark=new AtomicBoolean(),light=new AtomicBoolean();
+        final AtomicReference<NativeVideoView> surface=new AtomicReference<>();
+        final AtomicReference<VideoSink> renderer=new AtomicReference<>();
+        final AtomicBoolean dark=new AtomicBoolean(),light=new AtomicBoolean(),renderError=new AtomicBoolean();
+        final AtomicInteger received=new AtomicInteger(),drawn=new AtomicInteger(),wrongSize=new AtomicInteger();
+        final AtomicReference<String> dimensions=new AtomicReference<>("none");
+        final Map<Long,Integer> levels=new ConcurrentHashMap<>();
         VideoSink sink=null;
         try{
             instrumentation.runOnMainSync(()->{
-                EglBase e=EglBase.create();egl.set(e);
-                SurfaceViewRenderer v=new SurfaceViewRenderer(activity);surface.set(v);v.init(e.getEglBaseContext(),new RendererCommon.RendererEvents(){
-                    public void onFirstFrameRendered(){firstRendered.set(true);}
-                    public void onFrameResolutionChanged(int w,int h,int r){}
-                });
+                NativeVideoView v=new NativeVideoView(activity);surface.set(v);
                 FrameLayout panel=new FrameLayout(activity);panel.addView(v,new FrameLayout.LayoutParams(-1,-1));activity.setContentView(panel);
+                renderer.set(v.start(timestamp->{
+                    drawn.incrementAndGet();
+                    Integer level=levels.remove(timestamp);
+                    if(level!=null){if(level<80)dark.set(true);if(level>160)light.set(true);}
+                },()->renderError.set(true)));
             });
             PeerConnection.RTCConfiguration config=new PeerConnection.RTCConfiguration(Collections.emptyList());
             config.sdpSemantics=PeerConnection.SdpSemantics.UNIFIED_PLAN;config.bundlePolicy=PeerConnection.BundlePolicy.MAXBUNDLE;
@@ -85,7 +103,12 @@ final class NativeRtcSmoke {
             a=factory.createPeerConnection(config,oa);b=factory.createPeerConnection(config,ob);
             require(a!=null&&b!=null,"Native PeerConnection creation failed");
             a.setAudioRecording(false);a.setAudioPlayout(false);b.setAudioRecording(false);b.setAudioPlayout(false);
-            source=factory.createVideoSource(false);tx=factory.createVideoTrack("fixture-video",source);
+            // Match the real desktop's fixed 960x540/10fps screen profile.
+            // Camera adaptation may downscale the fixture even though the
+            // desktop host sends an exact fixed canvas.
+            source=factory.createVideoSource(true);
+            source.adaptOutputFormat(960,540,10);
+            tx=factory.createVideoTrack("fixture-video",source);
             RtpTransceiver transceiver=a.addTransceiver(tx,new RtpTransceiver.RtpTransceiverInit(RtpTransceiver.RtpTransceiverDirection.SEND_ONLY));
             List<RtpCapabilities.CodecCapability> vp8=new ArrayList<>();
             for(RtpCapabilities.CodecCapability codec:factory.getRtpSenderCapabilities(MediaStreamTrack.MediaType.MEDIA_TYPE_VIDEO).codecs)
@@ -109,6 +132,14 @@ final class NativeRtcSmoke {
             Sdp createAnswer=new Sdp();b.createAnswer(createAnswer,new MediaConstraints());SessionDescription answer=get(createAnswer.created);
             require(answer.description.contains("a=recvonly")&&!answer.description.contains("a=sendrecv"),"Invalid receiver answer");
             apply(b,answer,true);apply(a,answer,false);
+            RtpSender sender=transceiver.getSender();
+            RtpParameters parameters=sender.getParameters();
+            require(parameters.encodings.size()==1,"Unexpected fixture sender encoding");
+            parameters.degradationPreference=RtpParameters.DegradationPreference.MAINTAIN_RESOLUTION;
+            RtpParameters.Encoding encoding=parameters.encodings.get(0);
+            encoding.scaleResolutionDownBy=1.0;encoding.maxFramerate=10;encoding.maxBitrateBps=1500000;
+            require(sender.setParameters(parameters),"Compat sender resolution configuration refused");
+            require(a.setBitrate(500000,1500000,2000000),"Compat sender bitrate configuration refused");
             require(oa.gathering.await(18,TimeUnit.SECONDS)&&ob.gathering.await(18,TimeUnit.SECONDS),"Native ICE gather timeout");
             require(!oa.items.isEmpty()&&!ob.items.isEmpty(),"Native local ICE empty");
             synchronized(oa.items){for(IceCandidate c:oa.items)require(b.addIceCandidate(c),"Receiver rejected local fixture candidate");}
@@ -130,19 +161,35 @@ final class NativeRtcSmoke {
                 }SystemClock.sleep(200);
             }
             require(connected,"Actual native DTLS certificate evidence unavailable");
+            android.util.Log.i("RemoteEXOfflineSmoke","stage=native_dtls_verified");
             sink=f->{
-                if(f.getRotatedWidth()!=960||f.getRotatedHeight()!=540)return;
+                received.incrementAndGet();
+                dimensions.set(f.getRotatedWidth()+"x"+f.getRotatedHeight());
+                if(f.getRotatedWidth()!=960||f.getRotatedHeight()!=540||f.getRotation()!=0){wrongSize.incrementAndGet();return;}
                 VideoFrame.I420Buffer i=f.getBuffer().toI420();
-                if(i!=null){try{int y=i.getDataY().get(0)&255;if(y<80)dark.set(true);if(y>160)light.set(true);}finally{i.release();}}
-                SurfaceViewRenderer v=surface.get();if(v!=null)v.onFrame(f);
+                if(i==null)return;
+                try{
+                    // Correlate the actual decoded luma with the timestamp
+                    // acknowledged by the real Android Canvas draw callback.
+                    // Do not log pixels, frames, SDP, keys or addresses.
+                    if(levels.size()<256)levels.put(f.getTimestampNs(),i.getDataY().get(0)&255);
+                }finally{i.release();}
+                VideoSink v=renderer.get();if(v!=null)v.onFrame(f);
             };
             rx.addSink(sink);source.getCapturerObserver().onCapturerStarted(true);
-            deadline=SystemClock.elapsedRealtime()+12000;
+            deadline=SystemClock.elapsedRealtime()+20000;
             int sent=0;
-            while(SystemClock.elapsedRealtime()<deadline&&!(dark.get()&&light.get()&&firstRendered.get())){
-                frame(source,sent++<20?48:200);SystemClock.sleep(100);
+            while(SystemClock.elapsedRealtime()<deadline&&!(dark.get()&&light.get()&&drawn.get()>=2)&&!renderError.get()){
+                // Alternate both synthetic levels, including after bandwidth
+                // warm-up, instead of showing the dark level only at startup.
+                frame(source,(sent++/20)%2==0?48:200);SystemClock.sleep(100);
             }
-            require(dark.get()&&light.get()&&firstRendered.get(),"Actual native VP8 decode/render missing");
+            CompletableFuture<RTCStatsReport> outgoing=new CompletableFuture<>(),incoming=new CompletableFuture<>();
+            a.getStats(outgoing::complete);b.getStats(incoming::complete);
+            String stats=" tx="+videoCounters(get(outgoing),"outbound-rtp")+" rx="+videoCounters(get(incoming),"inbound-rtp");
+            String evidence="submitted="+sent+" received="+received.get()+" wrong_size="+wrongSize.get()+" last_size="+dimensions.get()+" drawn="+drawn.get()+" dark="+dark.get()+" light="+light.get()+" render_error="+renderError.get()+stats;
+            android.util.Log.i("RemoteEXOfflineSmoke","native_media "+evidence);
+            require(dark.get()&&light.get()&&drawn.get()>=2&&!renderError.get(),"Actual native VP8 decode/render missing: "+evidence);
             String sid=String.join("",Collections.nCopies(16,"07"));
             NativeInput input=new NativeInput(sid);
             byte[] move=input.move(1,2),key=input.key(4,true),release=input.release();
@@ -160,7 +207,7 @@ final class NativeRtcSmoke {
             if(db!=null){db.close();db.dispose();}
             if(a!=null){a.close();a.dispose();}if(b!=null){b.close();b.dispose();}
             if(tx!=null)tx.dispose();if(source!=null)source.dispose();factory.dispose();
-            instrumentation.runOnMainSync(()->{SurfaceViewRenderer v=surface.getAndSet(null);if(v!=null)v.release();EglBase e=egl.getAndSet(null);if(e!=null)e.release();});
+            instrumentation.runOnMainSync(()->{NativeVideoView v=surface.getAndSet(null);if(v!=null)v.stop();renderer.set(null);});
         }
     }
     private NativeRtcSmoke(){}

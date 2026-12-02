@@ -72,3 +72,22 @@ JNIEXPORT void JNICALL
 Java_com_remoteex_mobile_NativeSession_nativeStop(JNIEnv *env,jclass cls,jlong id){
     (void)env;(void)cls;rex_android_session_stop(id);
 }
+
+// Trusted decoded video only; direct plane buffers and exact bounded output.
+// This symbol is not a screen capture interface or a WebView bridge.
+#include "video_convert.h"
+JNIEXPORT jboolean JNICALL
+Java_com_remoteex_mobile_NativeVideoView_nativeConvert(JNIEnv *env,jclass cls,
+        jobject y,jint ys,jobject u,jint us,jobject v,jint vs,jintArray output){
+    (void)cls;
+    if(!y||!u||!v||!output||(*env)->GetArrayLength(env,output)!=REX_PIXELS)return JNI_FALSE;
+    jlong yn=(*env)->GetDirectBufferCapacity(env,y),un=(*env)->GetDirectBufferCapacity(env,u),vn=(*env)->GetDirectBufferCapacity(env,v);
+    if(yn<0||un<0||vn<0||yn>16777216||un>16777216||vn>16777216)return JNI_FALSE;
+    const uint8_t *yp=(*env)->GetDirectBufferAddress(env,y),*up=(*env)->GetDirectBufferAddress(env,u),*vp=(*env)->GetDirectBufferAddress(env,v);
+    if(!yp||!up||!vp)return JNI_FALSE;
+    jint *pixels=(*env)->GetIntArrayElements(env,output,NULL);
+    if(!pixels)return JNI_FALSE;
+    int ok=rex_i420_to_argb(yp,(size_t)yn,ys,up,(size_t)un,us,vp,(size_t)vn,vs,(int32_t*)pixels,REX_PIXELS);
+    (*env)->ReleaseIntArrayElements(env,output,pixels,ok?0:JNI_ABORT);
+    return ok?JNI_TRUE:JNI_FALSE;
+}

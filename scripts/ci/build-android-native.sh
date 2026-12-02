@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build only the fixed native identity adapter for the Android API-26 ABI set.
+# Build the reviewed native controller adapter for the Android API-26 ABI set.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 root="$PWD"
@@ -15,6 +15,10 @@ crate="$root/apps/mobile/android/native"
 out="$root/build/android-native"
 target_dir="$root/build/android-native-target"
 mkdir -p "$out"
+# Compile and execute the same converter used by the JNI decoder path.
+mkdir -p "$target_dir"
+cc -std=c11 -O2 -Wall -Wextra -Werror "$crate/video_convert_test.c" -o "$target_dir/video-convert-test"
+"$target_dir/video-convert-test"
 for pair in 'armeabi-v7a armv7-linux-androideabi armv7a-linux-androideabi' 'arm64-v8a aarch64-linux-android aarch64-linux-android' 'x86 i686-linux-android i686-linux-android' 'x86_64 x86_64-linux-android x86_64-linux-android'; do
     read -r abi target clang_target <<< "$pair"
     compiler="$tools/${clang_target}26-clang"
@@ -38,6 +42,7 @@ for pair in 'armeabi-v7a armv7-linux-androideabi armv7a-linux-androideabi' 'arm6
     "$tools/llvm-readelf" --dyn-syms --wide "$lib" > "$target_dir/$abi-symbols.txt"
     grep -Fq 'Java_com_remoteex_mobile_NativeIdentity_nativePublicInfo' "$target_dir/$abi-symbols.txt"
     grep -Fq 'Java_com_remoteex_mobile_NativeIdentity_nativeProbe' "$target_dir/$abi-symbols.txt"
+    grep -Fq 'Java_com_remoteex_mobile_NativeVideoView_nativeConvert' "$target_dir/$abi-symbols.txt"
     for symbol in nativeStart nativeSend nativePoll nativeStop; do
         grep -Fq "Java_com_remoteex_mobile_NativeSession_$symbol" "$target_dir/$abi-symbols.txt"
     done

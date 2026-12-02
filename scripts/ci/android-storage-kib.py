@@ -18,7 +18,7 @@ def available(text):
             raise ValueError("Unexpected internal storage device")
         if not all(re.fullmatch(r"[0-9]{1,15}", v) for v in (total, used, free)) or not re.fullmatch(r"[0-9]{1,3}%", percent):
             raise ValueError("Unexpected df capacity")
-        if not re.fullmatch(r"/data(?:/user/0)?", mount):
+        if not re.fullmatch(r"/data(?:/user/0|/local/tmp)?|/storage/emulated/0/Android/obb", mount):
             raise ValueError("Unexpected internal storage mount")
         t, u, a = map(int, (total, used, free))
         if not (0 <= a <= t and 0 <= u <= t and u+a <= t and t > 0 and int(percent[:-1]) <= 100):
@@ -34,13 +34,16 @@ def self_test():
     assert available(header + "/dev/block/dm-55 6082144 1193592 4746340 21% /data/user/0\n") == 4746340
     assert available(header + "/dev/block/dm-0 8000000 1000000 6000000 15% /data\r\n") == 6000000
     assert available(header + "/dev/block/dm-0 1000 1000 0 100% /data\n") == 0
+    # API 30 df /data returned this exact dm-device alias with ample free space.
+    assert available(header + "/dev/block/dm-5 6082144 192012 5747920 4% /storage/emulated/0/Android/obb\n") == 5747920
+    assert available(header + "/dev/block/dm-1 6082144 192012 5747920 4% /data/local/tmp\n") == 5747920
     for bad in ("", header, header + "tmpfs 100 10 90 10% /data\n", header + "/dev/block/dm-1 1000 10 990 1% /storage\n", header + "/dev/block/dm-1 1000 10 9999 1% /data\n", header + "/dev/block/dm-1 1000 10 990 1% /data\n/dev/block/dm-2 1000 10 990 1% /data/user/0\n"):
         try:
             available(bad)
         except ValueError:
             continue
         raise AssertionError("Accepted malformed or ambiguous capacity")
-    print("PASS Android storage parser: both observed /data/user/0 rows, /data, full disk and malformed/ambiguous rejection")
+    print("PASS Android storage parser: observed Android data aliases, /data, full disk and malformed/ambiguous rejection")
 
 if __name__ == "__main__":
     if sys.argv[1:] == ["--self-test"]:

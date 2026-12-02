@@ -38,9 +38,8 @@ public final class NativeControllerActivity extends Activity {
     private CheckBox control,relay;
     private TextView status;
     private Button connect,stop,input,next,keyboard,rightClick,scrollUp,scrollDown;
-    private SurfaceViewRenderer renderer;
-    private EglBase egl;
-    private boolean rendererInitialized,foreground,destroyed;
+    private NativeVideoView renderer;
+    private boolean foreground,destroyed;
     private AlertDialog reviewDialog;
     private Attempt current;
     private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
@@ -78,7 +77,7 @@ public final class NativeControllerActivity extends Activity {
         keyboard=button(R.string.native_controller_keyboard,v->{Attempt a=current;if(a!=null&&a.enabled&&!a.drag&&a.held.isEmpty()){a.lastPoint=null;keyDock.setVisibility(keyDock.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE);}});
         for(Button b:new Button[]{stop,input,next,keyboard})toolbar.addView(b,new LinearLayout.LayoutParams(0,-2,1));
         add(root,toolbar);
-        renderer=new SurfaceViewRenderer(this);renderer.setFocusable(true);renderer.setFocusableInTouchMode(true);
+        renderer=new NativeVideoView(this);renderer.setFocusable(true);renderer.setFocusableInTouchMode(true);
         renderer.setOnTouchListener((v,e)->current!=null&&current.touch(e));root.addView(renderer,new LinearLayout.LayoutParams(-1,0,1));
         renderer.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{if(current!=null&&current.drag&&(r-l!=or-ol||b-t!=ob-ot))current.disableInput();});
         keys=new LinearLayout(this);keys.setOrientation(LinearLayout.VERTICAL);
@@ -233,10 +232,6 @@ public final class NativeControllerActivity extends Activity {
             PeerConnectionFactory.initialize(PeerConnectionFactory.InitializationOptions.builder(NativeControllerActivity.this).createInitializationOptions());
             PeerConnectionFactory.Options opts=new PeerConnectionFactory.Options();opts.disableNetworkMonitor=true;
             factory=PeerConnectionFactory.builder().setOptions(opts).setVideoDecoderFactory(new SoftwareVideoDecoderFactory()).createPeerConnectionFactory();
-            egl=EglBase.create();renderer.init(egl.getEglBaseContext(),new RendererCommon.RendererEvents(){
-                public void onFirstFrameRendered(){if(renderAllowed){rendered=true;dispatch(()->{if(phase==LIVE)status.setText(allow?R.string.native_controller_connected:R.string.native_controller_readonly);});}}
-                public void onFrameResolutionChanged(int width,int height,int rotation){}
-            });rendererInitialized=true;renderer.setMirror(false);renderer.setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FIT);
             List<PeerConnection.IceServer> servers=new ArrayList<>();
             if(!config.isNull("stun")&&!force)servers.add(PeerConnection.IceServer.builder(config.getString("stun").replace("://",":")).createIceServer());
             if(!config.isNull("turn")){JSONObject t=config.getJSONObject("turn");servers.add(PeerConnection.IceServer.builder(t.getString("url").replace("://",":")).setUsername(t.getString("username")).setPassword(t.getString("password")).createIceServer());}
@@ -313,7 +308,7 @@ public final class NativeControllerActivity extends Activity {
         void send(byte[] bytes){require(dc!=null&&dc.state()==DataChannel.State.OPEN&&bytes.length<=1024&&dc.bufferedAmount()+bytes.length<=65536&&dc.send(new DataChannel.Buffer(ByteBuffer.wrap(bytes),true)));}
         void received(byte[] bytes){
             if(Arrays.equals(bytes,ACK)){
-                require(phase==STOPPING||phase==LIVE);clearInputLocal();renderAllowed=false;renderer.clearImage();phase=CLOSING;deadline=now()+8000;command(type("close"));return;
+                require(phase==STOPPING||phase==LIVE);clearInputLocal();renderAllowed=false;renderer.stop();phase=CLOSING;deadline=now()+8000;command(type("close"));return;
             }
             if(phase==WAIT_ACK&&Arrays.equals(bytes,READY_ACK)){
                 require(!hostAck);hostAck=true;if(allow)activateVideo();return;
@@ -327,18 +322,21 @@ public final class NativeControllerActivity extends Activity {
         void activateVideo(){
             require(video!=null&&hostAck&&(allow||gotLayout));send(HEARTBEAT);lastHeartbeat=now();
             phase=LIVE;liveAt=now();deadline=liveAt+30000;renderAllowed=true;
-            sink=frame->{
-                if(!renderAllowed)return;
-                if(frame.getRotation()!=0||frame.getRotatedWidth()!=960||frame.getRotatedHeight()!=540){dispatch(()->fail());return;}
-                frameAt=now();renderer.onFrame(frame);
-            };
+            sink=renderer.start(timestamp->{
+                if(!active()||!renderAllowed||phase!=LIVE)return;
+                frameAt=now();
+                if(!rendered){
+                    rendered=true;
+                    status.setText(allow?R.string.native_controller_connected:R.string.native_controller_readonly);
+                }
+            },this::fail);
             video.addSink(sink);status.setText(R.string.native_controller_wait_video);
             next.setEnabled(!allow&&count>1);input.setEnabled(false);
         }
         void requestStop(){
             if(!active()||phase==CLOSING||phase==STOPPING)return;
             if(phase!=LIVE){end(R.string.native_controller_disconnected,true);return;}
-            try{disableInput();if(!active())return;renderAllowed=false;renderer.clearImage();send(STOP);phase=STOPPING;deadline=now()+4000;stop.setEnabled(false);input.setEnabled(false);next.setEnabled(false);}
+            try{disableInput();if(!active())return;renderAllowed=false;renderer.stop();send(STOP);phase=STOPPING;deadline=now()+4000;stop.setEnabled(false);input.setEnabled(false);next.setEnabled(false);}
             catch(RuntimeException e){fail();}
         }
         void toggleInput(){
@@ -381,15 +379,13 @@ public final class NativeControllerActivity extends Activity {
         }
         void switchView(){if(!allow&&phase==LIVE&&count>1&&now()-lastSwitch>=500){lastSwitch=now();try{send(NEXT);}catch(RuntimeException e){fail();}}}
         void end(int message,boolean cancel){
-            if(ended)return;ended=true;renderAllowed=false;disableInput();
+            if(ended)return;ended=true;renderAllowed=false;renderer.stop();disableInput();
             if(cancel&&dc!=null&&phase==LIVE)try{send(STOP);}catch(RuntimeException ignored){}
             route.stop();
             if(video!=null&&sink!=null)try{video.removeSink(sink);}catch(RuntimeException ignored){}
             if(dc!=null){try{dc.unregisterObserver();dc.close();dc.dispose();}catch(RuntimeException ignored){}dc=null;}
             if(pc!=null){try{pc.close();pc.dispose();}catch(RuntimeException ignored){}pc=null;}
             if(factory!=null){try{factory.dispose();}catch(RuntimeException ignored){}factory=null;}
-            if(rendererInitialized){try{renderer.clearImage();renderer.release();}catch(RuntimeException ignored){}rendererInitialized=false;}
-            if(egl!=null){try{egl.release();}catch(RuntimeException ignored){}egl=null;}
             if(current==this){current=null;showSetup(message);}
         }
     }

@@ -229,6 +229,7 @@ public final class OfflineSmoke extends Instrumentation {
         require(!first.deviceId.equals(next.deviceId),"Native identity not regenerated after explicit deletion");
         vault.delete(true);
         require(vault.read()==null,"Native test slot not empty");
+        progress("native_identity_vault_verified");
         Activity home=launch();
         try {
             require(web(home)==null,"Native launcher constructed WebView");
@@ -241,6 +242,7 @@ public final class OfflineSmoke extends Instrumentation {
         try{
             require(web(nativeViewer)==null,"Native controller constructed WebView");
             require(main(()->findRetry(nativeViewer.findViewById(android.R.id.content),nativeViewer.getString(R.string.native_controller_connect))!=null),"Native controller setup unavailable");
+            progress("native_controller_entry_verified");
             NativeRtcSmoke.run(nativeViewer,this);
             progress("native_media_verified");
         }finally{main(()->{nativeViewer.finish();return null;});}

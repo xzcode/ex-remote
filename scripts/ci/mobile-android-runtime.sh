@@ -258,7 +258,7 @@ needed_kib=$(( (apk_bytes*8+1023)/1024 + 512*1024 ))
 storage_end=$((SECONDS+60))
 storage_ok=0
 while ((SECONDS<storage_end)); do
-    storage="$(adb_run 10s shell df -k /data 2>/dev/null | tr -d '\r' || true)"
+    storage="$(adb_run 10s shell df -k /data/local/tmp 2>/dev/null | tr -d '\r' || true)"
     free_kib="$(printf '%s\n' "$storage" | python3 scripts/ci/android-storage-kib.py 2>/dev/null || true)"
     if [[ "$free_kib" =~ ^[0-9]+$ ]]; then
         printf 'REMOTE EX ANDROID DATA AVAILABLE: %s KiB (required %s)\n' "$free_kib" "$needed_kib"
@@ -272,7 +272,7 @@ while ((SECONDS<storage_end)); do
     sleep 3
 done
 if [[ "$storage_ok" != 1 ]]; then
-    adb_run 10s shell df -k /data || true
+    adb_run 10s shell df -k /data/local/tmp || true
     echo "Package service or internal storage is not ready"
     exit 1
 fi

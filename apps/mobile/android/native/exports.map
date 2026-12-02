@@ -6,5 +6,6 @@
     Java_com_remoteex_mobile_NativeSession_nativeSend;
     Java_com_remoteex_mobile_NativeSession_nativePoll;
     Java_com_remoteex_mobile_NativeSession_nativeStop;
+    Java_com_remoteex_mobile_NativeVideoView_nativeConvert;
   local: *;
 };
