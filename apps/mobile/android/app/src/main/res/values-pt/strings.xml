@@ -5,4 +5,20 @@
     <string name="retry_controller">Tentar novamente</string>
     <string name="webview_unavailable">Não foi possível iniciar o WebView do sistema. Ative ou atualize Android System WebView ou Chrome pelo canal oficial de atualização do dispositivo.</string>
     <string name="load_failed">Não foi possível carregar a página do controlador integrado. Tente novamente.</string>
+    <string name="native_identity_entry">Identidade nativa do dispositivo</string>
+    <string name="native_identity_title">Identidade nativa · prévia</string>
+    <string name="native_identity_notice">Independente do WebView. Identidade local distinta; vídeo e controlo nativos ainda indisponíveis. Identidade do navegador inalterada.</string>
+    <string name="native_identity_checking">A verificar identidade nativa…</string>
+    <string name="native_identity_empty">Sem identidade nativa</string>
+    <string name="native_identity_ready">Identidade nativa verificada</string>
+    <string name="native_identity_unavailable">Biblioteca criptográfica nativa indisponível. Utilize uma versão compatível.</string>
+    <string name="native_identity_error">Não foi possível verificar a identidade. Atualize ou elimine explicitamente o registo nativo. Não foi regenerada.</string>
+    <string name="native_identity_create">Criar identidade nativa</string>
+    <string name="native_identity_delete">Eliminar identidade nativa</string>
+    <string name="native_identity_create_confirm">Criar uma identidade local? Sem registo no servidor nem substituição da identidade do navegador.</string>
+    <string name="native_identity_delete_confirm">Eliminar definitivamente apenas a identidade nativa? Um novo registo requer revisão. Identidade do navegador preservada.</string>
+    <string name="native_identity_refresh">Atualizar</string>
+    <string name="native_identity_back">Voltar ao controlador</string>
+    <string name="native_identity_device_id">ID do dispositivo</string>
+    <string name="native_identity_public_key">Chave pública</string>
 </resources>

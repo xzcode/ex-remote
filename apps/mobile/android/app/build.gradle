@@ -7,6 +7,7 @@ android {
     defaultConfig {
         applicationId 'com.remoteex.mobile'
         minSdk 26
+        ndk { abiFilters 'armeabi-v7a', 'arm64-v8a', 'x86', 'x86_64' }
         targetSdk 35
         versionCode 1
         versionName '0.1.0-alpha.1-mobile'
@@ -14,6 +15,10 @@ android {
     }
     sourceSets {
         main.assets.srcDirs = ['../../../../build/mobile-assets']
+        main.jniLibs.srcDirs = ['../../../../build/android-native']
+    }
+    packaging {
+        jniLibs { keepDebugSymbols += ['**/libremote_ex_android.so'] }
     }
     buildTypes {
         release { minifyEnabled false }
@@ -25,6 +30,12 @@ android {
 }
 tasks.named("preBuild").configure {
     doFirst {
+        ['armeabi-v7a','arm64-v8a','x86','x86_64'].each { abi ->
+            if (!file("../../../../build/android-native/$abi/libremote_ex_android.so").isFile()) {
+                throw new GradleException("Build the reviewed Android native ABI libraries before packaging")
+            }
+        }
+
         if (!file('../../../../build/mobile-assets/pkg/noise_bg.wasm').isFile()) {
             throw new GradleException("Stage the reviewed mobile WASM assets before building")
         }

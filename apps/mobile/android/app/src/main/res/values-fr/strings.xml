@@ -5,4 +5,20 @@
     <string name="retry_controller">Réessayer</string>
     <string name="webview_unavailable">Le WebView système n’a pas pu démarrer. Activez ou mettez à jour Android System WebView ou Chrome via le canal officiel de votre appareil.</string>
     <string name="load_failed">La page intégrée du contrôleur n’a pas pu être chargée. Réessayez.</string>
+    <string name="native_identity_entry">Identité native de l’appareil</string>
+    <string name="native_identity_title">Identité native · aperçu</string>
+    <string name="native_identity_notice">Indépendant de WebView. Identité locale distincte ; vidéo et contrôle natifs non disponibles. Identité du navigateur inchangée.</string>
+    <string name="native_identity_checking">Vérification de l’identité native…</string>
+    <string name="native_identity_empty">Aucune identité native</string>
+    <string name="native_identity_ready">Identité native vérifiée</string>
+    <string name="native_identity_unavailable">Bibliothèque cryptographique native indisponible. Utilisez une version compatible.</string>
+    <string name="native_identity_error">Identité non vérifiée. Actualisez ou supprimez explicitement l’enregistrement natif. Aucune recréation automatique.</string>
+    <string name="native_identity_create">Créer une identité native</string>
+    <string name="native_identity_delete">Supprimer l’identité native</string>
+    <string name="native_identity_create_confirm">Créer une identité locale ? Aucun enregistrement serveur ni remplacement de l’identité du navigateur.</string>
+    <string name="native_identity_delete_confirm">Supprimer définitivement uniquement l’identité native ? Une nouvelle inscription exigera une vérification. Identité du navigateur conservée.</string>
+    <string name="native_identity_refresh">Actualiser</string>
+    <string name="native_identity_back">Retour au contrôleur</string>
+    <string name="native_identity_device_id">ID de l’appareil</string>
+    <string name="native_identity_public_key">Clé publique</string>
 </resources>

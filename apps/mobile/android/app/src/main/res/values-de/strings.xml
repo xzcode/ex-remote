@@ -5,4 +5,20 @@
     <string name="retry_controller">Erneut versuchen</string>
     <string name="webview_unavailable">System-WebView konnte nicht gestartet werden. Aktivieren oder aktualisieren Sie Android System WebView oder Chrome über den offiziellen Update-Kanal Ihres Geräts.</string>
     <string name="load_failed">Die integrierte Controller-Seite konnte nicht geladen werden. Versuchen Sie es erneut.</string>
+    <string name="native_identity_entry">Native Geräteidentität</string>
+    <string name="native_identity_title">Native Identität · Vorschau</string>
+    <string name="native_identity_notice">Unabhängig von WebView. Eigene lokale Identität; native Fernanzeige und Steuerung noch nicht verfügbar. Browseridentität bleibt unverändert.</string>
+    <string name="native_identity_checking">Native Identität wird geprüft…</string>
+    <string name="native_identity_empty">Keine native Identität</string>
+    <string name="native_identity_ready">Native Identität verifiziert</string>
+    <string name="native_identity_unavailable">Native Kryptobibliothek nicht verfügbar. Kompatiblen Build verwenden.</string>
+    <string name="native_identity_error">Identität konnte nicht geprüft werden. Aktualisieren oder nativen Eintrag ausdrücklich löschen. Keine automatische Neuerstellung.</string>
+    <string name="native_identity_create">Native Identität erstellen</string>
+    <string name="native_identity_delete">Native Identität löschen</string>
+    <string name="native_identity_create_confirm">Neue lokale Identität erstellen? Keine Serverregistrierung und kein Ersatz der Browseridentität.</string>
+    <string name="native_identity_delete_confirm">Nur die native lokale Identität dauerhaft löschen? Erneute Registrierung erfordert neue Prüfung. Browseridentität bleibt.</string>
+    <string name="native_identity_refresh">Aktualisieren</string>
+    <string name="native_identity_back">Zur Steuerung</string>
+    <string name="native_identity_device_id">Geräte-ID</string>
+    <string name="native_identity_public_key">Öffentlicher Schlüssel</string>
 </resources>

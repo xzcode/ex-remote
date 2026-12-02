@@ -7,7 +7,15 @@ on:
       - 'scripts/ci/check-brand.py'
       - 'apps/mobile/**'
       - 'apps/web/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'crates/protocol/**'
       - 'crates/security/**'
+      - 'crates/rendezvous-client/**'
+      - 'crates/rendezvous-protocol/**'
+      - 'crates/signaling/**'
+      - 'scripts/ci/build-android-native.sh'
+      - 'scripts/ci/check-android-native.py'
       - 'scripts/stage-mobile-client.mjs'
       - 'scripts/test-mobile-stage.mjs'
       - 'scripts/ci/test-native-mobile-locales.py'
@@ -27,7 +35,33 @@ concurrency:
   group: mobile-controller-${{ github.ref }}
   cancel-in-progress: false
 jobs:
+  android_native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v4
+        with:
+          cmdline-tools-version: '12266719'
+          packages: 'ndk;27.2.12479018'
+          log-accepted-android-sdk-licenses: 'false'
+      - name: Native identity host tests and API 26 ABI builds
+        run: |
+          cargo test --manifest-path apps/mobile/android/native/Cargo.toml --lib
+          bash scripts/ci/build-android-native.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: EX-Remote-Android-native-identity-libraries
+          path: build/android-native/
+          if-no-files-found: error
+          retention-days: 14
+
   android:
+    needs: android_native
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -74,6 +108,10 @@ jobs:
           cmdline-tools-version: '12266719'
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
           log-accepted-android-sdk-licenses: 'false'
+      - uses: actions/download-artifact@v4
+        with:
+          name: EX-Remote-Android-native-identity-libraries
+          path: build/android-native
       - name: Android debug compile (offline config, not a release)
         working-directory: apps/mobile/android
         run: |
@@ -93,6 +131,9 @@ jobs:
                   assert z.getinfo("assets/"+n).file_size > 0
               assert not any("fixture" in n for n in z.namelist() if n.startswith("assets/"))
           PY
+          python3 scripts/ci/check-android-native.py --directory build/android-native --apk apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk
+          "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -P 16 4 apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk | grep -Fx "sdkVersion:'26'"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump permissions apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk
       - uses: actions/upload-artifact@v4
         with:
@@ -120,6 +161,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - api: 26
+            expectation: native
+          - api: 28
+            expectation: native
           - api: 36
             expectation: legacy
           - api: modern
@@ -148,7 +193,7 @@ jobs:
         with:
           name: EX-Remote-Android-offline-test-apk
           path: apps/mobile/android/app/build/outputs/apk/androidTest/debug
-      - name: Android actual offline WebView runtime on disposable emulator
+      - name: Android actual native identity or WebView runtime on disposable emulator
         timeout-minutes: 25
         env:
           REMOTE_EX_ANDROID_API: ${{ matrix.api }}

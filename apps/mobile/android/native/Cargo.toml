@@ -1,0 +1,21 @@
+[package]
+name = "remote-ex-android-native"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[workspace]
+
+[lib]
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+remote-ex-security = { path = "../../../../crates/security" }
+remote-ex-rendezvous-client = { path = "../../../../crates/rendezvous-client" }
+zeroize = "1"
+
+[profile.release]
+panic = "abort"
+lto = "thin"
+codegen-units = 1
+strip = "debuginfo"

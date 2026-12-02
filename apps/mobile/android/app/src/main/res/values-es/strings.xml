@@ -5,4 +5,20 @@
     <string name="retry_controller">Reintentar</string>
     <string name="webview_unavailable">No se pudo iniciar el WebView del sistema. Activa o actualiza Android System WebView o Chrome desde el canal oficial de tu dispositivo.</string>
     <string name="load_failed">No se pudo cargar la página del controlador integrado. Inténtalo de nuevo.</string>
+    <string name="native_identity_entry">Identidad nativa del dispositivo</string>
+    <string name="native_identity_title">Identidad nativa · vista previa</string>
+    <string name="native_identity_notice">Independiente de WebView. Identidad local separada; vídeo y control nativos aún no disponibles. La identidad del navegador no cambia.</string>
+    <string name="native_identity_checking">Comprobando identidad nativa…</string>
+    <string name="native_identity_empty">Sin identidad nativa</string>
+    <string name="native_identity_ready">Identidad nativa verificada</string>
+    <string name="native_identity_unavailable">Biblioteca criptográfica nativa no disponible. Use una compilación compatible.</string>
+    <string name="native_identity_error">No se pudo verificar la identidad. Actualice o elimine explícitamente el registro nativo. No se ha regenerado.</string>
+    <string name="native_identity_create">Crear identidad nativa</string>
+    <string name="native_identity_delete">Eliminar identidad nativa</string>
+    <string name="native_identity_create_confirm">¿Crear una identidad local? No se registrará en un servidor ni sustituirá la del navegador.</string>
+    <string name="native_identity_delete_confirm">¿Eliminar definitivamente solo la identidad nativa? Un nuevo registro requerirá revisión. La identidad del navegador se conserva.</string>
+    <string name="native_identity_refresh">Actualizar</string>
+    <string name="native_identity_back">Volver al controlador</string>
+    <string name="native_identity_device_id">ID del dispositivo</string>
+    <string name="native_identity_public_key">Clave pública</string>
 </resources>

@@ -5,4 +5,20 @@
     <string name="retry_controller">重试</string>
     <string name="webview_unavailable">系统 WebView 无法启动。请通过设备官方更新渠道启用或更新 Android System WebView 或 Chrome。</string>
     <string name="load_failed">内置控制端页面无法加载，请重试。</string>
+    <string name="native_identity_entry">原生设备身份</string>
+    <string name="native_identity_title">原生身份 · 预览</string>
+    <string name="native_identity_notice">不依赖 WebView。此处管理独立的本机身份；原生视频和远控尚未开放。现有浏览器身份保持不变。</string>
+    <string name="native_identity_checking">正在检查原生身份…</string>
+    <string name="native_identity_empty">尚无原生身份</string>
+    <string name="native_identity_ready">原生身份已验证</string>
+    <string name="native_identity_unavailable">原生加密库不可用，请使用兼容的构建版本。</string>
+    <string name="native_identity_error">无法验证原生身份。请刷新，或明确删除原生记录后恢复；不会自动重建身份。</string>
+    <string name="native_identity_create">创建原生身份</string>
+    <string name="native_identity_delete">删除原生身份</string>
+    <string name="native_identity_create_confirm">创建一个新的本机身份？不会登记到服务器，也不会替换浏览器身份。</string>
+    <string name="native_identity_delete_confirm">永久删除本机原生身份？以后重新登记需要重新确认。浏览器身份保持不变。</string>
+    <string name="native_identity_refresh">刷新</string>
+    <string name="native_identity_back">返回主控</string>
+    <string name="native_identity_device_id">设备 ID</string>
+    <string name="native_identity_public_key">公钥</string>
 </resources>

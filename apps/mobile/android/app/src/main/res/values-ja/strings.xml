@@ -5,4 +5,20 @@
     <string name="retry_controller">再試行</string>
     <string name="webview_unavailable">システム WebView を起動できませんでした。端末の公式更新チャネルから Android System WebView または Chrome を有効化または更新してください。</string>
     <string name="load_failed">内蔵コントローラーのページを読み込めませんでした。もう一度お試しください。</string>
+    <string name="native_identity_entry">ネイティブ端末 ID</string>
+    <string name="native_identity_title">ネイティブ ID · プレビュー</string>
+    <string name="native_identity_notice">WebView に依存しない別の端末 ID です。ネイティブ映像と操作は未対応です。既存のブラウザー ID は変更されません。</string>
+    <string name="native_identity_checking">ネイティブ ID を確認中…</string>
+    <string name="native_identity_empty">ネイティブ ID がありません</string>
+    <string name="native_identity_ready">ネイティブ ID を確認済み</string>
+    <string name="native_identity_unavailable">ネイティブ暗号ライブラリが利用できません。対応版を使用してください。</string>
+    <string name="native_identity_error">ID を確認できません。再確認するか明示的に削除してください。自動再生成は行いません。</string>
+    <string name="native_identity_create">ネイティブ ID を作成</string>
+    <string name="native_identity_delete">ネイティブ ID を削除</string>
+    <string name="native_identity_create_confirm">新しいローカル ID を作成しますか？サーバー登録やブラウザー ID の置換は行いません。</string>
+    <string name="native_identity_delete_confirm">ネイティブ ID のみを完全に削除しますか？再登録時は再確認が必要です。ブラウザー ID は保持されます。</string>
+    <string name="native_identity_refresh">更新</string>
+    <string name="native_identity_back">コントローラーに戻る</string>
+    <string name="native_identity_device_id">端末 ID</string>
+    <string name="native_identity_public_key">公開鍵</string>
 </resources>

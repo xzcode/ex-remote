@@ -9,9 +9,13 @@ root = Path(__file__).resolve().parents[2]
 android = root / "apps/mobile/android/app/src/main"
 ios = root / "apps/mobile/ios"
 langs = ("en", "zh-Hans", "de", "fr", "es", "pt", "ja", "ko")
-java = (android / "java/com/remoteex/mobile/MainActivity.java").read_text(encoding="utf-8")
-android_keys = set(re.findall(r"R\.string\.(\w+)", java))
-assert android_keys == {"configuration_unavailable", "renderer_stopped", "retry_controller", "webview_unavailable", "load_failed"}
+java = "\n".join((android / "java/com/remoteex/mobile" / name).read_text(encoding="utf-8") for name in ("MainActivity.java", "NativeIdentityActivity.java"))
+android_keys = set(re.findall(r"(?<!android\.)R\.string\.(\w+)", java))
+assert android_keys == {"configuration_unavailable", "renderer_stopped", "retry_controller", "webview_unavailable", "load_failed",
+    "native_identity_entry", "native_identity_title", "native_identity_notice", "native_identity_checking", "native_identity_empty",
+    "native_identity_ready", "native_identity_unavailable", "native_identity_error", "native_identity_create", "native_identity_delete",
+    "native_identity_create_confirm", "native_identity_delete_confirm", "native_identity_refresh", "native_identity_back",
+    "native_identity_device_id", "native_identity_public_key"}
 swift = (ios / "RemoteEX.swift").read_text(encoding="utf-8")
 ios_keys = set(re.findall(r'NSLocalizedString\("(\w+)"', swift))
 assert len(ios_keys) == 11

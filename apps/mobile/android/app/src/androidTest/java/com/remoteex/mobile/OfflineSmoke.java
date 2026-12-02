@@ -168,6 +168,62 @@ public final class OfflineSmoke extends Instrumentation {
         require(value.matches("[0-9a-f]{64}") && !value.matches("0+"), "Invalid local public fingerprint");
         return value;
     }
+    private void rejects(Callable<?> attempt,String message) throws Exception {
+        boolean refused=false;
+        try{attempt.call();}catch(Exception expected){refused=true;}
+        require(refused,message);
+    }
+    private void nativeIdentitySmoke() throws Exception {
+        // Disposable test APK only. Never replace or delete a preexisting
+        // native identity; all mutations below target this test's own seed.
+        require(NativeIdentity.available(),"JNI library or offline native crypto probe failed");
+        NativeIdentityVault vault=new NativeIdentityVault(getTargetContext());
+        require(vault.read()==null,"Expected unused native test slot");
+        rejects(()->vault.create(false),"Unconfirmed native identity created");
+        NativeIdentity.PublicInfo first=vault.create(true);
+        require(first.deviceId.matches("[0-9a-f]{64}")&&first.publicKey.matches("[0-9a-f]{64}"),"Native public metadata invalid");
+        require(first.deviceId.equals(vault.read().deviceId),"Native identity read changed");
+        rejects(()->vault.create(true),"Existing native identity overwritten");
+        rejects(()->{vault.delete(false);return null;},"Unconfirmed native identity deleted");
+        java.nio.file.Path path=new java.io.File(getTargetContext().getNoBackupFilesDir(),"native-identity-v1/identity.bin").toPath();
+        require(java.nio.file.Files.size(path)==64,"Native encrypted envelope length invalid");
+        byte[] original=java.nio.file.Files.readAllBytes(path),changed=original.clone();
+        changed[changed.length-1]^=1;
+        java.nio.file.Files.write(path,changed);
+        try{
+            rejects(vault::read,"Tampered native ciphertext accepted");
+            rejects(()->vault.create(true),"Corrupt native identity was regenerated");
+        }finally{java.nio.file.Files.write(path,original);}
+        require(first.deviceId.equals(new NativeIdentityVault(getTargetContext()).read().deviceId),"Native identity failed authenticated reload");
+        // Orphaned Keystore alias after interrupted creation is not empty.
+        java.nio.file.Path parked=path.resolveSibling("test-parked.bin");
+        java.nio.file.Files.move(path,parked);
+        try{
+            rejects(vault::read,"Missing native envelope treated as empty");
+            rejects(()->vault.create(true),"Existing wrapping key silently replaced");
+        }finally{java.nio.file.Files.move(parked,path);}
+        require(first.deviceId.equals(vault.read().deviceId),"Native identity changed after orphan refusal");
+        // Open the actual native Activity without initializing WebView.
+        Intent intent=new Intent(getTargetContext(),NativeIdentityActivity.class);
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+        Activity activity=startActivitySync(intent);
+        try{
+            until(()->main(()->{
+                android.widget.TextView status=activity.findViewById(NativeIdentityActivity.STATUS_ID);
+                return status!=null&&activity.getString(R.string.native_identity_ready).contentEquals(status.getText());
+            }),20,"Native identity Activity did not verify stored identity");
+            require(web(activity)==null,"Native identity workspace unexpectedly contains WebView");
+        }finally{main(()->{activity.finish();return null;});}
+        until(()->main(activity::isDestroyed),15,"Native identity Activity did not close");
+        require(first.deviceId.equals(vault.read().deviceId),"Native identity did not survive Activity lifecycle");
+        vault.delete(true);
+        require(vault.read()==null,"Explicit native identity removal failed");
+        NativeIdentity.PublicInfo next=vault.create(true);
+        require(!first.deviceId.equals(next.deviceId),"Native identity not regenerated after explicit deletion");
+        vault.delete(true);
+        require(vault.read()==null,"Native test slot not empty");
+        progress("native_identity_verified");
+    }
     private void progress(String stage) { android.util.Log.i("RemoteEXOfflineSmoke", "stage="+stage); }
     private boolean fullSmoke() throws Exception {
         progress("first_launch");
@@ -232,7 +288,12 @@ public final class OfflineSmoke extends Instrumentation {
     @Override public void onStart() {
         Bundle result = new Bundle();
         try {
-            require("legacy".equals(expectation)||"supported".equals(expectation),"Invalid runtime expectation");
+            require("legacy".equals(expectation)||"supported".equals(expectation)||"native".equals(expectation),"Invalid runtime expectation");
+            nativeIdentitySmoke();
+            if("native".equals(expectation)){
+                result.putString("stream","\nPASS EX REMOTE ANDROID NATIVE IDENTITY: actual JNI, Keystore encrypted persistence, tamper refusal, native Activity and explicit deletion; no media or WebView\n");
+                finish(Activity.RESULT_OK,result);return;
+            }
             boolean supported=fullSmoke();
             result.putString("stream", supported
                 ? "\nPASS REMOTE EX ANDROID OFFLINE RUNTIME: installed WebView, secure origin, crypto/WASM capabilities, persistent identity, native failure recovery, background destruction, fresh landing, explicit deletion\n"

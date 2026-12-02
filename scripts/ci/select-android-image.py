@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Select an exact, reviewed SDK image from sdkmanager --list output.
 
-Only Google APIs x86_64 phone candidates are accepted. Image existence is
+Only reviewed Google APIs phone candidates are accepted. Native-only old OS
+lanes also allow x86 where that is the available image. Image existence is
 not WebView compatibility; supported mode still requires full runtime proof.
 """
 import sys
@@ -21,13 +22,20 @@ PREFERRED = "system-images;android-36.1;google_apis;x86_64"
 UNSTABLE_37 = "system-images;android-37.0;google_apis;x86_64"
 MODERN = (PREFERRED,) + tuple(p for p in MODERN if p not in (PREFERRED, UNSTABLE_37, KNOWN_UNSTABLE)) + (UNSTABLE_37, KNOWN_UNSTABLE)
 
-def select(mode, listing):
-    if mode not in ("legacy", "supported") or len(listing) > 2_000_000:
+OLD_APIS = ("26", "28", "29", "30")
+
+def select(mode, listing, api=None):
+    if mode not in ("legacy", "supported", "native") or len(listing) > 2_000_000:
         raise ValueError("Invalid image selection input")
+    if (mode == "native" and api not in OLD_APIS) or (mode != "native" and api is not None):
+        raise ValueError("Invalid native OS lane")
     # SDK Manager prints fixed package identifiers before a pipe. Do not
     # execute or install values from arbitrary catalog descriptions.
     paths = {line.split("|", 1)[0].strip() for line in listing.splitlines() if "|" in line}
-    candidates = (LEGACY,) if mode == "legacy" else MODERN
+    if mode == "native":
+        candidates = tuple(f"system-images;android-{api};google_apis;{arch}" for arch in ("x86_64", "x86"))
+    else:
+        candidates = (LEGACY,) if mode == "legacy" else MODERN
     for path in candidates:
         if path in paths:
             return path
@@ -52,16 +60,28 @@ def self_test():
             pass
         else:
             raise AssertionError("Unexpected image selected")
-    print("PASS SDK catalog selection: exact stable candidates, deterministic priority and no legacy downgrade")
+    for api in OLD_APIS:
+        x86 = f"system-images;android-{api};google_apis;x86"
+        x64 = x86 + "_64"
+        assert select("native", x86+" | 1 | image", api) == x86
+        assert select("native", x86+" | 1 | image\n"+x64+" | 1 | image", api) == x64
+        for bad in (LEGACY+" | 1 | image", x64+"-fake | 1 | image"):
+            try:
+                select("native", bad, api)
+            except ValueError:
+                pass
+            else:
+                raise AssertionError("Wrong OS/ABI selected")
+    print("PASS SDK catalog selection: exact old OS/ABI lanes and modern candidates; no downgrade")
 
 if __name__ == "__main__":
     if sys.argv[1:] == ["--self-test"]:
         self_test()
-    elif len(sys.argv) == 2:
+    elif len(sys.argv) in (2, 3):
         try:
-            print(select(sys.argv[1], sys.stdin.read(2_000_001)))
+            print(select(sys.argv[1], sys.stdin.read(2_000_001), sys.argv[2] if len(sys.argv) == 3 else None))
         except ValueError as error:
             print(str(error), file=sys.stderr)
             sys.exit(1)
     else:
-        sys.exit("Usage: select-android-image.py legacy|supported (sdkmanager listing on stdin)")
+        sys.exit("Usage: select-android-image.py legacy|supported|native [26|28|29|30] (sdkmanager listing on stdin)")

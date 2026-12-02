@@ -2,6 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
     <application android:icon="@mipmap/ex_brand_launcher" android:label="EX Remote" android:allowBackup="false" android:usesCleartextTraffic="false" android:theme="@style/RemoteEXTheme" android:supportsRtl="true">
+        <activity android:name=".NativeIdentityActivity" android:exported="false" />
         <activity android:name=".MainActivity" android:exported="true" android:configChanges="keyboardHidden|orientation|screenSize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

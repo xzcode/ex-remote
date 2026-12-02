@@ -5,4 +5,20 @@
     <string name="retry_controller">Try again</string>
     <string name="webview_unavailable">The system WebView could not start. Update or enable Android System WebView or Chrome using your device’s official update channel.</string>
     <string name="load_failed">The bundled controller page could not load. Try opening the controller again.</string>
+    <string name="native_identity_entry">Native device identity</string>
+    <string name="native_identity_title">Native identity · preview</string>
+    <string name="native_identity_notice">Independent of WebView. This creates a separate local identity; remote video and control are not available in this native workspace yet. Existing browser identity is unchanged.</string>
+    <string name="native_identity_checking">Checking native identity…</string>
+    <string name="native_identity_empty">No native identity</string>
+    <string name="native_identity_ready">Native identity verified</string>
+    <string name="native_identity_unavailable">Native crypto library unavailable. Use a compatible build.</string>
+    <string name="native_identity_error">Identity could not be verified. Refresh, or explicitly delete the native record to recover. No identity was regenerated.</string>
+    <string name="native_identity_create">Create native identity</string>
+    <string name="native_identity_delete">Delete native identity</string>
+    <string name="native_identity_create_confirm">Create one new local identity? It will not enroll with a server or replace your browser identity.</string>
+    <string name="native_identity_delete_confirm">Permanently remove only the native local identity? Future native enrollment will require a new review. Browser identity stays unchanged.</string>
+    <string name="native_identity_refresh">Refresh</string>
+    <string name="native_identity_back">Back to controller</string>
+    <string name="native_identity_device_id">Device ID</string>
+    <string name="native_identity_public_key">Public key</string>
 </resources>

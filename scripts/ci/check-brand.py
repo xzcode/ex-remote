@@ -36,6 +36,12 @@ assert "PRODUCT_BUNDLE_IDENTIFIER = com.remoteex.mobile" in read("apps/mobile/io
 
 manifest = ET.parse(root / "apps/mobile/android/app/src/main/AndroidManifest.xml").getroot()
 assert manifest.find("application").attrib["{http://schemas.android.com/apk/res/android}label"] == "EX Remote"
+android_ns = "{http://schemas.android.com/apk/res/android}"
+assert {v.attrib[android_ns+"name"] for v in manifest.findall("uses-permission")} == {"android.permission.INTERNET"}
+assert any(v.attrib.get(android_ns+"name")==".NativeIdentityActivity" and v.attrib.get(android_ns+"exported")=="false"
+           for v in manifest.findall("application/activity"))
+assert "minSdk 26" in read("apps/mobile/android/app/build.gradle")
+
 for name in ["apps/mobile/ios/Info.plist", "scripts/ci/macos-development-info.plist"]:
     with (root / name).open("rb") as stream:
         assert plistlib.load(stream)["CFBundleDisplayName"] == "EX Remote"

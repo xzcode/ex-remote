@@ -1,0 +1,6 @@
+{
+  global:
+    Java_com_remoteex_mobile_NativeIdentity_nativePublicInfo;
+    Java_com_remoteex_mobile_NativeIdentity_nativeProbe;
+  local: *;
+};

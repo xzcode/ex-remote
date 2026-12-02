@@ -1,6 +1,9 @@
 package com.remoteex.mobile;
 
 import android.app.Activity;
+import android.content.Intent;
+import android.graphics.Bitmap;
+import android.view.View;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.net.Uri;
@@ -65,6 +68,13 @@ public final class MainActivity extends Activity {
         setContentView(root);
     }
     private int dp(int value){return Math.round(value*getResources().getDisplayMetrics().density);}
+    private Button nativeIdentityButton(){
+        Button button=new Button(this);
+        button.setText(R.string.native_identity_entry);
+        button.setMinHeight(dp(48));
+        button.setOnClickListener(v->{if(resumed&&!isFinishing()&&!isDestroyed())startActivity(new Intent(this,NativeIdentityActivity.class));});
+        return button;
+    }
     private void error(int message) {
         // No WebView survives a failure. Recovery is an explicit local action
         // that opens the fixed landing page; it never reconnects a peer.
@@ -89,6 +99,7 @@ public final class MainActivity extends Activity {
         panel.addView(title);
         panel.addView(label);
         panel.addView(retry,new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT));
+        panel.addView(nativeIdentityButton(),new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT));
         scroll.addView(panel,new ScrollView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT));
         root.addView(scroll,new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.MATCH_PARENT));
     }
@@ -138,6 +149,7 @@ public final class MainActivity extends Activity {
     }
     private void startClient(){
         final WebView w=new WebView(this);
+        final Button nativeEntry=nativeIdentityButton();
         web=w;
         WebView.setWebContentsDebuggingEnabled(false);
         WebSettings settings=w.getSettings();
@@ -157,6 +169,11 @@ public final class MainActivity extends Activity {
             @Override public void onPermissionRequest(PermissionRequest request){request.deny();}
         });
         w.setWebViewClient(new WebViewClient(){
+            @Override public void onPageStarted(WebView view,String url,Bitmap favicon){
+                // The native identity entry is a landing-page action, not a
+                // second toolbar over the actual full-screen remote viewer.
+                nativeEntry.setVisibility(HOME.equals(url)?View.VISIBLE:View.GONE);
+            }
             @Override public boolean shouldOverrideUrlLoading(WebView view,WebResourceRequest request){
                 String p=route(request.getUrl());return !request.isForMainFrame()||p==null||!PAGES.contains(p);
             }
@@ -175,13 +192,18 @@ public final class MainActivity extends Activity {
         });
         w.setDownloadListener((url,agent,disposition,mime,size)->{});
         root.removeAllViews();
-        root.addView(w,new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.MATCH_PARENT));
+        LinearLayout shell=new LinearLayout(this);
+        shell.setOrientation(LinearLayout.VERTICAL);
+        shell.addView(nativeEntry,new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT));
+        shell.addView(w,new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,0,1));
+        root.addView(shell,new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.MATCH_PARENT));
         w.loadUrl(HOME);
     }
     private void destroyClient(){
         WebView w=web;web=null;
         if(w==null)return;
-        root.removeView(w);
+        if(w.getParent() instanceof ViewGroup)((ViewGroup)w.getParent()).removeView(w);
+        root.removeAllViews();
         // A partially initialized or terminated renderer can reject these
         // calls. Detach it first and attempt destruction independently.
         try{w.stopLoading();}catch(RuntimeException ignored){}

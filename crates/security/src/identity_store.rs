@@ -15,18 +15,20 @@ pub trait SecretStore {
     fn create(&self, seed: &[u8;32]) -> Result<(), String>;
 }
 
+/// Import an exact seed held by a trusted native storage owner. Does not
+/// generate, persist, export or enroll an identity.
+pub fn decode_seed(seed: &[u8]) -> Result<DeviceIdentity, String> {
+    let bytes: &[u8;32] = seed.try_into().map_err(|_| "Invalid stored identity length")?;
+    if *bytes == [0;32] { return Err("Invalid stored identity".into()); }
+    Ok(DeviceIdentity(SigningKey::from_bytes(bytes)))
+}
 pub fn load_or_create(store: &impl SecretStore) -> Result<DeviceIdentity, String> {
-    fn decode(seed: &[u8]) -> Result<DeviceIdentity, String> {
-        let bytes: &[u8;32] = seed.try_into().map_err(|_| "Invalid stored identity length")?;
-        if *bytes == [0;32] { return Err("Invalid stored identity".into()); }
-        Ok(DeviceIdentity(SigningKey::from_bytes(bytes)))
-    }
-    if let Some(seed) = store.load()? { return decode(&seed); }
+    if let Some(seed) = store.load()? { return decode_seed(&seed); }
     let id = DeviceIdentity::generate();
     let seed = Zeroizing::new(id.0.to_bytes());
     store.create(&seed)?;
     let saved = store.load()?.ok_or("Identity not persisted")?;
-    let confirmed = decode(&saved)?;
+    let confirmed = decode_seed(&saved)?;
     if confirmed.public_key() != id.public_key() { return Err("Stored identity changed during creation".into()); }
     Ok(confirmed)
 }
