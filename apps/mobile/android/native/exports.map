@@ -2,5 +2,9 @@
   global:
     Java_com_remoteex_mobile_NativeIdentity_nativePublicInfo;
     Java_com_remoteex_mobile_NativeIdentity_nativeProbe;
+    Java_com_remoteex_mobile_NativeSession_nativeStart;
+    Java_com_remoteex_mobile_NativeSession_nativeSend;
+    Java_com_remoteex_mobile_NativeSession_nativePoll;
+    Java_com_remoteex_mobile_NativeSession_nativeStop;
   local: *;
 };

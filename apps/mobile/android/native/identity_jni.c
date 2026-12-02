@@ -31,3 +31,44 @@ Java_com_remoteex_mobile_NativeIdentity_nativeProbe(JNIEnv *env, jclass cls) {
     (void)env; (void)cls;
     return rex_android_probe() == 1 ? JNI_TRUE : JNI_FALSE;
 }
+
+extern int64_t rex_android_session_start(const uint8_t *,size_t,const uint8_t *,size_t);
+extern int32_t rex_android_session_send(int64_t,const uint8_t *,size_t);
+extern int32_t rex_android_session_poll(int64_t,uint8_t *,size_t);
+extern void rex_android_session_stop(int64_t);
+
+JNIEXPORT jlong JNICALL
+Java_com_remoteex_mobile_NativeSession_nativeStart(JNIEnv *env,jclass cls,jbyteArray seed,jbyteArray request){
+    (void)cls;
+    if(!seed||!request||(*env)->GetArrayLength(env,seed)!=32)return 0;
+    jsize len=(*env)->GetArrayLength(env,request);if(len<=0||len>4096)return 0;
+    uint8_t key[32]={0},body[4096]={0};
+    (*env)->GetByteArrayRegion(env,seed,0,32,(jbyte*)key);
+    (*env)->GetByteArrayRegion(env,request,0,len,(jbyte*)body);
+    jlong result=0;
+    if(!(*env)->ExceptionCheck(env))result=rex_android_session_start(key,32,body,(size_t)len);
+    wipe(key,sizeof(key));wipe(body,sizeof(body));return result;
+}
+JNIEXPORT jboolean JNICALL
+Java_com_remoteex_mobile_NativeSession_nativeSend(JNIEnv *env,jclass cls,jlong id,jbyteArray request){
+    (void)cls;
+    if(!request)return JNI_FALSE;
+    jsize len=(*env)->GetArrayLength(env,request);if(len<=0||len>65536)return JNI_FALSE;
+    uint8_t body[65536];
+    (*env)->GetByteArrayRegion(env,request,0,len,(jbyte*)body);
+    int ok=!(*env)->ExceptionCheck(env)&&rex_android_session_send(id,body,(size_t)len);
+    wipe(body,(size_t)len);return ok?JNI_TRUE:JNI_FALSE;
+}
+JNIEXPORT jint JNICALL
+Java_com_remoteex_mobile_NativeSession_nativePoll(JNIEnv *env,jclass cls,jlong id,jbyteArray out){
+    (void)cls;
+    if(!out||(*env)->GetArrayLength(env,out)!=65536)return -1;
+    uint8_t body[65536];
+    int32_t n=rex_android_session_poll(id,body,sizeof(body));
+    if(n>0&&n<=65536)(*env)->SetByteArrayRegion(env,out,0,n,(jbyte*)body);
+    wipe(body,sizeof(body));return n;
+}
+JNIEXPORT void JNICALL
+Java_com_remoteex_mobile_NativeSession_nativeStop(JNIEnv *env,jclass cls,jlong id){
+    (void)env;(void)cls;rex_android_session_stop(id);
+}

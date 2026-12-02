@@ -8,7 +8,7 @@ test -n "$ANDROID_HOME"
 api="$REMOTE_EX_ANDROID_API"
 expectation="$REMOTE_EX_ANDROID_EXPECTATION"
 case "$api:$expectation" in
-    36:legacy|modern:supported|26:native|28:native|29:native|30:native) ;;
+    36:legacy|modern:supported|26:native|26:native32|28:native|29:native|30:native) ;;
     *) echo "Invalid Android runtime matrix selection"; exit 1 ;;
 esac
 printf 'REMOTE EX ANDROID MATRIX: %s / %s\n' "$api" "$expectation"
@@ -67,8 +67,8 @@ trap 'exit 143' TERM
 
 mark sdk-catalog
 catalog="$(bounded 90s sdkmanager --list --channel=0)"
-if [[ "$expectation" = native ]]; then
-    image="$(printf '%s\n' "$catalog" | python3 scripts/ci/select-android-image.py native "$api")"
+if [[ "$expectation" = native || "$expectation" = native32 ]]; then
+    image="$(printf '%s\n' "$catalog" | python3 scripts/ci/select-android-image.py "$expectation" "$api")"
 else
     image="$(printf '%s\n' "$catalog" | python3 scripts/ci/select-android-image.py "$expectation")"
 fi
@@ -134,7 +134,7 @@ if [[ "$expectation" = supported ]]; then
     gpu=swangle
     boot_budget=420
     emulator_resources=(-memory 4096 -cores 4 -partition-size "$data_mb" -feature -Vulkan)
-elif [[ "$expectation" = native ]]; then
+elif [[ "$expectation" = native || "$expectation" = native32 ]]; then
     gpu=swiftshader_indirect
     boot_budget=300
     emulator_resources=(-memory 2048 -cores 2 -partition-size 2048)
@@ -229,7 +229,8 @@ if ((stable_count<required_stable)); then echo "Android framework readiness dead
 mark prepare-device
 actual_sdk="$(adb_run 15s shell getprop ro.build.version.sdk | tr -d '\r')"
 printf 'Android SDK: %s\n' "$actual_sdk"
-if [[ "$expectation" = native ]]; then test "$actual_sdk" = "$api"; fi
+if [[ "$expectation" = native || "$expectation" = native32 ]]; then test "$actual_sdk" = "$api"; fi
+if [[ "$expectation" = native32 ]]; then test "$(adb_run 15s shell getprop ro.product.cpu.abi | tr -d '\r')" = x86; fi
 adb_run 15s shell getprop ro.build.version.release
 # Retry only idempotent preparation on this disposable emulator, not tests.
 prepare() {
@@ -291,12 +292,12 @@ install_candidate "$testapk"
 adb_run 10s shell df -k /data
 mark instrumentation
 set +e
-adb_run 270s shell am instrument -w -r -e expectation "$expectation" com.remoteex.mobile.test/com.remoteex.mobile.OfflineSmoke | tee "$result"
+adb_run 360s shell am instrument -w -r -e expectation "$expectation" com.remoteex.mobile.test/com.remoteex.mobile.OfflineSmoke | tee "$result"
 status=$?
 set -e
 adb_run 10s logcat -d -s RemoteEXOfflineSmoke:I '*:S' | tail -n 18 || true
 test "$status" = 0
-if [[ "$expectation" = native ]]; then
+if [[ "$expectation" = native || "$expectation" = native32 ]]; then
     grep -Fq 'PASS EX REMOTE ANDROID NATIVE IDENTITY:' "$result"
 elif [[ "$expectation" = supported ]]; then
     grep -Fq 'PASS REMOTE EX ANDROID OFFLINE RUNTIME:' "$result"

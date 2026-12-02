@@ -38,6 +38,9 @@ for pair in 'armeabi-v7a armv7-linux-androideabi armv7a-linux-androideabi' 'arm6
     "$tools/llvm-readelf" --dyn-syms --wide "$lib" > "$target_dir/$abi-symbols.txt"
     grep -Fq 'Java_com_remoteex_mobile_NativeIdentity_nativePublicInfo' "$target_dir/$abi-symbols.txt"
     grep -Fq 'Java_com_remoteex_mobile_NativeIdentity_nativeProbe' "$target_dir/$abi-symbols.txt"
+    for symbol in nativeStart nativeSend nativePoll nativeStop; do
+        grep -Fq "Java_com_remoteex_mobile_NativeSession_$symbol" "$target_dir/$abi-symbols.txt"
+    done
     if grep -E 'GLOBAL.*DEFAULT.*[[:space:]]rex_android_' "$target_dir/$abi-symbols.txt"; then
         echo 'Internal C ABI unexpectedly exported'
         exit 1

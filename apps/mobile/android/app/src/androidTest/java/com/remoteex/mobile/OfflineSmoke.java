@@ -111,6 +111,13 @@ public final class OfflineSmoke extends Instrumentation {
     private boolean yes(WebView w, String source) throws Exception {
         return "true".equals(js(w, source));
     }
+    private void openWeb(Activity a) throws Exception {
+        require(web(a)==null,"Native home initialized WebView");
+        main(()->{
+            Button button=findRetry(a.findViewById(android.R.id.content),a.getString(R.string.native_web_entry));
+            require(button!=null&&button.isEnabled()&&button.performClick(),"Explicit WebView entry unavailable");return null;
+        });
+    }
     private WebView landing(Activity a) throws Exception {
         until(() -> {
             WebView w = web(a);
@@ -222,6 +229,22 @@ public final class OfflineSmoke extends Instrumentation {
         require(!first.deviceId.equals(next.deviceId),"Native identity not regenerated after explicit deletion");
         vault.delete(true);
         require(vault.read()==null,"Native test slot not empty");
+        Activity home=launch();
+        try {
+            require(web(home)==null,"Native launcher constructed WebView");
+            require(main(()->findRetry(home.findViewById(android.R.id.content),home.getString(R.string.native_controller_entry))!=null),"Native controller entry unavailable");
+        }finally{main(()->{home.finish();return null;});}
+        until(()->main(home::isDestroyed),15,"Native launcher did not close");
+        Intent viewer=new Intent(getTargetContext(),NativeControllerActivity.class);
+        viewer.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TASK);
+        Activity nativeViewer=startActivitySync(viewer);
+        try{
+            require(web(nativeViewer)==null,"Native controller constructed WebView");
+            require(main(()->findRetry(nativeViewer.findViewById(android.R.id.content),nativeViewer.getString(R.string.native_controller_connect))!=null),"Native controller setup unavailable");
+            NativeRtcSmoke.run(nativeViewer,this);
+            progress("native_media_verified");
+        }finally{main(()->{nativeViewer.finish();return null;});}
+        until(()->main(nativeViewer::isDestroyed),15,"Native controller did not close");
         progress("native_identity_verified");
     }
     private void progress(String stage) { android.util.Log.i("RemoteEXOfflineSmoke", "stage="+stage); }
@@ -230,6 +253,7 @@ public final class OfflineSmoke extends Instrumentation {
         Activity a = launch();
         String saved;
         try {
+            openWeb(a);
             WebView first = landing(a);
             if(!lastSupported){
                 first=recoverBlockedPage(a,first);
@@ -269,6 +293,7 @@ public final class OfflineSmoke extends Instrumentation {
         progress("relaunch");
         Activity b = launch();
         try {
+            openWeb(b);
             WebView second = landing(b);
             navigate(second, IDENTITY);
             require(saved.equals(identity(second)), "Private identity did not survive activity recreation");
@@ -288,10 +313,11 @@ public final class OfflineSmoke extends Instrumentation {
     @Override public void onStart() {
         Bundle result = new Bundle();
         try {
-            require("legacy".equals(expectation)||"supported".equals(expectation)||"native".equals(expectation),"Invalid runtime expectation");
+            require("legacy".equals(expectation)||"supported".equals(expectation)||"native".equals(expectation)||"native32".equals(expectation),"Invalid runtime expectation");
+            if("native32".equals(expectation))require(!android.os.Process.is64Bit(),"Expected actual 32-bit process");
             nativeIdentitySmoke();
-            if("native".equals(expectation)){
-                result.putString("stream","\nPASS EX REMOTE ANDROID NATIVE IDENTITY: actual JNI, Keystore encrypted persistence, tamper refusal, native Activity and explicit deletion; no media or WebView\n");
+            if("native".equals(expectation)||"native32".equals(expectation)){
+                result.putString("stream","\nPASS EX REMOTE ANDROID NATIVE IDENTITY: actual JNI, Keystore persistence, tamper refusal and explicit deletion; native local VP8/DTLS/Surface/data-channel fixture passed; no WebView or physical host\n");
                 finish(Activity.RESULT_OK,result);return;
             }
             boolean supported=fullSmoke();

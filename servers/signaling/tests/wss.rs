@@ -302,3 +302,73 @@ async fn native_mobile_controller_authenticates_existing_wss_route_without_webvi
     handle.graceful_shutdown(Some(Duration::from_secs(1)));
     tokio::time::timeout(Duration::from_secs(3),task).await.unwrap().unwrap();
 }
+
+#[tokio::test]
+async fn native_mobile_media_exchange_requires_exact_signed_sdp_and_connected_evidence(){
+    use remote_ex_rendezvous_client::{mobile_controller::{ReviewedController,MobileProfile},mobile_media::{OfferState,IceReview},secure_route::RouteCipher};
+    use remote_ex_rendezvous::protocol::{Signal,IceItem};
+    use remote_ex_security::{Role,route_binding::RouteBinding,pairing::PendingPairing,session::{VIEW,INPUT}};
+    use remote_ex_signaling::{decode_hex,hex};
+    let _=rustls::crypto::ring::default_provider().install_default();
+    let rcgen::CertifiedKey{cert,key_pair}=rcgen::generate_simple_self_signed(vec!["localhost".into()]).unwrap();
+    let config=RustlsConfig::from_pem(cert.pem().into_bytes(),key_pair.serialize_pem().into_bytes()).await.unwrap();
+    let mut roots=rustls::RootCertStore::empty();roots.add(cert.der().clone()).unwrap();
+    let listener=std::net::TcpListener::bind("127.0.0.1:0").unwrap();listener.set_nonblocking(true).unwrap();
+    let url=format!("wss://localhost:{}/v1/ws",listener.local_addr().unwrap().port());
+    let handle=axum_server::Handle::new();let server=axum_server::from_tcp_rustls(listener,config).unwrap().handle(handle.clone());
+    let app=remote_ex_rendezvous::router_with_identity([7;32]).unwrap();
+    let task=tokio::spawn(async move{server.serve(app.into_make_service()).await.unwrap();});
+    tokio::time::timeout(Duration::from_secs(3),handle.listening()).await.unwrap().unwrap();
+    // These are bounded protocol fixture descriptions, not actual media.
+    // The Android instrumentation independently checks real DTLS/VP8.
+    let description=|fp:&str,dir:&str|format!("v=0\r\nm=video 9 UDP/TLS/RTP/SAVPF 96\r\na=mid:video0\r\na=rtpmap:96 VP8/90000\r\na={dir}\r\na=fingerprint:sha-256 {}\r\nm=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\na=mid:application1\r\n",(0..32).map(|_|fp).collect::<Vec<_>>().join(":"));
+    for (profile,grant,code,good) in [(MobileProfile::View,VIEW,1,true),(MobileProfile::Control,VIEW|INPUT,2,true),(MobileProfile::View,VIEW,1,false)]{
+        let controller=DeviceIdentity::generate();let host=DeviceIdentity::generate();let ckey=controller.public_key();let hkey=host.public_key();
+        let mut peer=Connection::register_with_roots(Endpoint::secure(&url,[7;32]).unwrap(),&host,roots.clone()).await.unwrap();
+        let reviewed=ReviewedController::new(&url,[7;32],&controller,hkey,profile,false,true).unwrap();
+        let offer=description("AB","sendonly");let answer=description("CD","recvonly");
+        let expected_offer=offer.clone();let expected_answer=answer.clone();
+        let host_worker=tokio::spawn(async move{
+            let Server::Incoming{session,controller_key,requested,controller_nonce,..}=peer.receive(Duration::from_secs(5)).await.unwrap()else{panic!("missing request")};
+            assert_eq!(requested,grant);assert_eq!(decode_hex::<32>(&controller_key).unwrap(),ckey);
+            let sid=decode_hex::<16>(&session).unwrap();
+            let pending=PendingPairing::new(Role::Host,sid,&host,ckey,grant).unwrap();
+            let hn=pending.nonce();let approved=pending.approve_local(grant).unwrap();
+            peer.send(Client::Decision{session:session.clone(),grant:Some(grant),host_nonce:Some(hex(&hn))}).await.unwrap();
+            let cn=decode_hex::<32>(&controller_nonce).unwrap();
+            let binding=RouteBinding{session:sid,controller:ckey,host:hkey,controller_nonce:cn,host_nonce:hn,requested:grant,granted:grant,profile:code,relay_only:false};
+            let mut cipher=RouteCipher::establish(&mut peer,&binding,&host,Role::Host).await.unwrap();
+            assert!(matches!(cipher.receive(&mut peer).await.unwrap(),Signal::Quality{preset} if preset=="compat"));
+            cipher.send(&mut peer,Signal::Quality{preset:"compat".into()}).await.unwrap();
+            peer.request_ice(&session).await.unwrap();
+            cipher.send(&mut peer,Signal::Offer{sdp:offer.clone()}).await.unwrap();
+            assert!(matches!(cipher.receive(&mut peer).await.unwrap(),Signal::Answer{sdp} if sdp==answer));
+            let signed=approved.sign(&host,cn,offer.as_bytes(),answer.as_bytes()).unwrap();
+            cipher.send(&mut peer,Signal::Proof{signature:hex(&signed.signature())}).await.unwrap();
+            let Signal::Proof{signature}=cipher.receive(&mut peer).await.unwrap()else{panic!("missing controller proof")};
+            signed.finish(&decode_hex::<64>(&signature).unwrap(),offer.as_bytes(),answer.as_bytes()).unwrap();
+            assert!(matches!(cipher.receive(&mut peer).await.unwrap(),Signal::IceBatch{items} if items.len()==1));
+            cipher.send(&mut peer,Signal::IceBatch{items:vec![IceItem{mline:0,candidate:"candidate:1 1 UDP 123 127.0.0.1 5001 typ host".into()}]}).await.unwrap();
+            if good{
+                cipher.send(&mut peer,Signal::Geometry{x:0,y:0,width:960,height:540}).await.unwrap();
+                if grant==VIEW{cipher.send(&mut peer,Signal::ViewLayout{count:1}).await.unwrap();}
+            }
+            assert!(matches!(peer.receive(Duration::from_secs(5)).await.unwrap(),Server::Closed{session:id,..} if id==session));
+            peer.close().await.unwrap();
+        });
+        let route=reviewed.connect_with_roots(&controller,roots.clone()).await.unwrap();
+        let (offer,cfg)=OfferState::open(route,&IceReview{stun:None,turn:None,relay_only:false}).await.unwrap();
+        assert!(cfg.stun.is_none()&&cfg.turn.is_none());assert_eq!(offer.offer(),expected_offer);
+        let signed=offer.sign_answer(&controller,expected_answer).await.unwrap();
+        assert_eq!(signed.fingerprints(),("cd".repeat(32).as_str(),"ab".repeat(32).as_str()));
+        let (transport,ice)=signed.exchange(vec![IceItem{mline:0,candidate:"candidate:2 1 UDP 123 127.0.0.1 5002 typ host".into()}]).await.unwrap();
+        assert_eq!(ice.len(),1);
+        let result=transport.ready(&"cd".repeat(32),&if good{"ab".repeat(32)}else{"ef".repeat(32)},false).await;
+        if good{
+            let (live,g)=result.unwrap();assert_eq!((g.width,g.height,g.count),(960,540,1));live.close().await.unwrap();
+        }else{assert!(result.is_err());}
+        tokio::time::timeout(Duration::from_secs(8),host_worker).await.unwrap().unwrap();
+    }
+    handle.graceful_shutdown(Some(Duration::from_secs(1)));
+    tokio::time::timeout(Duration::from_secs(3),task).await.unwrap().unwrap();
+}

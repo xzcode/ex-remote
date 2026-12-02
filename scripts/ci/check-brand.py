@@ -41,6 +41,8 @@ assert {v.attrib[android_ns+"name"] for v in manifest.findall("uses-permission")
 assert any(v.attrib.get(android_ns+"name")==".NativeIdentityActivity" and v.attrib.get(android_ns+"exported")=="false"
            for v in manifest.findall("application/activity"))
 assert "minSdk 26" in read("apps/mobile/android/app/build.gradle")
+assert any(v.attrib.get(android_ns+"name")==".NativeControllerActivity" and v.attrib.get(android_ns+"exported")=="false"
+           for v in manifest.findall("application/activity"))
 
 for name in ["apps/mobile/ios/Info.plist", "scripts/ci/macos-development-info.plist"]:
     with (root / name).open("rb") as stream:

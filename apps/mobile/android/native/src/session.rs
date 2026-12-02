@@ -1,0 +1,152 @@
+//! Bounded one-attempt native Android owner. No raw signing, JS bridge,
+//! automatic enrollment, host role, background session or reconnect.
+use std::{sync::{Mutex,Arc,atomic::{AtomicBool,AtomicI64,Ordering}},time::{Duration,Instant}};
+use serde::{Deserialize,Serialize};
+use remote_ex_security::{DeviceIdentity,identity_store::decode_seed};
+use remote_ex_signaling::decode_hex;
+use remote_ex_rendezvous_client::{mobile_controller::{ReviewedController,MobileProfile},mobile_media::{OfferState,IceReview}};
+use remote_ex_rendezvous_protocol::IceItem;
+use tokio::sync::mpsc;
+use zeroize::Zeroizing;
+type Result<T>=std::result::Result<T,String>;
+const MAX:usize=64*1024;
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Review{url:String,server:String,host:String,control:bool,ice:IceReview,confirmed:bool}
+#[derive(Deserialize)]
+#[serde(tag="type",rename_all="snake_case",deny_unknown_fields)]
+enum Command{Answer{sdp:String},Ice{items:Vec<IceItem>},Connected{local:String,remote:String,relay_both:bool},Close}
+#[derive(Serialize)]
+#[serde(tag="type",rename_all="snake_case")]
+enum Event<'a>{
+    Offer{session:&'a str,sdp:&'a str,config:&'a remote_ex_rendezvous_protocol::IceConfig},
+    Signed{local:&'a str,remote:&'a str},Ice{items:&'a [IceItem]},
+    Ready{geometry:&'a remote_ex_rendezvous_client::mobile_media::Geometry},
+    Ended,Failed
+}
+struct Session{
+    id:i64,commands:mpsc::Sender<Command>,events:mpsc::Receiver<Vec<u8>>,
+    cancel:Arc<AtomicBool>,finished:Arc<AtomicBool>,pending:Option<Vec<u8>>,
+}
+static SESSION:Mutex<Option<Session>>=Mutex::new(None);
+static NEXT:AtomicI64=AtomicI64::new(1);
+fn emit(tx:&mpsc::Sender<Vec<u8>>,event:Event<'_>)->Result<()>{
+    let bytes=serde_json::to_vec(&event).map_err(|_|"Invalid native media event")?;
+    if bytes.len()>MAX{return Err("Native media event exceeds bound".into());}
+    tx.try_send(bytes).map_err(|_|"Native media owner unavailable".into())
+}
+async fn command(rx:&mut mpsc::Receiver<Command>,seconds:u64)->Result<Command>{
+    tokio::time::timeout(Duration::from_secs(seconds),rx.recv()).await.map_err(|_|"Native media step timed out")?.ok_or_else(||"Native owner closed".into())
+}
+async fn run(review:ReviewedController,identity:DeviceIdentity,ice:IceReview,rx:&mut mpsc::Receiver<Command>,tx:&mpsc::Sender<Vec<u8>>)->Result<()>{
+    let route=review.connect(&identity).await?;
+    let (offer,cfg)=OfferState::open(route,&ice).await?;
+    emit(tx,Event::Offer{session:&offer.session(),sdp:offer.offer(),config:&cfg})?;
+    drop(cfg);
+    let Command::Answer{sdp}=command(rx,15).await? else{return Err("Unexpected native answer state".into());};
+    let signed=offer.sign_answer(&identity,sdp).await?;
+    drop(identity);
+    let (local,remote)=signed.fingerprints();
+    emit(tx,Event::Signed{local,remote})?;
+    let Command::Ice{items}=command(rx,20).await? else{return Err("Unexpected native ICE state".into());};
+    let (transport,items)=signed.exchange(items).await?;
+    emit(tx,Event::Ice{items:&items})?;
+    let Command::Connected{local,remote,relay_both}=command(rx,22).await? else{return Err("Unexpected native transport state".into());};
+    let (mut live,geometry)=transport.ready(&local,&remote,relay_both).await?;
+    emit(tx,Event::Ready{geometry:&geometry})?;
+    // Host has its own 30-second media limit. Allow bounded READY/ACK
+    // negotiation followed by the short session; never keep a route alive.
+    let end=Instant::now()+Duration::from_secs(75);
+    loop{
+        if Instant::now()>=end{return Err("Native route limit".into());}
+        tokio::select!{
+            biased;
+            msg=rx.recv()=>match msg{Some(Command::Close)=>return live.close().await,_=>return Err("Unexpected live command".into())},
+            result=live.tick()=>result?,
+        }
+    }
+}
+fn start(seed:&[u8],data:&[u8])->Result<i64>{
+    if data.is_empty()||data.len()>4096{return Err("Invalid native review size".into());}
+    let identity=decode_seed(seed)?;
+    let spec:Review=serde_json::from_slice(data).map_err(|_|"Invalid native review")?;
+    spec.ice.validate()?;
+    let server=decode_hex::<32>(&spec.server).map_err(|_|"Invalid server pin")?;
+    let host=decode_hex::<32>(&spec.host).map_err(|_|"Invalid host pin")?;
+    let profile=if spec.control{MobileProfile::Control}else{MobileProfile::View};
+    let review=ReviewedController::new(&spec.url,server,&identity,host,profile,spec.ice.relay_only,spec.confirmed)?;
+    let mut slot=SESSION.lock().map_err(|_|"Native owner unavailable")?;
+    if slot.as_ref().is_some_and(|s|!s.finished.load(Ordering::Acquire)){return Err("Another native controller is running".into());}
+    let id=NEXT.fetch_add(1,Ordering::Relaxed);
+    if id<=0{return Err("Native controller generation exhausted".into());}
+    let (cmd_tx,mut cmd_rx)=mpsc::channel(4);
+    let (event_tx,event_rx)=mpsc::channel(8);
+    let cancel=Arc::new(AtomicBool::new(false));let finished=Arc::new(AtomicBool::new(false));
+    let c=cancel.clone();let f=finished.clone();
+    std::thread::Builder::new().name("rex-native-route".into()).spawn(move||{
+        let result=tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|_|"Native runtime unavailable".to_owned()).and_then(|rt|rt.block_on(async{
+            tokio::select!{
+                biased;
+                _=async{while !c.load(Ordering::Acquire){tokio::time::sleep(Duration::from_millis(25)).await;}}=>Ok(()),
+                result=tokio::time::timeout(Duration::from_secs(240),run(review,identity,spec.ice,&mut cmd_rx,&event_tx))=>result.map_err(|_|"Native attempt exceeded limit".to_owned())?,
+            }
+        }));
+        let _=emit(&event_tx,if result.is_ok(){Event::Ended}else{Event::Failed});
+        f.store(true,Ordering::Release);
+    }).map_err(|_|"Cannot start native route worker")?;
+    *slot=Some(Session{id,commands:cmd_tx,events:event_rx,cancel,finished,pending:None});
+    Ok(id)
+}
+fn send(id:i64,bytes:&[u8])->Result<()>{
+    if bytes.is_empty()||bytes.len()>MAX{return Err("Invalid native command size".into());}
+    let command:Command=serde_json::from_slice(bytes).map_err(|_|"Invalid native command")?;
+    let slot=SESSION.lock().map_err(|_|"Native owner unavailable")?;
+    let s=slot.as_ref().filter(|s|s.id==id&&!s.cancel.load(Ordering::Acquire)).ok_or("Native attempt not current")?;
+    s.commands.try_send(command).map_err(|_|"Native command queue unavailable".into())
+}
+fn poll(id:i64,out:&mut [u8])->i32{
+    let Ok(mut slot)=SESSION.lock()else{return -1};
+    let Some(s)=slot.as_mut().filter(|s|s.id==id)else{return -1};
+    let data=s.pending.take().or_else(||s.events.try_recv().ok());
+    if let Some(bytes)=data{
+        if bytes.len()>out.len(){s.pending=Some(bytes);return -1;}
+        out[..bytes.len()].copy_from_slice(&bytes);return bytes.len() as i32;
+    }
+    if s.finished.load(Ordering::Acquire){return -1;}
+    0
+}
+fn stop(id:i64){
+    if let Ok(slot)=SESSION.lock(){if let Some(s)=slot.as_ref().filter(|s|s.id==id){s.cancel.store(true,Ordering::Release);}}
+}
+// Fixed JNI wrapper provides validated local buffers. Every secret copy is
+// bounded and zeroized; commands never contain credentials or arbitrary data.
+#[no_mangle]
+pub unsafe extern "C" fn rex_android_session_start(seed:*const u8,seed_len:usize,data:*const u8,len:usize)->i64{
+    if seed.is_null()||data.is_null()||seed_len!=32||len==0||len>4096{return 0;}
+    let mut key=Zeroizing::new([0u8;32]);
+    unsafe{std::ptr::copy_nonoverlapping(seed,key.as_mut_ptr(),32);}
+    start(key.as_ref(),unsafe{std::slice::from_raw_parts(data,len)}).unwrap_or(0)
+}
+#[no_mangle]
+pub unsafe extern "C" fn rex_android_session_send(id:i64,data:*const u8,len:usize)->i32{
+    if data.is_null()||len==0||len>MAX{return 0;}
+    if send(id,unsafe{std::slice::from_raw_parts(data,len)}).is_ok(){1}else{0}
+}
+#[no_mangle]
+pub unsafe extern "C" fn rex_android_session_poll(id:i64,out:*mut u8,len:usize)->i32{
+    if out.is_null()||len!=MAX{return -1;}
+    poll(id,unsafe{std::slice::from_raw_parts_mut(out,len)})
+}
+#[no_mangle]
+pub extern "C" fn rex_android_session_stop(id:i64){stop(id)}
+#[cfg(test)]mod tests{
+    use super::*;
+    #[test]fn invalid_review_and_stale_handle_fail_closed(){
+        let seed=[1;32];assert!(start(&seed,b"{}").is_err());
+        let request=serde_json::json!({"url":"wss://localhost/v1/ws","server":"01".repeat(32),"host":"00".repeat(32),"control":false,"confirmed":true,"ice":{"stun":null,"turn":null,"relay_only":false}});
+        assert!(start(&seed,&serde_json::to_vec(&request).unwrap()).is_err());
+        assert!(send(999,b"{\"type\":\"close\"}").is_err());
+        assert_eq!(poll(999,&mut[0;8]),-1);
+        stop(999);
+    }
+}

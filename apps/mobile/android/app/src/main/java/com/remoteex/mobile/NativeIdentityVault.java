@@ -74,7 +74,8 @@ final class NativeIdentityVault {
         return (SecretKey)key;
     }
 
-    private NativeIdentity.PublicInfo readLocked(KeyStore store) throws Exception {
+    private interface SeedWork<T>{ T run(byte[] seed) throws Exception; }
+    private <T> T readLocked(KeyStore store,SeedWork<T> work) throws Exception {
         boolean file = exists(), key = store.containsAlias(ALIAS);
         if (!file && !key) return null;
         // Interrupted creation, invalidation or corruption is never treated
@@ -97,7 +98,7 @@ final class NativeIdentityVault {
             cipher.updateAAD(AAD);
             seed = cipher.doFinal(bytes, MAGIC.length + IV, SEALED);
             if (seed.length != SEED) throw new IllegalStateException("Invalid native identity seed");
-            return NativeIdentity.describe(seed);
+            return work.run(seed);
         } finally {
             if (seed != null) Arrays.fill(seed, (byte)0);
             Arrays.fill(bytes, (byte)0);
@@ -105,7 +106,7 @@ final class NativeIdentityVault {
     }
 
     NativeIdentity.PublicInfo read() throws Exception {
-        return locked(this::readLocked);
+        return locked(store -> readLocked(store,NativeIdentity::describe));
     }
 
     NativeIdentity.PublicInfo create(boolean confirmed) throws Exception {
@@ -135,10 +136,14 @@ final class NativeIdentityVault {
                 try (FileOutputStream out = new FileOutputStream(temporary)) {
                     out.write(MAGIC); out.write(iv); out.write(encrypted); out.getFD().sync();
                 }
-                // An atomic link on the same private filesystem creates only
-                // a new destination. Never replace an existing envelope.
-                Os.link(temporary.getAbsolutePath(), envelope.toString());
-                NativeIdentity.PublicInfo persisted = readLocked(store);
+                // Android 8 SELinux may deny hard links even in private app
+                // storage. All cooperating writers hold this same file lock;
+                // recheck absence under the lock, then atomically rename
+                // the synced temporary record within the private directory.
+                // No claim against a malicious process already sharing our UID.
+                if(exists())throw new IllegalStateException("Native identity appeared during creation");
+                Os.rename(temporary.getAbsolutePath(),envelope.toString());
+                NativeIdentity.PublicInfo persisted = readLocked(store,NativeIdentity::describe);
                 if (persisted == null || !expected.deviceId.equals(persisted.deviceId)
                         || !expected.publicKey.equals(persisted.publicKey))
                     throw new IllegalStateException("Native identity persistence check failed");
@@ -151,6 +156,13 @@ final class NativeIdentityVault {
                 // recovery; never silently destroy or regenerate an identity.
             }
         });
+    }
+
+    long startSession(NativeSession session,byte[] reviewedRequest,boolean confirmed) throws Exception {
+        if(!confirmed)throw new IllegalStateException("Explicit native session review required");
+        Long result=locked(store -> readLocked(store,seed -> session.begin(seed,reviewedRequest)));
+        if(result==null||result<=0)throw new IllegalStateException("Native identity or route unavailable");
+        return result;
     }
 
     void delete(boolean confirmed) throws Exception {

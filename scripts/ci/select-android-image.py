@@ -25,15 +25,15 @@ MODERN = (PREFERRED,) + tuple(p for p in MODERN if p not in (PREFERRED, UNSTABLE
 OLD_APIS = ("26", "28", "29", "30")
 
 def select(mode, listing, api=None):
-    if mode not in ("legacy", "supported", "native") or len(listing) > 2_000_000:
+    if mode not in ("legacy", "supported", "native", "native32") or len(listing) > 2_000_000:
         raise ValueError("Invalid image selection input")
-    if (mode == "native" and api not in OLD_APIS) or (mode != "native" and api is not None):
+    if (mode == "native" and api not in OLD_APIS) or (mode == "native32" and api != "26") or (mode not in ("native", "native32") and api is not None):
         raise ValueError("Invalid native OS lane")
     # SDK Manager prints fixed package identifiers before a pipe. Do not
     # execute or install values from arbitrary catalog descriptions.
     paths = {line.split("|", 1)[0].strip() for line in listing.splitlines() if "|" in line}
-    if mode == "native":
-        candidates = tuple(f"system-images;android-{api};google_apis;{arch}" for arch in ("x86_64", "x86"))
+    if mode in ("native", "native32"):
+        candidates = tuple(f"system-images;android-{api};google_apis;{arch}" for arch in (("x86",) if mode == "native32" else ("x86_64", "x86")))
     else:
         candidates = (LEGACY,) if mode == "legacy" else MODERN
     for path in candidates:
@@ -72,6 +72,14 @@ def self_test():
                 pass
             else:
                 raise AssertionError("Wrong OS/ABI selected")
+    old32 = "system-images;android-26;google_apis;x86"
+    assert select("native32", old32+" | 1 | image", "26") == old32
+    try:
+        select("native32", old32+"_64 | 1 | image", "26")
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("64-bit image accepted for 32-bit lane")
     print("PASS SDK catalog selection: exact old OS/ABI lanes and modern candidates; no downgrade")
 
 if __name__ == "__main__":
@@ -84,4 +92,4 @@ if __name__ == "__main__":
             print(str(error), file=sys.stderr)
             sys.exit(1)
     else:
-        sys.exit("Usage: select-android-image.py legacy|supported|native [26|28|29|30] (sdkmanager listing on stdin)")
+        sys.exit("Usage: select-android-image.py legacy|supported|native|native32 [26|28|29|30] (sdkmanager listing on stdin)")

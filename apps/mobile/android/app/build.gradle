@@ -18,7 +18,7 @@ android {
         main.jniLibs.srcDirs = ['../../../../build/android-native']
     }
     packaging {
-        jniLibs { keepDebugSymbols += ['**/libremote_ex_android.so'] }
+        jniLibs { keepDebugSymbols += ['**/libremote_ex_android.so', '**/libjingle_peerconnection_so.so'] }
     }
     buildTypes {
         release { minifyEnabled false }
@@ -28,8 +28,21 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
 }
+// Use the exact inspected AAR bytes, not a floating/transitive SDK.
+dependencies { implementation files('../../../../build/android-webrtc/webrtc.aar') }
 tasks.named("preBuild").configure {
     doFirst {
+        def sdk = file('../../../../build/android-webrtc/webrtc.aar')
+        if (!sdk.isFile()) throw new GradleException("Stage the reviewed native WebRTC SDK first")
+        def digest = java.security.MessageDigest.getInstance("SHA-256")
+        sdk.withInputStream { stream ->
+            byte[] buffer = new byte[65536]
+            for (int n = stream.read(buffer); n != -1; n = stream.read(buffer)) digest.update(buffer, 0, n)
+        }
+        if (digest.digest().encodeHex().toString() != '1872dda4e3bf7d6ea6f7c6e11861332081c57081a1e62fc82fab72415c69c84c') {
+            throw new GradleException("Native WebRTC SDK digest mismatch")
+        }
+
         ['armeabi-v7a','arm64-v8a','x86','x86_64'].each { abi ->
             if (!file("../../../../build/android-native/$abi/libremote_ex_android.so").isFile()) {
                 throw new GradleException("Build the reviewed Android native ABI libraries before packaging")

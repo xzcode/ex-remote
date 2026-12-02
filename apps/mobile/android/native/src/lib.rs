@@ -4,6 +4,8 @@ use remote_ex_security::{identity_store::decode_seed,verify_controller_registrat
 use remote_ex_rendezvous_client::mobile_controller::{MobileProfile,ReviewedController};
 use zeroize::Zeroizing;
 
+mod session;
+
 const SEED_LEN:usize=32;
 const INFO_LEN:usize=64;
 

@@ -51,6 +51,7 @@ public final class NativeIdentityActivity extends Activity {
         create = button(R.string.native_identity_create,v -> confirm(true)); add(panel,create);
         remove = button(R.string.native_identity_delete,v -> confirm(false)); add(panel,remove);
         refresh = button(R.string.native_identity_refresh,v -> run(0)); add(panel,refresh);
+        add(panel,button(R.string.native_controller_entry,v -> {if(resumed&&!busy){startActivity(new android.content.Intent(this,NativeControllerActivity.class));finish();}}));
         add(panel,button(R.string.native_identity_back,v -> finish()));
         scroll.addView(panel,new ScrollView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT));
         setContentView(scroll);

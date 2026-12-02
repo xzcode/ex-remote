@@ -4,6 +4,7 @@
 //! option is explicitly selected numeric IPv4 loopback development.
 pub mod secure_route;
 pub mod mobile_controller;
+pub mod mobile_media;
 pub mod tls_roots;
 use futures_util::{SinkExt,StreamExt};
 use remote_ex_rendezvous_protocol::{Client,ClientFrame,Server,ServerFrame,VERSION,MAX_MESSAGE};

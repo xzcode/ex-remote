@@ -9,13 +9,14 @@ root = Path(__file__).resolve().parents[2]
 android = root / "apps/mobile/android/app/src/main"
 ios = root / "apps/mobile/ios"
 langs = ("en", "zh-Hans", "de", "fr", "es", "pt", "ja", "ko")
-java = "\n".join((android / "java/com/remoteex/mobile" / name).read_text(encoding="utf-8") for name in ("MainActivity.java", "NativeIdentityActivity.java"))
+java = "\n".join((android / "java/com/remoteex/mobile" / name).read_text(encoding="utf-8") for name in ("MainActivity.java", "NativeIdentityActivity.java", "NativeControllerActivity.java"))
 android_keys = set(re.findall(r"(?<!android\.)R\.string\.(\w+)", java))
 assert android_keys == {"configuration_unavailable", "renderer_stopped", "retry_controller", "webview_unavailable", "load_failed",
     "native_identity_entry", "native_identity_title", "native_identity_notice", "native_identity_checking", "native_identity_empty",
     "native_identity_ready", "native_identity_unavailable", "native_identity_error", "native_identity_create", "native_identity_delete",
     "native_identity_create_confirm", "native_identity_delete_confirm", "native_identity_refresh", "native_identity_back",
-    "native_identity_device_id", "native_identity_public_key"}
+    "native_identity_device_id", "native_identity_public_key",
+    "native_controller_entry", "native_controller_notice", "native_controller_endpoint", "native_controller_server", "native_controller_host", "native_controller_stun", "native_controller_turn", "native_controller_relay", "native_controller_control", "native_controller_view", "native_controller_connect", "native_controller_review", "native_controller_idle", "native_controller_invalid", "native_controller_connecting", "native_controller_failed", "native_controller_disconnected", "native_controller_confirmed", "native_controller_connected", "native_controller_readonly", "native_controller_stop", "native_controller_enable", "native_controller_disable", "native_controller_next", "native_controller_keyboard", "native_controller_right", "native_controller_up", "native_controller_down", "native_key_tab", "native_key_space", "native_key_backspace", "native_key_enter", "native_key_escape", "native_web_entry", "native_controller_wait_video"}
 swift = (ios / "RemoteEX.swift").read_text(encoding="utf-8")
 ios_keys = set(re.findall(r'NSLocalizedString\("(\w+)"', swift))
 assert len(ios_keys) == 11

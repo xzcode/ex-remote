@@ -75,6 +75,31 @@ public final class MainActivity extends Activity {
         button.setOnClickListener(v->{if(resumed&&!isFinishing()&&!isDestroyed())startActivity(new Intent(this,NativeIdentityActivity.class));});
         return button;
     }
+    private Button nativeControllerButton(){
+        Button button=new Button(this);
+        button.setText(R.string.native_controller_entry);
+        button.setMinHeight(dp(48));
+        button.setOnClickListener(v->{if(resumed&&!isFinishing()&&!isDestroyed())startActivity(new Intent(this,NativeControllerActivity.class));});
+        return button;
+    }
+    private void showNativeHome(){
+        if(!resumed||isFinishing()||isDestroyed())return;
+        root.removeAllViews();
+        ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);
+        LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(24),dp(24),dp(24),dp(24));panel.setGravity(Gravity.CENTER_VERTICAL);
+        android.widget.ImageView logo=new android.widget.ImageView(this);
+        logo.setImageResource(R.mipmap.ex_brand_launcher);
+        panel.addView(logo,new LinearLayout.LayoutParams(dp(64),dp(64)));
+        TextView title=new TextView(this);title.setText("EX Remote");title.setTextSize(24);panel.addView(title);
+        TextView note=new TextView(this);note.setText(R.string.native_controller_notice);note.setTextSize(15);note.setPadding(0,dp(12),0,dp(16));panel.addView(note);
+        Button webButton=new Button(this);webButton.setText(R.string.native_web_entry);webButton.setMinHeight(dp(48));
+        webButton.setOnClickListener(v->start());
+        for(Button b:new Button[]{nativeControllerButton(),nativeIdentityButton(),webButton})
+            panel.addView(b,new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT));
+        scroll.addView(panel,new ScrollView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT));
+        root.addView(scroll,new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.MATCH_PARENT));
+    }
     private void error(int message) {
         // No WebView survives a failure. Recovery is an explicit local action
         // that opens the fixed landing page; it never reconnects a peer.
@@ -100,6 +125,7 @@ public final class MainActivity extends Activity {
         panel.addView(label);
         panel.addView(retry,new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT));
         panel.addView(nativeIdentityButton(),new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT));
+        panel.addView(nativeControllerButton(),new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT));
         scroll.addView(panel,new ScrollView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT));
         root.addView(scroll,new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.MATCH_PARENT));
     }
@@ -149,7 +175,10 @@ public final class MainActivity extends Activity {
     }
     private void startClient(){
         final WebView w=new WebView(this);
-        final Button nativeEntry=nativeIdentityButton();
+        final LinearLayout nativeEntry=new LinearLayout(this);
+        nativeEntry.setOrientation(LinearLayout.HORIZONTAL);
+        nativeEntry.addView(nativeControllerButton(),new LinearLayout.LayoutParams(0,ViewGroup.LayoutParams.WRAP_CONTENT,1));
+        nativeEntry.addView(nativeIdentityButton(),new LinearLayout.LayoutParams(0,ViewGroup.LayoutParams.WRAP_CONTENT,1));
         web=w;
         WebView.setWebContentsDebuggingEnabled(false);
         WebSettings settings=w.getSettings();
@@ -213,11 +242,11 @@ public final class MainActivity extends Activity {
         w.destroy();
         // Origin-local IndexedDB remains. No session is automatically restored.
     }
-    @Override protected void onResume(){super.onResume();resumed=true;start();}
+    @Override protected void onResume(){super.onResume();resumed=true;showNativeHome();}
     @Override protected void onPause(){resumed=false;destroyClient();super.onPause();}
     @Override protected void onDestroy(){resumed=false;destroyClient();super.onDestroy();}
     @Override public void onBackPressed(){
-        if(web!=null&&!HOME.equals(web.getUrl())){destroyClient();start();return;}
+        if(web!=null){destroyClient();showNativeHome();return;}
         super.onBackPressed();
     }
 }

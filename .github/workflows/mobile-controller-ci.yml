@@ -15,6 +15,8 @@ on:
       - 'crates/rendezvous-protocol/**'
       - 'crates/signaling/**'
       - 'scripts/ci/build-android-native.sh'
+      - 'scripts/ci/stage-android-webrtc.sh'
+      - 'scripts/ci/android-build-evidence.py'
       - 'scripts/ci/check-android-native.py'
       - 'scripts/stage-mobile-client.mjs'
       - 'scripts/test-mobile-stage.mjs'
@@ -112,6 +114,8 @@ jobs:
         with:
           name: EX-Remote-Android-native-identity-libraries
           path: build/android-native
+      - name: Stage reviewed native WebRTC SDK
+        run: bash scripts/ci/stage-android-webrtc.sh
       - name: Android debug compile (offline config, not a release)
         working-directory: apps/mobile/android
         run: |
@@ -131,14 +135,18 @@ jobs:
                   assert z.getinfo("assets/"+n).file_size > 0
               assert not any("fixture" in n for n in z.namelist() if n.startswith("assets/"))
           PY
-          python3 scripts/ci/check-android-native.py --directory build/android-native --apk apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk
+          python3 scripts/ci/check-android-native.py --directory build/android-native --webrtc build/android-webrtc/webrtc.aar --apk apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk
           "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -P 16 4 apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk | grep -Fx "sdkVersion:'26'"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump permissions apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk
+          python3 scripts/ci/android-build-evidence.py --apk apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk --aapt "$ANDROID_HOME/build-tools/35.0.0/aapt" --commit "$GITHUB_SHA"
       - uses: actions/upload-artifact@v4
         with:
           name: EX-Remote-Android-offline-debug-candidate
-          path: apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk
+          path: |
+            apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk
+            apps/mobile/android/app/build/outputs/apk/debug/ANDROID_BUILD.json
+            apps/mobile/android/app/build/outputs/apk/debug/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 14
 
@@ -163,7 +171,13 @@ jobs:
         include:
           - api: 26
             expectation: native
+          - api: 26
+            expectation: native32
           - api: 28
+            expectation: native
+          - api: 29
+            expectation: native
+          - api: 30
             expectation: native
           - api: 36
             expectation: legacy
@@ -193,6 +207,11 @@ jobs:
         with:
           name: EX-Remote-Android-offline-test-apk
           path: apps/mobile/android/app/build/outputs/apk/androidTest/debug
+      - name: Verify exact same-run APK evidence
+        run: |
+          cd apps/mobile/android/app/build/outputs/apk/debug
+          sha256sum -c SHA256SUMS.txt
+          python3 -c 'import json,os; d=json.load(open("ANDROID_BUILD.json")); assert d["commit"]==os.environ["GITHUB_SHA"] and d["min_sdk"]==26'
       - name: Android actual native identity or WebView runtime on disposable emulator
         timeout-minutes: 25
         env:

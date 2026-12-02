@@ -9,8 +9,10 @@ import zipfile
 NAME = "libremote_ex_android.so"
 ABIS = {"armeabi-v7a": (1, 40), "arm64-v8a": (2, 183), "x86": (1, 3), "x86_64": (2, 62)}
 MAX = 32 * 1024 * 1024
+WEBRTC_NAME = "libjingle_peerconnection_so.so"
+WEBRTC_SHA256 = "1872dda4e3bf7d6ea6f7c6e11861332081c57081a1e62fc82fab72415c69c84c"
 
-def inspect(data, abi):
+def inspect(data, abi, minimum_alignment=16384):
     klass, machine = ABIS[abi]
     assert 64 <= len(data) <= MAX, (abi, "size")
     assert data[:4] == b"\x7fELF" and data[4:7] == bytes((klass, 1, 1)), (abi, "ELF class/byte order")
@@ -36,7 +38,7 @@ def inspect(data, abi):
         else:
             off, addr = struct.unpack_from("<II", data, at + 4)
             align = struct.unpack_from("<I", data, at + 28)[0]
-        assert align >= 16384 and align & (align - 1) == 0 and off % align == addr % align, (abi, "PT_LOAD alignment")
+        assert align >= minimum_alignment and align & (align - 1) == 0 and off % align == addr % align, (abi, "PT_LOAD alignment")
     assert loads > 0, (abi, "missing PT_LOAD")
     return hashlib.sha256(data).hexdigest()
 
@@ -50,21 +52,40 @@ def directory(root):
         rows[abi] = inspect(p.read_bytes(), abi)
     return rows
 
+def webrtc(path):
+    assert path.is_file() and 0 < path.stat().st_size <= 64*1024*1024
+    assert hashlib.file_digest(path.open("rb"), "sha256").hexdigest() == WEBRTC_SHA256
+    rows = {}
+    with zipfile.ZipFile(path) as z:
+        assert b'android:minSdkVersion="21"' in z.read("AndroidManifest.xml")
+        expected = sorted(f"jni/{abi}/{WEBRTC_NAME}" for abi in ABIS)
+        assert sorted(n for n in z.namelist() if n.startswith("jni/") and n.endswith(".so")) == expected
+        for abi in ABIS:
+            item = z.getinfo(f"jni/{abi}/{WEBRTC_NAME}")
+            assert 0 < item.file_size <= MAX
+            rows[abi] = inspect(z.read(item), abi, 16384 if ABIS[abi][0] == 2 else 4096)
+    return rows
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--directory", required=True, type=pathlib.Path)
+    p.add_argument("--directory", type=pathlib.Path)
+    p.add_argument("--webrtc", type=pathlib.Path)
     p.add_argument("--apk", type=pathlib.Path)
     args = p.parse_args()
-    hashes = directory(args.directory)
+    assert args.directory or args.webrtc
+    hashes = directory(args.directory) if args.directory else {}
+    rtc = webrtc(args.webrtc) if args.webrtc else {}
     if args.apk:
+        assert hashes and rtc, "Both staged native components required for the full APK check"
         with zipfile.ZipFile(args.apk) as z:
-            expected = sorted(f"lib/{abi}/{NAME}" for abi in ABIS)
+            expected = sorted(f"lib/{abi}/{name}" for abi in ABIS for name in (NAME,WEBRTC_NAME))
             assert sorted(n for n in z.namelist() if n.startswith("lib/") and not n.endswith("/")) == expected
             for abi in ABIS:
-                info = z.getinfo(f"lib/{abi}/{NAME}")
-                assert 0 < info.file_size <= MAX
-                assert inspect(z.read(info), abi) == hashes[abi], (abi, "APK changed staged native library")
-    print("PASS four exact Android ELF libraries, 16 KiB load alignment" + (", identical APK bytes" if args.apk else ""))
+                for name,expected_hashes,align in ((NAME,hashes,16384),(WEBRTC_NAME,rtc,16384 if ABIS[abi][0] == 2 else 4096)):
+                    info = z.getinfo(f"lib/{abi}/{name}")
+                    assert 0 < info.file_size <= MAX
+                    assert inspect(z.read(info), abi, align) == expected_hashes[abi], (abi, "APK changed staged native library")
+    print("PASS reviewed Android ELF set and page alignment" + (", pinned WebRTC SDK" if rtc else "") + (", identical APK bytes" if args.apk else ""))
 
 if __name__ == "__main__":
     main()
