@@ -15,7 +15,7 @@
 | M8 | 稳定性、连接诊断、实用传输及设备验收 | 五个计划内开发工作包完成，e45cf15 八项 CI 全部通过；真实设备仍待验；见 M8_STABILITY.md | 真实设备与发行门槛 |
 | M9 | 本地运营工作流、配置迁移、诊断与交付 | 计划内功能完成；1a00782 四项跨平台 CI 全部通过 | 真实设备及发行验收 |
 | M10 | 产品交付、首次使用及安装核验 | 计划内功能完成，c447fc0 四项 CI 全部通过，含三平台安装后主程序自检 | 真实设备、明确发行授权及签名/许可证门槛 |
-| M11 | EX Remote 品牌迁移与升级兼容 | M11.1/2 实现：新仓库和界面命名、EX-Remote 新发行包、旧包兼容、固定 Logo 交付检查；最新 CI 待验 | 真实升级验收、新候选 CI 及明确发行授权 |
+| M11 | EX Remote 品牌迁移与升级兼容 | 计划内实现及本地专项验收完成；旧版 SQLite、偏好保留、HTTPS 品牌资源回归及新 Android 原生验收；原生 20 项通过，最新平台 CI 待验 | 真实升级验收、支持的移动运行时、新候选 CI 及明确发行授权 |
 
 ## M0 执行顺序
 M0.1 产品文档与模块边界；M0.2 媒体引擎和原生渲染 spike；M0.3 平台采集/输入权限 spike；M0.4 构建打包及依赖许可证审查；M0.5 ADR、协议 schema 与版本锁定。
@@ -298,3 +298,7 @@ Added the explicit main-executable installation-check CLI with a bounded non-ove
 ## M11 brand migration (2026-12-02)
 
 Canonical repository xzcode/ex-remote and product EX Remote. New artifact prefix EX-Remote, old alpha.1/alpha.2 names immutable. Preserve established identifiers, protocol bytes, credential/storage locations and local authorization behavior. See [M11 brand migration](M11_BRAND.md). No publication request.
+
+## M11.3 compatibility follow-up (2026-12-02)
+
+Fixed two remaining HTTPS fixtures after the real site CI reported the newly pinned PNG mismatch; the actual local TLS/digest/MIME tests and current native no-bind rendezvous integration pass. The published alpha.2 database schema now has a real on-disk upgrade regression (20/20 native Linux tests), compiled desktop browser preference reload checks, stable identifier guard and installed Android label/PNG acceptance. Latest Android modern emulator again failed framework-ready before APK installation; legacy refusal and APK build passed, not proof of supported runtime. See [M11 evidence](M11_BRAND.md). No release or production deployment.

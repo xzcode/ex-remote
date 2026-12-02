@@ -4,6 +4,8 @@ on:
     branches: [master]
     paths:
       - 'deploy/controller-site*'
+      - 'apps/web/public/ex-brand.png'
+      - 'assets/ex-brand/source.json'
       - 'deploy/remote-ex-controller-site.service.example'
       - 'scripts/test-controller-site.mjs'
       - 'scripts/test-controller-site-live.mjs'

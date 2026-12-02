@@ -34,6 +34,18 @@ try{
     page.on("pageerror",e=>errors.push(e.name));page.on("websocket",()=>sockets.push("unexpected"));
     await context.route("**/*",r=>{if(new URL(r.request().url()).origin!==url){outside.push("unexpected");return r.abort();}return r.continue();});
     await page.goto(url);
+    await page.evaluate(()=>{
+        localStorage.setItem("remote-ex.language","en");
+        localStorage.setItem("remote-ex.theme","black");
+    });
+    await page.reload();
+    await page.waitForFunction(()=>document.documentElement.dataset.theme==="black"&&document.documentElement.lang==="en");
+    assert.equal(await page.evaluate(()=>localStorage.getItem("remote-ex.theme")),"black");
+    assert.equal(await page.evaluate(()=>localStorage.getItem("remote-ex.language")),"en");
+    // Restore the original light-theme layout baseline for this fixture.
+    await page.evaluate(()=>localStorage.setItem("remote-ex.theme","light"));
+    await page.reload();
+    await page.waitForFunction(()=>document.documentElement.dataset.theme==="light");
     const nav=page.getByRole("navigation",{name:"Workspace"});
     const goto=label=>nav.getByRole("button",{name:label,exact:true}).click();
     const fits=()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1&&document.querySelector(".body").scrollWidth<=document.querySelector(".body").clientWidth+1);

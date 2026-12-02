@@ -119,6 +119,12 @@ public final class OfflineSmoke extends Instrumentation {
         WebView w = web(a);
         until(() -> yes(w, "Boolean(document.querySelector('#mobile-policy') && document.querySelector('#mobile-policy').textContent.includes('Identity management is local only.'))"),
             40, "Offline configuration or capability page did not settle");
+        // Inspect the real bundled same-origin PNG after the landing settles.
+        // This check also runs after native failure recovery and relaunch.
+        until(() -> yes(w, "Boolean(document.querySelector('.product-mark img')?.complete && document.querySelector('.product-mark img')?.naturalWidth>0 && document.querySelector('.product-mark img')?.currentSrc==='https://appassets.androidplatform.net/ex-brand.png')"),
+            12, "Approved brand image did not decode in the native WebView");
+        require(main(() -> "EX Remote".contentEquals(a.getApplicationInfo().loadLabel(a.getPackageManager()))), "Installed application label mismatch");
+        progress("brand_asset_verified");
         require(yes(w, "isSecureContext && location.origin==='https://appassets.androidplatform.net' && document.querySelector('#mobile-connect').hidden"), "Offline origin/connect gate failed");
         require(yes(w, "document.querySelectorAll('#mobile-checks li').length===6"), "Capability report incomplete");
         String report=string(w, "Array.from(document.querySelectorAll('#mobile-checks li'),e=>e.dataset.capability+':'+e.dataset.pass+':'+e.dataset.code).join(' ')");

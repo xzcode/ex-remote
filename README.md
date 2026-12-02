@@ -6,7 +6,7 @@ English | [简体中文](README.zh-CN.md)
 
 EX Remote is an independent cross-platform, self-hostable remote desktop project. It uses Rust, Tauri, Vue, WebRTC and an optional self-hosted signaling service, with explicit peer verification and local session approval.
 
-**Status:** Experimental preview. The latest published desktop release is [v0.1.0-alpha.2](https://github.com/xzcode/ex-remote/releases/tag/v0.1.0-alpha.2). M10 implementation and its final four CI workflows passed. M11 aligns the product with the EX brand and the renamed repository; the next desktop preview and physical-device acceptance remain pending.
+**Status:** Experimental preview. The latest published desktop release is [v0.1.0-alpha.2](https://github.com/xzcode/ex-remote/releases/tag/v0.1.0-alpha.2). M10 implementation and its final four CI workflows passed. M11 implements the EX brand/repository migration, with local compatibility checks for existing SQLite records and preferences. The latest native package CI, physical upgrade/runtime acceptance and next desktop preview remain pending.
 
 ## Features
 

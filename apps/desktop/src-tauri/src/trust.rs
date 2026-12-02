@@ -106,6 +106,74 @@ mod tests{
         assert_eq!(list_transfers(&db,&server).unwrap()[0].outcome,"failed");
     }
     #[test]
+    fn alpha2_on_disk_database_survives_brand_upgrade(){
+        // Frozen alpha.2 schema from 6a42d6e. This is a disposable on-disk
+        // fixture, not a read or migration of the user's actual database.
+        const LEGACY:&str="PRAGMA foreign_keys=ON; CREATE TABLE IF NOT EXISTS trusted_device (
+          server_id TEXT NOT NULL, device_id TEXT NOT NULL, public_key TEXT NOT NULL,
+          label TEXT NOT NULL COLLATE NOCASE,
+          PRIMARY KEY(server_id,device_id), UNIQUE(server_id,label)
+        ); CREATE TABLE IF NOT EXISTS device_metadata (
+          server_id TEXT NOT NULL,device_id TEXT NOT NULL,group_name TEXT NOT NULL DEFAULT '',note TEXT NOT NULL DEFAULT '',favorite INTEGER NOT NULL DEFAULT 0,
+          PRIMARY KEY(server_id,device_id), FOREIGN KEY(server_id,device_id) REFERENCES trusted_device(server_id,device_id) ON DELETE CASCADE
+        ); CREATE TABLE IF NOT EXISTS host_policy (
+          server_id TEXT NOT NULL,device_id TEXT NOT NULL,peer_key TEXT NOT NULL,host_key TEXT NOT NULL,url TEXT NOT NULL,
+          display_id INTEGER NOT NULL,display_name TEXT NOT NULL,display_width INTEGER NOT NULL,display_height INTEGER NOT NULL,
+          mode TEXT NOT NULL CHECK(mode IN ('view','control')),quality TEXT NOT NULL,
+          relay_only INTEGER NOT NULL,extended INTEGER NOT NULL,expires_at INTEGER NOT NULL,
+          PRIMARY KEY(server_id,device_id), FOREIGN KEY(server_id,device_id) REFERENCES trusted_device(server_id,device_id) ON DELETE CASCADE
+        ); CREATE TABLE IF NOT EXISTS server_profile (
+          server_id TEXT PRIMARY KEY, label TEXT NOT NULL COLLATE NOCASE UNIQUE, url TEXT NOT NULL UNIQUE
+        ); CREATE TABLE IF NOT EXISTS session_history (
+          id INTEGER PRIMARY KEY,server_id TEXT NOT NULL,device_id TEXT NOT NULL,mode TEXT NOT NULL,ended_at INTEGER NOT NULL,outcome TEXT NOT NULL,duration_sec INTEGER NOT NULL
+        );";
+        let nonce=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
+        let dir=std::env::temp_dir().join(format!("ex-remote-legacy-db-{}-{nonce}",std::process::id()));
+        std::fs::create_dir(&dir).unwrap();
+        let path=dir.join("trusted-devices.sqlite3");
+        let server="01".repeat(32);let peer=DeviceIdentity::generate();let id=hex(&peer.fingerprint());let key=hex(&peer.public_key());
+        let host=hex(&DeviceIdentity::generate().public_key());let url="wss://legacy.example.org/v1/ws";
+        let expires=crate::policy::now().unwrap()+86400;
+        {
+            let db=Connection::open(&path).unwrap();
+            db.execute_batch(LEGACY).unwrap();
+            db.execute("INSERT INTO trusted_device(server_id,device_id,public_key,label) VALUES(?1,?2,?3,'Old device')",params![server,id,key]).unwrap();
+            db.execute("INSERT INTO device_metadata(server_id,device_id,group_name,note,favorite) VALUES(?1,?2,'Legacy group','Legacy note',1)",params![server,id]).unwrap();
+            db.execute("INSERT INTO server_profile(server_id,label,url) VALUES(?1,'Old server',?2)",params![server,url]).unwrap();
+            db.execute("INSERT INTO session_history(server_id,device_id,mode,ended_at,outcome,duration_sec) VALUES(?1,?2,'view',123,'passed',45)",params![server,id]).unwrap();
+            db.execute("INSERT INTO host_policy(server_id,device_id,peer_key,host_key,url,display_id,display_name,display_width,display_height,mode,quality,relay_only,extended,expires_at)
+                VALUES(?1,?2,?3,?4,?5,1,'Legacy display',1920,1080,'view','compat',0,0,?6)",params![server,id,key,host,url,expires]).unwrap();
+        }
+        // Reopen using current code, preserve all old rows, add the M8
+        // transfer-history table without replacing trust or host policy.
+        {
+            let mut db=open(&path).unwrap();
+            let records=list(&db,&server).unwrap();
+            assert_eq!(records,vec![TrustedDevice{device_id:id.clone(),public_key:key.clone(),label:"Old device".into(),group_name:"Legacy group".into(),note:"Legacy note".into(),favorite:true}]);
+            let saved:(String,String)=db.query_row("SELECT label,url FROM server_profile WHERE server_id=?1",[&server],|r|Ok((r.get(0)?,r.get(1)?))).unwrap();
+            assert_eq!(saved,("Old server".into(),url.into()));
+            let history:(String,i64,String,i64)=db.query_row("SELECT mode,ended_at,outcome,duration_sec FROM session_history WHERE server_id=?1 AND device_id=?2",params![server,id],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?))).unwrap();
+            assert_eq!(history,("view".into(),123,"passed".into(),45));
+            assert!(list_transfers(&db,&server).unwrap().is_empty());
+            let receipt=TransferReceipt{device_id:id.clone(),mode:"file".into(),direction:"receive".into(),ended_at:124,outcome:"passed".into(),duration_sec:3,done:Some(2),total:Some(2),verified:true,checkpoint:None};
+            insert_transfer(&mut db,&server,&receipt).unwrap();
+            assert_eq!(list_transfers(&db,&server).unwrap(),vec![receipt]);
+            assert_eq!(list(&db,&server).unwrap(),records);
+            assert!(list(&db,&"02".repeat(32)).unwrap().is_empty());
+        }
+        let policy=crate::policy::get(&path,&server,&id).unwrap();
+        assert_eq!(policy.peer_key,key);assert_eq!(policy.host_key,host);assert_eq!(policy.expires_at,expires);
+        assert_eq!(policy.mode,"view");assert!(!policy.extended&&!policy.relay_only);
+        // Reading a saved policy does not activate it, and an expired policy
+        // remains stored but is never an accepted current authorization.
+        {
+            let db=open(&path).unwrap();
+            db.execute("UPDATE host_policy SET expires_at=1 WHERE server_id=?1 AND device_id=?2",params![server,id]).unwrap();
+        }
+        assert!(crate::policy::get(&path,&server,&id).is_err());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+    #[test]
     fn scoped_pins_require_confirmation_and_never_silently_replace_keys(){
         let mut db=open(Path::new(":memory:")).unwrap();
         let a=DeviceIdentity::generate();let b=DeviceIdentity::generate();

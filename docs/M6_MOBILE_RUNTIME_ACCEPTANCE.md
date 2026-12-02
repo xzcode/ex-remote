@@ -121,3 +121,7 @@ Mobile run 46336513086 built the APK and separate instrumentation APK successful
 ## fb64caa mobile result (2026-11-30)
 
 Run 46337261309: iOS offline smoke and Android APK builds passed. The legacy API 36 instrumented runtime passed the actual blocked-page native recovery and retained the exact Ed25519-missing refusal (provider 133.0.6943.137). The libpulse0 host dependency correction permitted both AVDs to start. Modern API 36.1 reached system boot but still repeatedly crashed system_server with hasReadColorBufferDma before APK installation despite the Vulkan feature variation. Supported-provider runtime and physical devices remain unverified; no downgrade or further speculative emulator change in the M8 first batch.
+
+## M11 brand runtime follow-up — 2026-12-02
+
+83d1f57 [mobile CI](https://github.com/xzcode/ex-remote/actions/runs/46842737257) Android build 143327180672 and legacy API 36 runtime 143328354038 succeeded; modern supported job 143328353924 failed at framework-ready before APK install, with repeated graphics assertion hasReadColorBufferDma. iOS was running when inspected. The new instrumentation verifies the installed EX Remote app label and actual pinned PNG decoding at the native same-origin landing and after recovery; this additional gate is not yet run. No emulator settings, Ed25519 requirement, native permissions or connectivity policy changed. Supported runtime and physical device acceptance remain open.

@@ -14,7 +14,8 @@ try{
     const origin="https://controller.example.net",endpoint="wss://signal.example.net/v1/ws";
     const relayA="turns://relay-a.example.net:5349",relayB="turns://relay-b.example.net:5349";
     const v=config({endpoint,ice:{stun:"stun://stun.example.net:3478",turn:[relayA,relayB],relayOnly:true},control:true,extended:true});
-    for(const n of names)await fs.writeFile(path.join(root,n),n==="pkg/noise_bg.wasm"?Buffer.from([0,97,115,109,1,0,0,0]):"fixture\n");
+    const logo=await fs.readFile(new URL("../apps/web/public/ex-brand.png",import.meta.url));
+    for(const n of names)await fs.writeFile(path.join(root,n),n==="ex-brand.png"?logo:n==="pkg/noise_bg.wasm"?Buffer.from([0,97,115,109,1,0,0,0]):"fixture\n");
     await fs.writeFile(path.join(root,"index.html"),"fixture\n");
     await fs.writeFile(path.join(root,"view-config.json"),JSON.stringify(v));
     await fs.writeFile(path.join(root,"headers.json"),JSON.stringify(policyFor(v)));

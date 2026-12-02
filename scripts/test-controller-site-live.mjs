@@ -19,7 +19,10 @@ async function port(){
 try{
     const dir=path.join(root,"assets");await fs.mkdir(dir);await fs.mkdir(path.join(dir,"pkg"));
     const landing=Buffer.from("<!doctype html><title>Inert site verification fixture</title>\n");
-    for(const name of names)await fs.writeFile(path.join(dir,name),name==="pkg/noise_bg.wasm"?Buffer.from([0,97,115,109,1,0,0,0]):name==="mobile.html"?landing:"fixture\n");
+    // The production verifier now pins the brand asset. Keep all other
+    // fixture files inert, but use the exact approved PNG.
+    const logo=await fs.readFile(new URL("../apps/web/public/ex-brand.png",import.meta.url));
+    for(const name of names)await fs.writeFile(path.join(dir,name),name==="ex-brand.png"?logo:name==="pkg/noise_bg.wasm"?Buffer.from([0,97,115,109,1,0,0,0]):name==="mobile.html"?landing:"fixture\n");
     await fs.writeFile(path.join(dir,"index.html"),landing);
     const cfg=config(null);
     await fs.writeFile(path.join(dir,"view-config.json"),JSON.stringify(cfg));
@@ -51,6 +54,8 @@ try{
         if(fault==="csp"&&req.url==="/")headers["Content-Security-Policy"]="default-src *";
         if(fault==="duplicate"&&req.url==="/")headers["Content-Security-Policy"]=[headers["Content-Security-Policy"],headers["Content-Security-Policy"]];
         if(fault==="mime"&&req.url==="/pkg/noise_bg.wasm")headers["Content-Type"]="text/plain";
+        if(fault==="logo-mime"&&req.url==="/ex-brand.png")headers["Content-Type"]="application/octet-stream";
+        if(fault==="logo-body"&&req.url==="/ex-brand.png"){body=Buffer.from(body);body[body.length-1]^=1;}
         if(fault==="redirect"&&req.url==="/"){status=302;headers.Location="https://example.invalid/";}
         if(fault==="extra"&&req.url==="/headers.json"){status=200;body=Buffer.from("unexpected");}
         if(fault==="cookie"&&req.url==="/")headers["Set-Cookie"]="fixture=unexpected";
@@ -61,7 +66,7 @@ try{
     await new Promise((resolve,reject)=>{mutant.once("error",reject);mutant.listen(mp,"127.0.0.1",resolve);});
     const m="https://localhost:"+mp;
     for(const [mode,error] of [["body",/Asset digest mismatch/],["csp",/Content-Security-Policy/],["duplicate",/Content-Security-Policy/],
-        ["mime",/Content-Type/],["redirect",/HTTP 200/],["extra",/not denied/],["cookie",/Set-Cookie/],["encoding",/Compressed/]]){
+        ["mime",/Content-Type/],["logo-mime",/Content-Type/],["logo-body",/Asset digest mismatch/],["redirect",/HTTP 200/],["extra",/not denied/],["cookie",/Set-Cookie/],["encoding",/Compressed/]]){
         fault=mode;requests=0;
         await assert.rejects(verifyLiveSite(dir,m,sha,{ca}),error,mode);
         assert(requests>0&&requests<=report.requests,"Unbounded requests or unexpected redirect");

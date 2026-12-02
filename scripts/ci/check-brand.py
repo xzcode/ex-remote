@@ -23,6 +23,17 @@ desktop = json.loads(read("apps/desktop/src-tauri/tauri.conf.json"))
 assert desktop["productName"] == "EX Remote"
 assert desktop["identifier"] == "com.xzcode.remoteex"  # existing user data
 assert desktop["app"]["windows"][0]["title"] == "EX Remote"
+# Explicit upgrade contract: stable local app, vault and login-launch identity.
+assert '.app_name("Remote EX")' in read("apps/desktop/src-tauri/src/main.rs")
+assert 'dir.join("trusted-devices.sqlite3")' in read("apps/desktop/src-tauri/src/trust.rs")
+assert "app_local_data_dir()" in read("apps/desktop/src-tauri/src/trust.rs")
+vault = read("crates/security/src/identity_store.rs")
+assert 'join("Remote EX")' in vault and 'keyring::Entry::new("com.xzcode.remoteex", credential)' in vault
+for key in ("remote-ex.language", "remote-ex.theme"):
+    assert read("apps/desktop/src/App.vue").count('"' + key + '"') == 2
+assert "applicationId 'com.remoteex.mobile'" in read("apps/mobile/android/app/build.gradle")
+assert "PRODUCT_BUNDLE_IDENTIFIER = com.remoteex.mobile" in read("apps/mobile/ios/RemoteEX.xcodeproj/project.pbxproj")
+
 manifest = ET.parse(root / "apps/mobile/android/app/src/main/AndroidManifest.xml").getroot()
 assert manifest.find("application").attrib["{http://schemas.android.com/apk/res/android}label"] == "EX Remote"
 for name in ["apps/mobile/ios/Info.plist", "scripts/ci/macos-development-info.plist"]:
