@@ -27,6 +27,6 @@ Published alpha.1/alpha.2 keep their original Remote-EX-* filenames. New preview
 
 [Architecture](docs/ARCHITECTURE.md) · [Protocol and security](docs/PROTOCOL_SECURITY.md) · [Roadmap](docs/ROADMAP.md) · [Self-host deployment](deploy/README.md)
 
-[M8 stability](docs/M8_STABILITY.md) · [M9 operations](docs/M9_OPERATIONS.md) · [M10 delivery](docs/M10_DELIVERY.md) · [M11 brand migration](docs/M11_BRAND.md) · [M12 release delivery](docs/M12_RELEASE.md)
+[M8 stability](docs/M8_STABILITY.md) · [M9 operations](docs/M9_OPERATIONS.md) · [M10 delivery](docs/M10_DELIVERY.md) · [M11 brand migration](docs/M11_BRAND.md) · [M12 release delivery](docs/M12_RELEASE.md) · [M13 Android compatibility](docs/M13_ANDROID_COMPAT.md)
 
 Project license selection and dependency distribution review remain pending; a public source repository does not itself grant a software license. Use only devices you are authorized to manage.

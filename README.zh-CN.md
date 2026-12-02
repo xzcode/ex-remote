@@ -28,6 +28,7 @@
 - [M10 产品交付与安装核验](docs/M10_DELIVERY.md)
 - [M11 品牌迁移与兼容](docs/M11_BRAND.md)
 - [M12 新品牌交付与用户验收](docs/M12_RELEASE.md)
+- [M13 Android 旧系统原生兼容](docs/M13_ANDROID_COMPAT.md)
 - [M0 技术验证与依赖审查](docs/TECH_SPIKES.md)
 - [开发代理约定](AGENTS.md)
 - [M0/M1 第一批交接](docs/M0_M1_HANDOFF.md)

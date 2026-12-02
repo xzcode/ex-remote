@@ -262,3 +262,43 @@ fn private_ca_file_is_exclusive_certificate_only_and_bounded(){
     std::fs::write(&path,format!("{}{}",cert.pem(),key_pair.serialize_pem())).unwrap();assert!(tls_roots::private(path.to_str().unwrap()).is_err());
     std::fs::write(&path,cert.pem().repeat(33)).unwrap();assert!(tls_roots::private(path.to_str().unwrap()).is_err());
 }
+
+#[tokio::test]
+async fn native_mobile_controller_authenticates_existing_wss_route_without_webview(){
+    use remote_ex_rendezvous_client::{mobile_controller::{ReviewedController,MobileProfile},secure_route::RouteCipher};
+    use remote_ex_security::{Role,route_binding::RouteBinding,pairing::PendingPairing,session::VIEW};
+    use remote_ex_signaling::{decode_hex,hex};
+    let _=rustls::crypto::ring::default_provider().install_default();
+    let rcgen::CertifiedKey{cert,key_pair}=rcgen::generate_simple_self_signed(vec!["localhost".into()]).unwrap();
+    let config=RustlsConfig::from_pem(cert.pem().into_bytes(),key_pair.serialize_pem().into_bytes()).await.unwrap();
+    let mut roots=rustls::RootCertStore::empty();roots.add(cert.der().clone()).unwrap();
+    let listener=std::net::TcpListener::bind("127.0.0.1:0").unwrap();listener.set_nonblocking(true).unwrap();
+    let url=format!("wss://localhost:{}/v1/ws",listener.local_addr().unwrap().port());
+    let app=remote_ex_rendezvous::router_with_identity([7;32]).unwrap();
+    let handle=axum_server::Handle::new();let server=axum_server::from_tcp_rustls(listener,config).unwrap().handle(handle.clone());
+    let task=tokio::spawn(async move{server.serve(app.into_make_service()).await.unwrap();});
+    tokio::time::timeout(Duration::from_secs(3),handle.listening()).await.unwrap().unwrap();
+    let controller=DeviceIdentity::generate();let host=DeviceIdentity::generate();
+    let ckey=controller.public_key();let hkey=host.public_key();
+    let mut peer=Connection::register_with_roots(Endpoint::secure(&url,[7;32]).unwrap(),&host,roots.clone()).await.unwrap();
+    let review=ReviewedController::new(&url,[7;32],&controller,hkey,MobileProfile::View,false,true).unwrap();
+    let worker=tokio::spawn(async move{
+        let Server::Incoming{session,controller_key,requested,controller_nonce,..}=peer.receive(Duration::from_secs(5)).await.unwrap() else{panic!("missing request")};
+        assert_eq!(requested,VIEW);assert_eq!(decode_hex::<32>(&controller_key).unwrap(),ckey);
+        let sid=decode_hex::<16>(&session).unwrap();
+        let pending=PendingPairing::new(Role::Host,sid,&host,ckey,VIEW).unwrap();
+        let hn=pending.nonce();let _approved=pending.approve_local(VIEW).unwrap();
+        peer.send(Client::Decision{session:session.clone(),grant:Some(VIEW),host_nonce:Some(hex(&hn))}).await.unwrap();
+        let binding=RouteBinding{session:sid,controller:ckey,host:hkey,controller_nonce:decode_hex::<32>(&controller_nonce).unwrap(),
+            host_nonce:hn,requested:VIEW,granted:VIEW,profile:1,relay_only:false};
+        let _cipher=RouteCipher::establish(&mut peer,&binding,&host,Role::Host).await.unwrap();
+        assert!(matches!(peer.receive(Duration::from_secs(5)).await.unwrap(),Server::Closed{session:id,..} if id==session));
+        peer.close().await.unwrap();
+    });
+    let route=review.connect_with_roots(&controller,roots).await.unwrap();
+    assert_eq!(route.binding().host,hkey);assert_eq!(route.binding().granted,VIEW);assert_eq!(route.binding().profile,1);
+    route.close().await.unwrap();
+    tokio::time::timeout(Duration::from_secs(6),worker).await.unwrap().unwrap();
+    handle.graceful_shutdown(Some(Duration::from_secs(1)));
+    tokio::time::timeout(Duration::from_secs(3),task).await.unwrap().unwrap();
+}
