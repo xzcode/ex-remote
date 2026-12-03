@@ -1,0 +1,62 @@
+name: Server platform acceptance
+on:
+  push:
+    branches: [master, 'codex/m14-server-platform']
+    paths:
+      - 'servers/platform/**'
+      - 'servers/signaling/**'
+      - 'deploy/**'
+      - '.github/workflows/server-platform-ci.yml'
+  pull_request:
+    paths:
+      - 'servers/platform/**'
+      - 'servers/signaling/**'
+      - 'deploy/**'
+      - '.github/workflows/server-platform-ci.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: server-platform-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  platform:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Real SQLite, HTTP authorization, independent nodes and agent tests
+        run: |
+          python -m py_compile servers/platform/platform_server.py servers/platform/node_agent.py
+          python servers/platform/test_platform.py -v
+          node --check servers/platform/app.js
+      - name: Build platform and signaling containers
+        run: |
+          docker build -f deploy/Dockerfile.platform -t ex-remote-platform:ci .
+          docker build -f deploy/Dockerfile -t remote-ex-rendezvous:ci .
+      - name: Validate signaling snapshot and private HTTP boundary
+        run: |
+          set -euo pipefail
+          test "$(docker image inspect ex-remote-platform:ci --format '{{.Config.User}}')" = 10001:10001
+          dir="$(mktemp -d)"
+          chmod 700 "$dir"
+          sudo chown 10001:10001 "$dir"
+          id="$(docker run -d --network none --read-only --cap-drop ALL --security-opt no-new-privileges --pids-limit 128 --memory 512m -v "$dir:/metrics" -e REMOTE_EX_METRICS_FILE=/metrics/signaling-metrics.json remote-ex-rendezvous:ci)"
+          trap 'docker rm -f "$id" >/dev/null 2>&1 || true; sudo rm -f "$dir/signaling-metrics.json"; sudo rmdir "$dir"' EXIT
+          for i in $(seq 1 20); do
+            if sudo test -s "$dir/signaling-metrics.json"; then break; fi
+            sleep 1
+          done
+          sudo cat "$dir/signaling-metrics.json" | python -c 'import json,sys; d=json.load(sys.stdin); assert d=={"schema":1,"capacity":128,"occupied_slots":0,"registered_connections":0,"online_ids":[],"pending_routes":0,"approved_routes":0}'
+          test "$(sudo stat -c %a "$dir/signaling-metrics.json")" = 600
+          pid="$(docker inspect "$id" --format '{{.State.Pid}}')"
+          test "$pid" -gt 1
+          test "$(sudo nsenter --target "$pid" --net curl --silent --max-time 3 http://127.0.0.1:47822/healthz)" = ok
+          test "$(sudo nsenter --target "$pid" --net curl --silent --max-time 3 -o /dev/null -w '%{http_code}' http://127.0.0.1:47822/api/dashboard)" = 404
+          docker stop --time 10 "$id"
+          test "$(docker inspect "$id" --format '{{.State.ExitCode}}')" = 0
+      - name: Core native signaling regression
+        run: cargo test -p remote-ex-rendezvous

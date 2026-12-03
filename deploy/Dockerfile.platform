@@ -1,0 +1,8 @@
+FROM python:3.12-slim-bookworm
+RUN groupadd --gid 10001 remote-ex && useradd --uid 10001 --gid 10001 --no-create-home --shell /usr/sbin/nologin remote-ex
+WORKDIR /opt/ex-remote-platform
+COPY servers/platform/platform_server.py servers/platform/node_agent.py servers/platform/index.html servers/platform/app.js servers/platform/style.css ./
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+USER 10001:10001
+ENTRYPOINT ["python3","/opt/ex-remote-platform/platform_server.py","--db","/var/lib/ex-remote-platform/platform.sqlite3"]
+CMD ["serve"]

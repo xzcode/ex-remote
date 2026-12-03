@@ -1,0 +1,40 @@
+# Merge with deploy/compose.yml. Both paths are explicitly provisioned.
+services:
+  rendezvous:
+    environment:
+      REMOTE_EX_METRICS_FILE: /var/lib/ex-remote-metrics/signaling-metrics.json
+    volumes:
+      - type: bind
+        source: ${REMOTE_EX_METRICS_DIR:?Set private node metrics directory}
+        target: /var/lib/ex-remote-metrics
+        bind:
+          create_host_path: false
+  node-agent:
+    image: ex-remote-platform:local
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.platform
+    user: "10001:10001"
+    network_mode: host
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 32
+    mem_limit: 128m
+    restart: "no"
+    entrypoint: ["python3","/opt/ex-remote-platform/node_agent.py"]
+    command: ["--node", "${REMOTE_EX_NODE_NAME:?Set registered node name}", "--token-file", "/run/node-token", "--snapshot", "/var/lib/ex-remote-metrics/signaling-metrics.json"]
+    volumes:
+      - type: bind
+        source: ${REMOTE_EX_METRICS_DIR:?Set private node metrics directory}
+        target: /var/lib/ex-remote-metrics
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${REMOTE_EX_NODE_TOKEN_FILE:?Set private node token file}
+        target: /run/node-token
+        read_only: true
+        bind:
+          create_host_path: false

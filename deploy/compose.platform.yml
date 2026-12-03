@@ -1,0 +1,22 @@
+# Linux host network so the administration listener remains strictly loopback.
+services:
+  platform:
+    image: ex-remote-platform:local
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.platform
+    user: "10001:10001"
+    network_mode: host
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 64
+    mem_limit: 256m
+    restart: "no"
+    volumes:
+      - type: bind
+        source: ${REMOTE_EX_PLATFORM_DIR:?Set private platform DB directory}
+        target: /var/lib/ex-remote-platform
+        bind:
+          create_host_path: false

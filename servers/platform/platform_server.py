@@ -68,12 +68,19 @@ def digest(value):
     return hashlib.sha256(value.encode("ascii")).hexdigest()
 
 def password_hash(password,salt):
-    require(isinstance(password,str) and 12<=len(password)<=256 and len(password.encode("utf-8"))<=1024,"password must contain 12–256 characters")
-    return hashlib.pbkdf2_hmac("sha256",password.encode("utf-8"),salt,ITERATIONS)
+    require(isinstance(password,str) and 12<=len(password)<=256,"password must contain 12–256 characters")
+    try:
+        raw=password.encode("utf-8")
+    except UnicodeError:
+        raise Refused(400,"invalid password text")
+    return hashlib.pbkdf2_hmac("sha256",raw,salt,ITERATIONS)
 
 def audit(db,actor,action,target):
     db.execute("INSERT INTO audit(at,actor,action,target) VALUES(?,?,?,?)",(int(time.time()),actor,action,target))
     db.execute("DELETE FROM audit WHERE id <= (SELECT COALESCE(MAX(id),0)-10000 FROM audit)")
+
+def require_admin(db,actor):
+    require(db.execute("SELECT 1 FROM accounts WHERE name=? AND role='admin' AND enabled=1",(actor,)).fetchone(),"administrator required",403)
 
 class Store:
     def __init__(self,path):
@@ -111,14 +118,17 @@ class Store:
         hashed=password_hash(password,salt)
         with self.connect() as db:
             db.execute("BEGIN IMMEDIATE")
-            if actor=="bootstrap":
+            if actor is None:
                 require(not db.execute("SELECT 1 FROM accounts LIMIT 1").fetchone(),"already initialized",409)
+                require(role=="admin","bootstrap administrator required")
+            else:
+                require_admin(db,actor)
             require(db.execute("SELECT COUNT(*) FROM accounts").fetchone()[0]<1000,"account limit",409)
             try:
                 db.execute("INSERT INTO accounts(name,role,salt,password) VALUES(?,?,?,?)",(user,role,salt,hashed))
             except sqlite3.IntegrityError:
                 raise Refused(409,"account exists")
-            audit(db,actor,"account_created",user)
+            audit(db,actor or "bootstrap","account_created",user)
     def login(self,user,password):
         name(user)
         with self.connect() as db:
@@ -151,6 +161,7 @@ class Store:
         require(user!=actor,"cannot disable current account")
         with self.connect() as db:
             db.execute("BEGIN IMMEDIATE")
+            require_admin(db,actor)
             r=db.execute("UPDATE accounts SET enabled=0 WHERE name=? AND enabled=1",(user,))
             require(r.rowcount==1,"account not available",404)
             db.execute("DELETE FROM sessions WHERE account=?",(user,))
@@ -162,6 +173,7 @@ class Store:
         token=secrets.token_hex(32)
         with self.connect() as db:
             db.execute("BEGIN IMMEDIATE")
+            require_admin(db,actor)
             require(db.execute("SELECT COUNT(*) FROM nodes").fetchone()[0]<64,"node limit",409)
             try:
                 db.execute("INSERT INTO nodes(name,region,endpoint,server_id,token) VALUES(?,?,?,?,?)",(node,region,url,sid,digest(token)))
@@ -173,6 +185,8 @@ class Store:
         keys(value,["name"])
         node=name(value["name"]); token=secrets.token_hex(32)
         with self.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            require_admin(db,actor)
             r=db.execute("UPDATE nodes SET token=?,seen=NULL,metrics=NULL WHERE name=?",(digest(token),node))
             require(r.rowcount==1,"node missing",404)
             audit(db,actor,"node_token_rotated",node)
@@ -184,6 +198,7 @@ class Store:
         title=label(value["label"]); owner=name(value["owner"]); node=name(value["node"])
         with self.connect() as db:
             db.execute("BEGIN IMMEDIATE")
+            require_admin(db,actor)
             require(db.execute("SELECT 1 FROM accounts WHERE name=? AND enabled=1",(owner,)).fetchone(),"owner unavailable",404)
             require(db.execute("SELECT 1 FROM nodes WHERE name=?",(node,)).fetchone(),"node unavailable",404)
             require(db.execute("SELECT COUNT(*) FROM devices WHERE node=? AND enabled=1",(node,)).fetchone()[0]<4096,"node enrollment limit",409)
@@ -200,6 +215,7 @@ class Store:
         require(type(enabled) is bool and type(revision) is int and revision>0,"invalid revision or state")
         with self.connect() as db:
             db.execute("BEGIN IMMEDIATE")
+            require_admin(db,actor)
             require(db.execute("SELECT 1 FROM accounts WHERE name=? AND enabled=1",(owner,)).fetchone(),"owner unavailable",404)
             require(db.execute("SELECT 1 FROM nodes WHERE name=?",(node,)).fetchone(),"node unavailable",404)
             require(not enabled or db.execute("SELECT COUNT(*) FROM devices WHERE node=? AND enabled=1 AND id<>?",(node,device)).fetchone()[0]<4096,"node enrollment limit",409)
@@ -259,6 +275,7 @@ class Store:
         name(node)
         with self.connect() as db:
             db.execute("BEGIN IMMEDIATE")
+            require_admin(db,actor)
             require(db.execute("SELECT 1 FROM nodes WHERE name=?",(node,)).fetchone(),"node missing",404)
             ids=[r[0] for r in db.execute("SELECT id FROM devices WHERE node=? AND enabled=1 ORDER BY id",(node,))]
             require(ids,"refuse empty allowlist; stop service instead",409)
@@ -413,7 +430,7 @@ def main():
     if args.command=="init":
         password=getpass.getpass("Administrator password (12+ characters): ")
         require(password==getpass.getpass("Confirm password: "),"password mismatch")
-        store.add_user("bootstrap",args.name,"admin",password)
+        store.add_user(None,args.name,"admin",password)
         print("Initialized private platform database")
     else:
         require(1024<=args.port<=65535,"invalid port")
