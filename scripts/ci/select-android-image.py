@@ -22,7 +22,7 @@ PREFERRED = "system-images;android-36.1;google_apis;x86_64"
 UNSTABLE_37 = "system-images;android-37.0;google_apis;x86_64"
 MODERN = (PREFERRED,) + tuple(p for p in MODERN if p not in (PREFERRED, UNSTABLE_37, KNOWN_UNSTABLE)) + (UNSTABLE_37, KNOWN_UNSTABLE)
 
-OLD_APIS = ("26", "28", "29", "30")
+OLD_APIS = ("26", "27", "28", "29", "30")
 
 def select(mode, listing, api=None):
     if mode not in ("legacy", "supported", "native", "native32") or len(listing) > 2_000_000:
@@ -92,4 +92,4 @@ if __name__ == "__main__":
             print(str(error), file=sys.stderr)
             sys.exit(1)
     else:
-        sys.exit("Usage: select-android-image.py legacy|supported|native|native32 [26|28|29|30] (sdkmanager listing on stdin)")
+        sys.exit("Usage: select-android-image.py legacy|supported|native|native32 [26|27|28|29|30] (sdkmanager listing on stdin)")

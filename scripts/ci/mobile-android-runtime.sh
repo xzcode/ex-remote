@@ -8,7 +8,7 @@ test -n "$ANDROID_HOME"
 api="$REMOTE_EX_ANDROID_API"
 expectation="$REMOTE_EX_ANDROID_EXPECTATION"
 case "$api:$expectation" in
-    36:legacy|modern:supported|26:native|26:native32|28:native|29:native|30:native) ;;
+    36:legacy|modern:supported|26:native|26:native32|27:native|28:native|29:native|30:native) ;;
     *) echo "Invalid Android runtime matrix selection"; exit 1 ;;
 esac
 printf 'REMOTE EX ANDROID MATRIX: %s / %s\n' "$api" "$expectation"

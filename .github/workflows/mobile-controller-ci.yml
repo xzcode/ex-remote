@@ -181,6 +181,8 @@ jobs:
             route_fixture: true
           - api: 26
             expectation: native32
+          - api: 27
+            expectation: native
           - api: 28
             expectation: native
           - api: 29
