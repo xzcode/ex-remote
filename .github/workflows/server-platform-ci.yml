@@ -33,10 +33,13 @@ jobs:
           python -m py_compile servers/platform/platform_server.py servers/platform/node_agent.py
           python servers/platform/test_platform.py -v
           node --check servers/platform/app.js
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
       - name: Actual Chromium management workflow
         working-directory: apps/web
         run: |
-          npm ci
+          npm install --no-audit --no-fund --ignore-scripts --package-lock=false
           npx playwright install --with-deps chromium
           node test-server-platform.mjs
       - name: Build platform and signaling containers
