@@ -34,11 +34,48 @@ impl IceReview{
 }
 fn fingerprint(sdp:&str,answer:bool)->Result<String>{
     if sdp.len()>remote_ex_security::profiles::MAX_SEALED_CLEAR||sdp.contains('\0')||!(sdp.starts_with("v=0\r\n")||sdp.starts_with("v=0\n"))||sdp.lines().any(|l|l.starts_with("a=candidate:")||l=="a=end-of-candidates"){return Err("Invalid SDP version, size or premature ICE".into());}
-    let media:Vec<_>=sdp.lines().filter(|l|l.starts_with("m=")).collect();
-    if media.len()!=2||!media[0].starts_with("m=video ")||!media[1].starts_with("m=application ")
-        ||media.iter().any(|m|m.split_ascii_whitespace().nth(1)==Some("0"))
-        ||!sdp.lines().any(|l|l.eq_ignore_ascii_case("a=rtpmap:96 VP8/90000")){
+    let lines:Vec<_>=sdp.lines().collect();
+    let media:Vec<_>=lines.iter().enumerate().filter_map(|(i,l)|l.starts_with("m=").then_some(i)).collect();
+    if media.len()!=2||!lines[media[0]].starts_with("m=video ")||!lines[media[1]].starts_with("m=application "){
         return Err("Expected exact VP8 video and data-only SDP".into());
+    }
+    let session=&lines[..media[0]];
+    let video=&lines[media[0]..media[1]];
+    let data=&lines[media[1]..];
+    let port=|line:&str|line.split_ascii_whitespace().nth(1).and_then(|p|p.parse::<u16>().ok());
+    let video_port=port(video[0]).filter(|p|*p!=0).ok_or("Inactive or invalid video port")?;
+    let data_port=port(data[0]).ok_or("Invalid data-channel port")?;
+    if !video.iter().any(|l|l.eq_ignore_ascii_case("a=rtpmap:96 VP8/90000"))
+        ||session.contains(&"a=bundle-only")||video.contains(&"a=bundle-only"){
+        return Err("Expected exact VP8 video and data-only SDP".into());
+    }
+    // GStreamer's max-bundle initial offer uses a zero port for the SCTP
+    // m-line with a=bundle-only. RFC 9143 section 7.2 distinguishes this
+    // from a rejected m-line. Accept only that exact two-media group,
+    // with the nonzero video m-line as the transport tag. Answers must
+    // accept both media; neither an unbundled zero port nor zero video
+    // is valid. All original SDP bytes are still signed unchanged.
+    let marker_count=data.iter().filter(|l|**l=="a=bundle-only").count();
+    if data_port==0 {
+        if answer||marker_count!=1{return Err("Rejected or unbundled data channel".into());}
+        fn mid(section:&[&str])->Option<String>{
+            let mut tags=section.iter().filter_map(|l|l.strip_prefix("a=mid:"));
+            let tag=tags.next()?;
+            if tags.next().is_some()||tag.is_empty()||tag.len()>64||!tag.bytes().all(|c|c.is_ascii_graphic()){
+                return None;
+            }
+            Some(tag.to_owned())
+        }
+        let v=mid(video).ok_or("Invalid BUNDLE video mid")?;
+        let d=mid(data).ok_or("Invalid BUNDLE data mid")?;
+        let groups:Vec<_>=lines.iter().filter(|l|l.starts_with("a=group:BUNDLE")).collect();
+        let expected=format!("a=group:BUNDLE {v} {d}");
+        if v==d||groups.len()!=1||!session.contains(&expected.as_str())
+            ||data[0]!="m=application 0 UDP/DTLS/SCTP webrtc-datachannel"||video_port==0{
+            return Err("Data channel is not in the exact video BUNDLE group".into());
+        }
+    }else if marker_count!=0{
+        return Err("Unexpected nonzero bundle-only data channel".into());
     }
     if answer&&(!sdp.lines().any(|l|l=="a=recvonly")||sdp.lines().any(|l|matches!(l,"a=sendrecv"|"a=sendonly"))){
         return Err("Controller SDP must be receive-only".into());
@@ -57,6 +94,9 @@ fn fingerprint(sdp:&str,answer:bool)->Result<String>{
     }
     result.ok_or_else(||"Missing SDP fingerprint".into())
 }
+/// Validate the exact proposed host SDP without exposing any certificate or
+/// candidate data. Used by the native controller and real GStreamer CI.
+pub fn validate_host_offer(sdp:&str)->Result<()>{fingerprint(sdp,false).map(|_|())}
 fn checked_ice(items:&[IceItem],relay:bool)->Result<()>{
     Signal::IceBatch{items:items.to_vec()}.validate().map_err(str::to_owned)?;
     for item in items{
@@ -137,6 +177,27 @@ impl LiveRoute{
 #[cfg(test)]mod tests{
     use super::*;
     fn sdp(fp:&str,direction:&str)->String{format!("v=0\r\nm=video 9 UDP/TLS/RTP/SAVPF 96\r\na=rtpmap:96 VP8/90000\r\na={direction}\r\na=fingerprint:sha-256 {fp}\r\nm=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\n")}
+    #[test]fn gst_max_bundle_offer_has_active_data_channel(){
+        let fp=(0..32).map(|_|"AB").collect::<Vec<_>>().join(":");
+        let offer=format!("v=0\r\na=group:BUNDLE video0 application1\r\nm=video 9 UDP/TLS/RTP/SAVPF 96\r\na=rtpmap:96 VP8/90000\r\na=sendonly\r\na=mid:video0\r\na=fingerprint:sha-256 {fp}\r\nm=application 0 UDP/DTLS/SCTP webrtc-datachannel\r\na=bundle-only\r\na=mid:application1\r\na=sctp-port:5000\r\na=fingerprint:sha-256 {fp}\r\n");
+        assert_eq!(fingerprint(&offer,false).unwrap(),"ab".repeat(32));
+        assert!(validate_host_offer(&offer).is_ok());
+        for bad in [
+            offer.replace("a=bundle-only\r\n",""),
+            offer.replace("a=group:BUNDLE video0 application1\r\n",""),
+            offer.replace("a=group:BUNDLE video0 application1","a=group:BUNDLE application1 video0"),
+            offer.replace("a=mid:application1","a=mid:video0"),
+            offer.replace("a=mid:application1","a=mid:application1\r\na=mid:extra"),
+            offer.replace("m=video 9","m=video 0"),
+            offer.replace("m=application 0","m=application 9"),
+            offer.replace("UDP/DTLS/SCTP webrtc-datachannel","UDP/DTLS/SCTP other"),
+            offer.replace("a=bundle-only\r\n","").replace("a=mid:video0","a=mid:video0\r\na=bundle-only"),
+            offer.replace("a=group:BUNDLE video0 application1","a=group:BUNDLE video0 application1\r\na=group:BUNDLE video0 application1"),
+        ]{assert!(validate_host_offer(&bad).is_err());}
+        let answer=offer.replace("a=sendonly","a=recvonly");
+        assert!(fingerprint(&answer,true).is_err());
+        assert!(fingerprint(&answer.replace("m=application 0","m=application 9").replace("a=bundle-only\r\n",""),true).is_ok());
+    }
     #[test]fn exact_sdp_and_ice_boundaries(){
         let f=(0..32).map(|_|"AB").collect::<Vec<_>>().join(":");
         let good=sdp(&f,"recvonly");

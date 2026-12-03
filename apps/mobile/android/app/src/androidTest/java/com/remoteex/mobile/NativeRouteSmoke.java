@@ -106,7 +106,18 @@ final class NativeRouteSmoke {
             });
             click(a,"native_controller_connect");
             until(()->confirm(a),8,"Native review confirmation unavailable");
-            until(()->label(a,"native_status",R.string.native_controller_connected),70,"Native routed fixture did not show verified video");
+            until(()->{
+                String state=ui(()->view(a,"native_status",TextView.class).getText().toString());
+                String failed=a.getString(R.string.native_controller_failed);
+                if(state.startsWith(failed)){
+                    String code=state.substring(failed.length()).trim();
+                    // Only print the bounded stage/code added by the native
+                    // UI; do not echo arbitrary screen or provider text.
+                    if(!code.matches("[a-z_]{1,32}/[a-z_]{1,32}"))code="unknown/rejected";
+                    throw new AssertionError("Native route failed at "+code);
+                }
+                return a.getString(R.string.native_controller_connected).equals(state);
+            },70,"Native routed fixture did not show verified video");
             android.util.Log.i("RemoteEXOfflineSmoke","stage=android_route_rendered");
             // Input must remain inactive after host approval until the user
             // explicitly enables it. The pre-activation key is not consumed.

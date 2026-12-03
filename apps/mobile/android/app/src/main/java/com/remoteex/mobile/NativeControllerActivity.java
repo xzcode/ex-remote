@@ -200,14 +200,37 @@ public final class NativeControllerActivity extends Activity {
         Attempt(boolean allow,boolean force){this.allow=allow;this.force=force;}
         boolean active(){return current==this&&!ended&&foreground&&!destroyed;}
         void dispatch(Runnable task){main.post(()->{if(active())try{task.run();}catch(RuntimeException|LinkageError e){fail();}});}
-        void fail(){end(R.string.native_controller_failed,true);}
+        String phaseCode(){
+            switch(phase){
+                case WAIT_OFFER:return "authenticate";
+                case WAIT_SIGNED:return "local_sdp";
+                case WAIT_ICE:return "ice";
+                case WAIT_DTLS:return "dtls";
+                case WAIT_GEOMETRY:return "geometry";
+                case WAIT_ACK:return "host_ready";
+                case LIVE:return "live";
+                case STOPPING:return "stop";
+                case CLOSING:return "close";
+                default:return "unknown";
+            }
+        }
+        void fail(){fail(phaseCode(),"rejected");}
+        void fail(String stage,String reason){
+            if(current!=this||ended)return;
+            // Diagnostic output contains fixed local stage and reason tokens
+            // only, never raw provider errors, SDP, candidates or credentials.
+            String safeStage=stage.matches("[a-z_]{1,32}")?stage:"unknown";
+            String safeReason=reason.matches("[a-z_]{1,32}")?reason:"rejected";
+            end(R.string.native_controller_failed,true);
+            status.setText(getString(R.string.native_controller_failed)+"\n"+safeStage+"/"+safeReason);
+        }
         void command(JSONObject json){route.send(json);}
         JSONObject type(String t){try{return new JSONObject().put("type",t);}catch(JSONException e){throw new IllegalStateException(e);}}
         void loop(){
             if(!active())return;
             try{
                 for(int i=0;i<8;i++){JSONObject event=route.poll();if(event==null)break;event(event);if(!active())return;}
-                long t=now();if(t>=deadline){if(phase==LIVE){requestStop();}else{fail();return;}}
+                long t=now();if(t>=deadline){if(phase==LIVE){requestStop();}else{fail(phaseCode(),"timeout");return;}}
                 if(phase==WAIT_DTLS&&statsPending&&t-lastStats>3000){fail();return;}
                 if(phase==WAIT_DTLS&&t-lastStats>=350&&!statsPending&&pc!=null&&dc!=null&&pc.connectionState()==PeerConnection.PeerConnectionState.CONNECTED&&dc.state()==DataChannel.State.OPEN)readStats();
                 if(phase==LIVE){
@@ -238,7 +261,7 @@ public final class NativeControllerActivity extends Activity {
                     phase=WAIT_ACK;deadline=now()+45000;send(READY);break;
                 case "ended":
                     require(phase==CLOSING);end(R.string.native_controller_confirmed,false);break;
-                case "failed":fail();break;
+                case "failed":fail(e.getString("stage"),e.getString("reason"));break;
                 default:throw new IllegalStateException("Unexpected native event");
             }
         }
@@ -301,8 +324,8 @@ public final class NativeControllerActivity extends Activity {
         abstract class Sdp implements SdpObserver {
             public void onCreateSuccess(SessionDescription s){dispatch(()->fail());}
             public void onSetSuccess(){dispatch(()->fail());}
-            public void onCreateFailure(String error){dispatch(()->fail());}
-            public void onSetFailure(String error){dispatch(()->fail());}
+            public void onCreateFailure(String error){dispatch(()->fail("sdp_create","rejected"));}
+            public void onSetFailure(String error){dispatch(()->fail("sdp_apply","rejected"));}
         }
         void sendIce(){
             if(phase!=WAIT_ICE||!gathered||iceSent)return;

@@ -32,7 +32,7 @@ enum Event<'a>{
     Offer{session:&'a str,sdp:&'a str,config:&'a remote_ex_rendezvous_protocol::IceConfig},
     Signed{local:&'a str,remote:&'a str},Ice{items:&'a [IceItem]},
     Ready{geometry:&'a remote_ex_rendezvous_client::mobile_media::Geometry},
-    Ended,Failed
+    Ended,Failed{stage:&'static str,reason:&'static str}
 }
 struct Session{
     id:i64,commands:mpsc::Sender<Command>,events:mpsc::Receiver<Vec<u8>>,
@@ -48,30 +48,61 @@ fn emit(tx:&mpsc::Sender<Vec<u8>>,event:Event<'_>)->Result<()>{
 async fn command(rx:&mut mpsc::Receiver<Command>,seconds:u64)->Result<Command>{
     tokio::time::timeout(Duration::from_secs(seconds),rx.recv()).await.map_err(|_|"Native media step timed out")?.ok_or_else(||"Native owner closed".into())
 }
-async fn run(review:ReviewedController,identity:DeviceIdentity,ice:IceReview,roots:rustls::RootCertStore,rx:&mut mpsc::Receiver<Command>,tx:&mpsc::Sender<Vec<u8>>)->Result<()>{
+// Only closed diagnostic categories reach Java. Never return raw protocol,
+// provider, certificate, address, credential or other peer-supplied text.
+fn failure_code(error:&str)->&'static str{
+    match error{
+        "Invalid SDP version, size or premature ICE" => "sdp_bounds",
+        "Expected exact VP8 video and data-only SDP" => "sdp_profile",
+        "Inactive or invalid video port"|"Invalid data-channel port"|"Rejected or unbundled data channel"|
+        "Invalid BUNDLE video mid"|"Invalid BUNDLE data mid"|"Data channel is not in the exact video BUNDLE group"|
+        "Unexpected nonzero bundle-only data channel" => "sdp_bundle",
+        "Invalid SDP fingerprint"|"Invalid SHA-256 SDP fingerprint"|"Conflicting SDP fingerprints"|
+        "Missing SDP fingerprint"|"DTLS identity collision"|"Connected DTLS or relay mismatch" => "dtls_identity",
+        "Controller SDP must be receive-only" => "sdp_direction",
+        "Invalid local SDP proof"|"Host SDP signature mismatch"|"Missing host SDP proof" => "sdp_proof",
+        "Unreviewed STUN server"|"Unreviewed or expired TURN configuration"|"Reviewed relay unavailable"|
+        "Invalid or unapproved ICE candidate"|"Unexpected media line" => "ice_policy",
+        "Native media step timed out"|"Native controller authentication timed out"|"Native attempt exceeded limit"|
+        "Signaling receive timed out"|"Native route limit" => "timeout",
+        "Signaling connection or TLS verification failed"|"Configured server identity mismatch" => "tls_or_pin",
+        "Unexpected routed record or closed session"|"Signaling transport closed"|"Routed session interrupted" => "peer_closed",
+        _=>"rejected",
+    }
+}
+async fn run(review:ReviewedController,identity:DeviceIdentity,ice:IceReview,roots:rustls::RootCertStore,rx:&mut mpsc::Receiver<Command>,tx:&mpsc::Sender<Vec<u8>>,stage:&mut &'static str)->Result<()>{
+    *stage="authenticate";
     let route=review.connect_with_roots(&identity,roots).await?;
+    *stage="host_offer";
     let (offer,cfg)=OfferState::open(route,&ice).await?;
     emit(tx,Event::Offer{session:&offer.session(),sdp:offer.offer(),config:&cfg})?;
     drop(cfg);
+    *stage="local_answer";
     let Command::Answer{sdp}=command(rx,15).await? else{return Err("Unexpected native answer state".into());};
+    *stage="signed_sdp";
     let signed=offer.sign_answer(&identity,sdp).await?;
     drop(identity);
     let (local,remote)=signed.fingerprints();
     emit(tx,Event::Signed{local,remote})?;
+    *stage="local_ice";
     let Command::Ice{items}=command(rx,20).await? else{return Err("Unexpected native ICE state".into());};
+    *stage="encrypted_ice";
     let (transport,items)=signed.exchange(items).await?;
     emit(tx,Event::Ice{items:&items})?;
+    *stage="dtls_transport";
     let Command::Connected{local,remote,relay_both}=command(rx,22).await? else{return Err("Unexpected native transport state".into());};
+    *stage="host_geometry";
     let (mut live,geometry)=transport.ready(&local,&remote,relay_both).await?;
     emit(tx,Event::Ready{geometry:&geometry})?;
     // Host has its own 30-second media limit. Allow bounded READY/ACK
     // negotiation followed by the short session; never keep a route alive.
+    *stage="live";
     let end=Instant::now()+Duration::from_secs(75);
     loop{
         if Instant::now()>=end{return Err("Native route limit".into());}
         tokio::select!{
             biased;
-            msg=rx.recv()=>match msg{Some(Command::Close)=>return live.close().await,_=>return Err("Unexpected live command".into())},
+            msg=rx.recv()=>match msg{Some(Command::Close)=>{*stage="close";return live.close().await},_=>return Err("Unexpected live command".into())},
             result=live.tick()=>result?,
         }
     }
@@ -95,14 +126,16 @@ fn start(seed:&[u8],data:&[u8])->Result<i64>{
     let cancel=Arc::new(AtomicBool::new(false));let finished=Arc::new(AtomicBool::new(false));
     let c=cancel.clone();let f=finished.clone();
     std::thread::Builder::new().name("rex-native-route".into()).spawn(move||{
+        let mut stage="runtime";
         let result=tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|_|"Native runtime unavailable".to_owned()).and_then(|rt|rt.block_on(async{
             tokio::select!{
                 biased;
                 _=async{while !c.load(Ordering::Acquire){tokio::time::sleep(Duration::from_millis(25)).await;}}=>Ok(()),
-                result=tokio::time::timeout(Duration::from_secs(240),run(review,identity,spec.ice,roots,&mut cmd_rx,&event_tx))=>result.map_err(|_|"Native attempt exceeded limit".to_owned())?,
+                result=tokio::time::timeout(Duration::from_secs(240),run(review,identity,spec.ice,roots,&mut cmd_rx,&event_tx,&mut stage))=>result.map_err(|_|"Native attempt exceeded limit".to_owned())?,
             }
         }));
-        let _=emit(&event_tx,if result.is_ok(){Event::Ended}else{Event::Failed});
+        let event=match result{Ok(())=>Event::Ended,Err(error)=>Event::Failed{stage,reason:failure_code(&error)}};
+        let _=emit(&event_tx,event);
         f.store(true,Ordering::Release);
     }).map_err(|_|"Cannot start native route worker")?;
     *slot=Some(Session{id,commands:cmd_tx,events:event_rx,cancel,finished,pending:None});
@@ -152,6 +185,13 @@ pub unsafe extern "C" fn rex_android_session_poll(id:i64,out:*mut u8,len:usize)-
 pub extern "C" fn rex_android_session_stop(id:i64){stop(id)}
 #[cfg(test)]mod tests{
     use super::*;
+    #[test]fn diagnostic_codes_never_echo_untrusted_errors(){
+        assert_eq!(failure_code("Rejected or unbundled data channel"),"sdp_bundle");
+        assert_eq!(failure_code("Host SDP signature mismatch"),"sdp_proof");
+        assert_eq!(failure_code("https://user:secret@example.invalid/"),"rejected");
+        let json=serde_json::to_value(Event::Failed{stage:"host_offer",reason:failure_code("secret")}).unwrap();
+        assert_eq!(json,serde_json::json!({"type":"failed","stage":"host_offer","reason":"rejected"}));
+    }
     #[test]fn explicit_ca_never_falls_back(){
         assert!(!reviewed_roots(None).unwrap().is_empty());
         assert!(reviewed_roots(Some("")).is_err());

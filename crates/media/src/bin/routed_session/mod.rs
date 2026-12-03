@@ -237,6 +237,13 @@ async fn host(conn:&mut Connection,id:&DeviceIdentity,expected:PublicKey,relay_o
     if profile.av(){peer.push_pcm(vec![0;640])?;} // inert negotiation seed only
     let channel=peer.create_control_channel()?;
     let offer=offer(&peer,profile.av())?;
+    #[cfg(feature="ci-browser-control")]
+    if let Profile::BrowserControlFixture(true)=profile{
+        // Test the real max-bundle GStreamer offer against the production
+        // mobile parser before transmitting. Never print the SDP itself.
+        remote_ex_rendezvous_client::mobile_media::validate_host_offer(&offer.sdp)?;
+        eprintln!("ANDROID_FIXTURE_STAGE host_offer_validated");
+    }
     peer.set_description(true,&offer)?;
     cipher.send(conn,Signal::Offer{sdp:offer.sdp.clone()}).await?;
     let Signal::Answer{sdp}=cipher.receive(conn).await? else{return Err("Expected answer".into());};

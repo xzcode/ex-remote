@@ -326,7 +326,14 @@ async fn native_mobile_media_exchange_requires_exact_signed_sdp_and_connected_ev
         let controller=DeviceIdentity::generate();let host=DeviceIdentity::generate();let ckey=controller.public_key();let hkey=host.public_key();
         let mut peer=Connection::register_with_roots(Endpoint::secure(&url,[7;32]).unwrap(),&host,roots.clone()).await.unwrap();
         let reviewed=ReviewedController::new(&url,[7;32],&controller,hkey,profile,false,true).unwrap();
-        let offer=description("AB","sendonly");let answer=description("CD","recvonly");
+        // Actual GStreamer max-bundle SDP shape: the data m-line is
+        // bundle-only in the offer and explicitly active in the answer.
+        // The transcript must preserve those original bytes, not rewrite
+        // port zero before verifying either signature.
+        let offer=description("AB","sendonly")
+            .replace("v=0\r\n","v=0\r\na=group:BUNDLE video0 application1\r\n")
+            .replace("m=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\n","m=application 0 UDP/DTLS/SCTP webrtc-datachannel\r\na=bundle-only\r\n");
+        let answer=description("CD","recvonly").replace("v=0\r\n","v=0\r\na=group:BUNDLE video0 application1\r\n");
         let expected_offer=offer.clone();let expected_answer=answer.clone();
         let host_worker=tokio::spawn(async move{
             let Server::Incoming{session,controller_key,requested,controller_nonce,..}=peer.receive(Duration::from_secs(5)).await.unwrap()else{panic!("missing request")};
