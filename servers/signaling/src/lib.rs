@@ -45,6 +45,25 @@ struct App {
     web_origin: Option<web_origin::WebOrigin>,
 }
 
+/// Private local telemetry handle, deliberately never mounted on WSS.
+#[derive(Clone)]
+pub struct Telemetry { hub: Arc<Mutex<Hub>>, slots: Arc<Semaphore> }
+impl Telemetry {
+    pub fn snapshot(&self) -> serde_json::Value {
+        let mut hub = self.hub.lock().unwrap_or_else(|e|e.into_inner());
+        hub.prune(Instant::now());
+        let mut value = hub.telemetry();
+        value["schema"] = serde_json::json!(1);
+        value["capacity"] = serde_json::json!(MAX_CONNECTIONS);
+        value["occupied_slots"] = serde_json::json!(MAX_CONNECTIONS-self.slots.available_permits());
+        value
+    }
+}
+
+pub fn router_with_telemetry() -> (Router, Telemetry) {
+    router_configured_with_web_telemetry(DeviceIdentity::generate().fingerprint(), None, None, None).expect("generated server identity")
+}
+
 pub fn router() -> Router {
     router_with_identity(DeviceIdentity::generate().fingerprint()).expect("generated server identity")
 }
@@ -67,6 +86,9 @@ pub fn router_configured(server_id:[u8;32],issuer:Option<turn::IceIssuer>,allowe
 /// Browser origins are disabled unless explicitly configured; the caller
 /// must serve the router over verified TLS. Origin is not device identity.
 pub fn router_configured_with_web(server_id:[u8;32],issuer:Option<turn::IceIssuer>,allowed:Option<HashSet<String>>,web_origin:Option<web_origin::WebOrigin>)->Result<Router,&'static str>{
+    Ok(router_configured_with_web_telemetry(server_id,issuer,allowed,web_origin)?.0)
+}
+pub fn router_configured_with_web_telemetry(server_id:[u8;32],issuer:Option<turn::IceIssuer>,allowed:Option<HashSet<String>>,web_origin:Option<web_origin::WebOrigin>)->Result<(Router,Telemetry),&'static str>{
     if web_origin.is_some()&&allowed.is_none(){return Err("Web origin requires explicit device enrollment");}
     if allowed.as_ref().is_some_and(|ids|ids.is_empty()||ids.len()>4096||ids.iter().any(|id|!valid_device_id(id))){return Err("invalid device allowlist");}
     if server_id == [0;32] { return Err("invalid server identity"); }
@@ -78,10 +100,11 @@ pub fn router_configured_with_web(server_id:[u8;32],issuer:Option<turn::IceIssue
         next_connection: Arc::new(AtomicU64::new(1)),
         allowed_devices:allowed.map(Arc::new),web_origin,
     };
-    Ok(Router::new()
+    let telemetry=Telemetry{hub:state.hub.clone(),slots:state.slots.clone()};
+    Ok((Router::new()
         .route("/healthz", get(|| async { "ok" }))
         .route("/v1/ws", get(upgrade))
-        .with_state(state))
+        .with_state(state),telemetry))
 }
 
 pub fn valid_device_id(id:&str)->bool{

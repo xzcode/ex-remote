@@ -47,6 +47,15 @@ pub struct Hub {
 fn error(code: &str) -> Server { Server::Error { code: code.into() } }
 
 impl Hub {
+    /// Private operator snapshot, never exposed on the public WSS router.
+    pub(crate) fn telemetry(&self) -> serde_json::Value {
+        let mut ids: Vec<&str> = self.devices.values().map(|d| d.id.as_str()).collect();
+        ids.sort_unstable();
+        ids.dedup();
+        let pending = self.sessions.values().filter(|s| s.grant.is_none()).count();
+        serde_json::json!({"registered_connections":self.devices.len(),"online_ids":ids,
+            "pending_routes":pending,"approved_routes":self.sessions.len()-pending})
+    }
     pub fn with_issuer(issuer:crate::turn::IceIssuer)->Self{Self{issuer:Some(issuer),..Self::default()}}
     #[cfg(test)]
     pub fn register(&mut self,id:String,connection:u64,key:PublicKey,tx:mpsc::Sender<Server>)->bool{
