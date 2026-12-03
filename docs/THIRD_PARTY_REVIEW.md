@@ -31,3 +31,36 @@ The isolated apps/web/crypto crate selects Snow 0.10.0's existing NN primitive f
 ## M13 Android native libwebrtc candidate
 
 The native candidate stages io.github.webrtc-sdk:android:150.7871.04 from Maven Central with exact SHA-256 `1872dda4e3bf7d6ea6f7c6e11861332081c57081a1e62fc82fab72415c69c84c`. The actual inspected AAR declares Android API 21 and includes classes.jar and libjingle_peerconnection_so.so for armeabi-v7a, arm64-v8a, x86 and x86_64. The AAR did not contain LICENSE/third-party notice entries. The published POM declares BSD-3-Clause, while the wrapper repository's current LICENSE is MIT (Copyright 2023 WebRTC SDKs). These are separate provenance observations, not a complete binary license determination. Sources: https://repo.maven.apache.org/maven2/io/github/webrtc-sdk/android/150.7871.04/android-150.7871.04.pom and https://github.com/webrtc-sdk/android . Record the exact upstream source revision, WebRTC and bundled codec/crypto third-party notices, applicable patent/license terms and binary composition before a distributable release. Current use is the development candidate and device-validation workflow only; distribution review remains incomplete. No project license is selected here.
+
+
+### M13 exact Android SDK build provenance (2026-12-03)
+
+The pinned Maven artifact remains 150.7871.04; no SDK update is selected in this review. Upstream public release and job evidence, checked by exact tag/commit and workflow run:
+
+| Component | Verified upstream record |
+|---|---|
+| Android publish repository | [v150.7871.04](https://github.com/webrtc-sdk/android/releases/tag/v150.7871.04), commit `1d6a68a74162d3f218f9681d49c6b5eef8f02800`, published 2026-10-23 06:46:55 UTC |
+| Original unprefixed AAR | `libwebrtc.aar`, SHA-256 `f15e6bf94c1cbb9d6defaa95f04d1ae16b84e897f584032781091022d8366e30` |
+| Actual Android release fetch | [run 39913434661, job 120281448260](https://github.com/webrtc-sdk/android/actions/runs/39913434661/job/120281448260) explicitly fetched `webrtc.android.tar.gz` from build run 39894397638 |
+| Build repository | [m150.7871.04](https://github.com/webrtc-sdk/webrtc-build/tree/717ec1dc5a94389d691e09cccaf3d7b3364fb4b7), commit `717ec1dc5a94389d691e09cccaf3d7b3364fb4b7` |
+| Actual Android builder | [run 39894397638, job 120282077021](https://github.com/webrtc-sdk/webrtc-build/actions/runs/39894397638/job/120282077021) checked out `a545de45259b47dfac5f3635863e47cb601f1bb2`, consistent with its `build/VERSION`. Original repository now redirects to [livekit/libwebrtc](https://github.com/livekit/libwebrtc/commit/a545de45259b47dfac5f3635863e47cb601f1bb2) |
+| Exact upstream build artifact | [artifact 12477894989](https://github.com/webrtc-sdk/webrtc-build/actions/runs/39894397638/artifacts/12477894989), ZIP 230458302 bytes, digest `4890990088d09d7a3f5178763b4a2f0827690d6f5ed46bda68daedacec24f1d2`, reported unexpired at review |
+| Notice generation | Actual build log invoked `generate_licenses.py` over the Android native API, AAR/JNI, libc++ and all four ABI output trees; the pinned packaging script renames the result to `webrtc/NOTICE` and includes `webrtc/VERSIONS` and `webrtc/aar/libwebrtc.aar` |
+| Maven packaging | [downloadAar.sh at publish commit](https://github.com/webrtc-sdk/android/blob/1d6a68a74162d3f218f9681d49c6b5eef8f02800/downloadAar.sh) downloads the release AAR and runs a Java class-version adjustment to target Java 17; the release AAR and Maven AAR have different whole-archive hashes, so equivalence must be checked at the native-library level |
+
+The Maven POM says BSD-3-Clause; the publish repository's pinned LICENSE is MIT. Neither alone covers all bundled libraries. The upstream build applies patches and the notice generator covers multiple build targets, not a final EX Remote binary SBOM. These provenance observations are **not** a finding of legal compliance. Newer upstream versions exist; keep the currently validated pin until a deliberate upgrade and renewed compatibility review.
+
+#### Offline retrieval and review
+
+Download the exact upstream Actions artifact ZIP from the link above (GitHub authentication may be required; artifact retention applies) and the exact Maven AAR from the repository's pinned Maven URL. Keep the original Actions ZIP, not a repacked copy. With Python 3.11 or later, run from the repository root:
+
+```sh
+python3 scripts/review-android-webrtc.py \
+  --upstream-artifact /path/to/webrtc.android.tar.gz.zip \
+  --maven-aar /path/to/android-150.7871.04.aar \
+  --output ./android-webrtc-review
+```
+
+The output directory must not already exist. The script requires the original workflow artifact and Maven AAR hashes, validates the nested original AAR against the release digest and the exact version/source records, compares all four native libraries byte-for-byte by SHA-256, then writes only fixed original NOTICE, VERSIONS and a JSON review record. It never executes archive content, changes the build, publishes a release, or declares license clearance. Missing, expired, repacked or mismatched evidence must stop the review; do not substitute a newer build's notice.
+
+Local validation exercised the exact new Python implementation on disposable synthetic archives: successful association and refusal of duplicate selected members, altered source records, different native libraries and wrong file digests. Python compilation passed. Actual upstream 230 MB ZIP contents were not obtained in this session, so extraction and native-library equality on the genuine artifacts remain **unverified**. Review the genuine notices, Java source/packaging changes, complete final APK composition, patent/special terms and platform signing separately before distribution.
