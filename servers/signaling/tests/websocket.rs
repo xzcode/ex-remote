@@ -99,3 +99,47 @@ async fn approved_routing_is_ordered_and_session_scoped() {
     assert!(matches!(receive(&mut b).await,Server::Closed{..}));
     task.abort();
 }
+
+#[tokio::test]
+async fn telemetry_tracks_actual_route_lifecycle_and_independent_shards() {
+    let listener_a=tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let listener_b=tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url_a=format!("ws://{}/v1/ws",listener_a.local_addr().unwrap());
+    let url_b=format!("ws://{}/v1/ws",listener_b.local_addr().unwrap());
+    let (router_a,stats_a)=remote_ex_rendezvous::router_with_telemetry();
+    let (router_b,stats_b)=remote_ex_rendezvous::router_with_telemetry();
+    let ta=tokio::spawn(async move{axum::serve(listener_a,router_a).await.unwrap();});
+    let tb=tokio::spawn(async move{axum::serve(listener_b,router_b).await.unwrap();});
+    let (mut a,aid)=registered(&url_a).await;
+    let (mut b,bid)=registered(&url_a).await;
+    let (mut other,oid)=registered(&url_b).await;
+    let first=stats_a.snapshot();
+    assert_eq!(first["registered_connections"],2);
+    let ids=first["online_ids"].as_array().unwrap();
+    assert!(ids.contains(&serde_json::json!(aid))&&ids.contains(&serde_json::json!(bid)));
+    assert_eq!(stats_b.snapshot()["online_ids"],serde_json::json!([oid.clone()]));
+    send(&mut other,Client::Request{target:bid.clone(),requested:VIEW,controller_nonce:"03".repeat(32)}).await;
+    assert!(matches!(receive(&mut other).await,Server::Error{..}));
+    send(&mut a,Client::Request{target:bid,requested:VIEW,controller_nonce:"01".repeat(32)}).await;
+    let Server::Requested{session,..}=receive(&mut a).await else{panic!("request")};
+    assert!(matches!(receive(&mut b).await,Server::Incoming{..}));
+    assert_eq!(stats_a.snapshot()["pending_routes"],1);
+    assert_eq!(stats_a.snapshot()["approved_routes"],0);
+    assert_eq!(stats_b.snapshot()["pending_routes"],0);
+    send(&mut b,Client::Decision{session:session.clone(),grant:Some(VIEW),host_nonce:Some("02".repeat(32))}).await;
+    assert!(matches!(receive(&mut a).await,Server::Decision{grant:Some(VIEW),..}));
+    assert_eq!(stats_a.snapshot()["pending_routes"],0);
+    assert_eq!(stats_a.snapshot()["approved_routes"],1);
+    send(&mut a,Client::Close{session}).await;
+    assert!(matches!(receive(&mut a).await,Server::Closed{..}));
+    assert!(matches!(receive(&mut b).await,Server::Closed{..}));
+    assert_eq!(stats_a.snapshot()["approved_routes"],0);
+    a.close(None).await.unwrap();
+    tokio::time::timeout(Duration::from_secs(3),async{
+        while stats_a.snapshot()["registered_connections"]!=1{
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    }).await.unwrap();
+    assert_eq!(stats_b.snapshot()["registered_connections"],1);
+    ta.abort();tb.abort();
+}

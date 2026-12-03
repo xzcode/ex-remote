@@ -1,6 +1,6 @@
 "use strict";
 const $=id=>document.getElementById(id);
-let token="", state=null;
+let token="", state=null, busy=false;
 const message=text=>{$("message").textContent=text;};
 async function api(path,body){
   const headers={};
@@ -11,7 +11,7 @@ async function api(path,body){
   if(!response.ok){if(response.status===401&&token)reset();throw Error(data.error||"Request failed");}
   return data;
 }
-function reset(){token="";state=null;$("workspace").hidden=true;$("login").hidden=false;$("logout").hidden=true;$("identity").textContent="";$("node-secret").textContent="";$("node-secret").hidden=true;$("device-edit").hidden=true;}
+function reset(){token="";state=null;$("workspace").hidden=true;$("login").hidden=false;$("logout").hidden=true;$("identity").textContent="";$("node-secret").textContent="";$("node-secret").hidden=true;$("hide-token").hidden=true;$("device-edit").hidden=true;}
 function table(target,headers,rows){
   const t=document.createElement("table"),head=t.createTHead(),tr=head.insertRow();
   for(const h of headers){const th=document.createElement("th");th.textContent=h;tr.append(th);}
@@ -23,7 +23,7 @@ function action(text,fn){const b=document.createElement("button");b.type="button
 function buttons(...items){const d=document.createElement("div");d.className="actions";d.append(...items);return d;}
 function metric(name,value){const d=document.createElement("div"),s=document.createElement("small"),n=document.createElement("strong");s.textContent=name;n.textContent=value;d.append(s,n);return d;}
 function options(select,items){const old=select.value;select.replaceChildren(...items.map(x=>{const o=document.createElement("option");o.value=x;o.textContent=x;return o;}));if(items.includes(old))select.value=old;}
-function displaySecret(value){$("node-secret").textContent="Copy this one-time node token into a mode-0600 file on the node. It is not stored in browser storage.\n"+value.node_token;$("node-secret").hidden=false;}
+function displaySecret(value){$("node-secret").textContent="Copy this one-time node token into a mode-0600 file on the node. It is not stored in browser storage.\n"+value.node_token;$("node-secret").hidden=false;$("hide-token").hidden=false;}
 function edit(d){const f=$("device-edit");f.hidden=false;for(const k of ["id","revision","label","owner","node"])f.elements[k].value=d[k];f.elements.enabled.checked=d.enabled;}
 async function refresh(){
  state=await api("dashboard");
@@ -38,7 +38,7 @@ async function refresh(){
  table("audit",["Time","Actor","Action","Target"],state.audit.map(a=>[new Date(a.at*1000).toLocaleString(),a.actor,a.action,a.target]));
  for(const id of ["device-create","device-edit"]){options($(id).elements.owner,state.accounts.filter(a=>a.enabled).map(a=>a.name));options($(id).elements.node,state.nodes.map(n=>n.name));}
 }
-async function run(fn){try{message("");await fn();}catch(e){message(e.message);}}
+async function run(fn,quiet=false){if(busy)return;busy=true;try{if(!quiet)message("");await fn();}catch(e){message(e.message);}finally{busy=false;}}
 function form(id,fn){$(id).addEventListener("submit",e=>{e.preventDefault();run(async()=>{const f=e.currentTarget;await fn(Object.fromEntries(new FormData(f)),f);});});}
 form("sign-in",async(data,f)=>{try{const login=await api("login",data);token=login.token;await refresh();}finally{f.elements.password.value="";}});
 form("node-create",async(data,f)=>{displaySecret(await api("node/create",data));f.reset();await refresh();});
@@ -47,5 +47,7 @@ form("device-edit",async(data,f)=>{data.revision=Number(data.revision);data.enab
 form("account-create",async(data,f)=>{try{await api("account/create",data);f.reset();await refresh();}finally{f.elements.password.value="";}});
 $("cancel-edit").onclick=()=>$("device-edit").hidden=true;
 $("refresh").onclick=()=>run(refresh);
+$("hide-token").onclick=()=>{$("node-secret").textContent="";$("node-secret").hidden=true;$("hide-token").hidden=true;};
+setInterval(()=>{if(token&&!busy&&!document.hidden&&$("device-edit").hidden)run(refresh,true);},5000);
 $("logout").onclick=()=>run(async()=>{try{await api("logout",{});}finally{reset();}});
 reset();

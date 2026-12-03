@@ -77,3 +77,5 @@ cargo test -p remote-ex-rendezvous
 ```
 
 The dedicated server-platform CI builds both non-root images and exercises real HTTP authorization, database persistence, independent node reports, stale snapshots, scoped tokens, owner isolation, revision conflicts, nonempty export and actual native telemetry. CI is an automated acceptance gate, not an audited production deployment.
+
+Dashboard refreshes automatically every five seconds while visible and not editing a device; the one-time token has an explicit Hide action. The native signaling test uses two actual independent WebSocket services, checks live registered IDs, pending/approved routes, close and socket removal, and verifies that the other node cannot request a device from the first node. This establishes isolation, not cross-node federation. alpha.3 was published before M14 integration and does not include the new platform.

@@ -6,7 +6,7 @@
 
 跨平台、可私有化部署的远程桌面工具。EX Remote 自主研发客户端、服务端和业务协议，使用成熟底层库，不基于 RustDesk 等完整产品进行 fork。
 
-**当前状态：已发布 [v0.1.0-alpha.2](https://github.com/xzcode/ex-remote/releases/tag/v0.1.0-alpha.2)（6a42d6e），七项 CI 全部通过，三平台六种安装/便携档案及两份校验记录已上传。M8 计划内功能已实现，e45cf15 八项跨平台 CI 通过；M9 计划内功能已实现，1a00782 四项跨平台 CI 通过；M10 计划内交付功能已实现，c447fc0 四项 CI 全部通过（包括三平台安装后主程序自检）；M11 品牌迁移及本地升级兼容检查完成；M12 首批官方安装包下载与三文件核验已实现并通过真实 alpha.2 文件核验，最新平台 CI 与真机升级待验。alpha.3 未发布，真实设备、签名及分发审查仍未关闭。**
+**当前状态：[v0.1.0-alpha.3](https://github.com/xzcode/ex-remote/releases/tag/v0.1.0-alpha.3) 已于 2026-12-03 发布，包含三平台六种桌面安装/便携包及两份校验记录。M13 Android 原生主控源码及隔离的互操作验收已实现，移动发行、签名和真实设备验收仍待完成。M14 增加独立自建管理平台、设备分片及私有节点监控，验收见 M14 文档。未部署官方公共服务。**
 
 ## 目标
 
@@ -29,6 +29,7 @@
 - [M11 品牌迁移与兼容](docs/M11_BRAND.md)
 - [M12 新品牌交付与用户验收](docs/M12_RELEASE.md)
 - [M13 Android 旧系统原生兼容](docs/M13_ANDROID_COMPAT.md)
+- [M14 服务端平台与节点部署](docs/M14_SERVER_PLATFORM.md)
 - [M0 技术验证与依赖审查](docs/TECH_SPIKES.md)
 - [开发代理约定](AGENTS.md)
 - [M0/M1 第一批交接](docs/M0_M1_HANDOFF.md)

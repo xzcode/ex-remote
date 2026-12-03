@@ -101,3 +101,8 @@ node scripts/verify-controller-deployment.mjs /path/to/reviewed-assets /path/to/
 ```
 
 The checker runs the explicitly selected trusted binary only with existing offline `--check-config` and `--protocol-info` options, never service mode. It compares the reviewed tree and WSS endpoint, exact server ID, configured site and optional Android origin, actual certificate name and validity, at least two enrolled IDs, exact STUN and all eligible TURN URLs (matching region and best priority; client currently supports at most four), required signed v1 profiles and extended lease. The native preflight still validates the private key and TURN secret files. The checker does not read those secrets itself, issue credentials, register devices, apply settings, restart or connect to a service. It reports only counts and verification flags plus the reviewed tree hash. Use matching immutable config files during review; this is not an atomic snapshot of a running system, external TLS chain validation, DNS/firewall verification or proof of live connectivity. The advertised WSS address is operator-reviewed because a public port can differ from the server's bind port. Follow with the live HTTPS verifier and separate physical session acceptance.
+
+
+## M14 independent server management platform
+
+See [M14 Server Platform](../docs/M14_SERVER_PLATFORM.md) for the optional private management service, account/owner inventory, stable independent signaling shards, staged allowlist export, authenticated node telemetry and Linux Compose commands. No public administration port or cross-node routing is enabled. Existing signaling and TURN deployment remains valid when the platform is not configured.

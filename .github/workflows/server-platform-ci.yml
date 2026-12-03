@@ -33,6 +33,12 @@ jobs:
           python -m py_compile servers/platform/platform_server.py servers/platform/node_agent.py
           python servers/platform/test_platform.py -v
           node --check servers/platform/app.js
+      - name: Actual Chromium management workflow
+        working-directory: apps/web
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          node test-server-platform.mjs
       - name: Build platform and signaling containers
         run: |
           docker build -f deploy/Dockerfile.platform -t ex-remote-platform:ci .
