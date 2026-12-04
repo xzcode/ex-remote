@@ -68,6 +68,7 @@ pub struct Snapshot {
     privacy_pending:Option<bool>,
     secondary_control:bool,
     armed:bool,
+    password_access:bool,
     armed_wait:u64,
     saved_policy:bool,
     service_running:bool,
@@ -87,7 +88,7 @@ pub struct Snapshot {
 }
 impl Default for Snapshot {
     fn default() -> Self {
-        Self { stage: Stage::Idle, active: false, local_key: None, detail: None, profile: Profile::Diagnostic, input_released: false, device_id: None, peer_id: None, decoded_fps: None, decoded_bps: None, transfer_done:None, transfer_total:None, transfer_verified:false, transfer_paused:false, checkpoint_saved:None, directory_entries:None, clipboard_sent:None, clipboard_received:None, catalog:Vec::new(), catalog_ready:false,catalog_selected:None,manage_review:None,manage_token:None,manage_submitted:false,manage_approved:false,manage_applied:None,power_review:None,power_approved:false,power_receipt:None,power_accepted:None,power_os_submitted:false,privacy_available:false,privacy_paused:false,privacy_pending:None,secondary_control:false,armed:false,armed_wait:300,saved_policy:false,service_running:false,service_limit:0,service_completed:0,service_expires_at:None,server_scope:None,extended:false,stream_quality:None,stream_decoded:None,resume_offset:None, audio_volume:None, network_bps:None, rtt_ms:None, loss_pct:None, route_type:None }
+        Self { stage: Stage::Idle, active: false, local_key: None, detail: None, profile: Profile::Diagnostic, input_released: false, device_id: None, peer_id: None, decoded_fps: None, decoded_bps: None, transfer_done:None, transfer_total:None, transfer_verified:false, transfer_paused:false, checkpoint_saved:None, directory_entries:None, clipboard_sent:None, clipboard_received:None, catalog:Vec::new(), catalog_ready:false,catalog_selected:None,manage_review:None,manage_token:None,manage_submitted:false,manage_approved:false,manage_applied:None,power_review:None,power_approved:false,power_receipt:None,power_accepted:None,power_os_submitted:false,privacy_available:false,privacy_paused:false,privacy_pending:None,secondary_control:false,armed:false,password_access:false,armed_wait:300,saved_policy:false,service_running:false,service_limit:0,service_completed:0,service_expires_at:None,server_scope:None,extended:false,stream_quality:None,stream_decoded:None,resume_offset:None, audio_volume:None, network_bps:None, rtt_ms:None, loss_pct:None, route_type:None }
     }
 }
 
@@ -322,7 +323,7 @@ fn handle_output(shared: &Mutex<Snapshot>, output: Output, pass: &mut bool, fail
             } else if let Some(id)=text.strip_prefix("ONLINE ") {
                 let mut snapshot=locked(shared);
                 let expected=snapshot.local_key.as_ref().and_then(|k|remote_ex_signaling::decode_hex::<32>(k).ok()).map(|k|remote_ex_signaling::hex(&remote_ex_security::fingerprint(&k)));
-                if snapshot.profile.routed()&&expected.as_deref()==Some(id){snapshot.device_id=Some(id.into());}
+                if snapshot.profile.routed()&&expected.as_deref()==Some(id){snapshot.device_id=Some(id.into());if snapshot.password_access&&snapshot.stage==Stage::AwaitingApproval{snapshot.stage=Stage::Connecting;}}
                 else{*failure=Some("Unexpected routed registration identity".into());}
             } else if text.starts_with("LISTENING ") {
                 let current = locked(shared).stage;
@@ -458,14 +459,21 @@ impl AutoApproval{
 fn may_rearm(limit:u8,completed:u8,passed:bool,released:bool,stopped:bool,valid:bool)->bool{
     limit>1&&completed<limit&&passed&&released&&!stopped&&valid
 }
+struct PasswordLaunch{code:String,secret:zeroize::Zeroizing<String>}
 fn supervise(
     mut child: ChildGuard, commands: &Receiver<WorkerCommand>, shared: Arc<Mutex<Snapshot>>,
-    profile: Profile, host: bool, stop: Arc<AtomicBool>, automatic:Option<AutoApproval>,
+    profile: Profile, host: bool, stop: Arc<AtomicBool>, automatic:Option<AutoApproval>, password:Option<PasswordLaunch>,
 ) {
     let (tx, output) = mpsc::sync_channel(64);
     let overflow = Arc::new(AtomicBool::new(false));
     let mut stdin = child.0.stdin.take();
     let mut approved = false;
+    if let Some(password)=password{
+        // Secret goes only to the new child's retained private pipe.
+        let delivered=stdin.as_mut().is_some_and(|pipe|writeln!(pipe,"{}\n{}",password.code,password.secret.as_str()).and_then(|_|pipe.flush()).is_ok());
+        if !delivered{stage(&shared,Stage::Failed,Some("Cannot deliver local password setup".into()));return;}
+        approved=true;
+    }
     let mut power_delivered:Option<PowerReview>=None;
     let Some(stdout) = child.0.stdout.take() else {
         stage(&shared, Stage::Failed, Some("Missing process stdout".into())); return;
@@ -712,15 +720,18 @@ impl SessionManager {
                 command.arg("--desktop-session");
             }
         }
-        self.spawn(command,profile,host,None,false,false,false,None,None,false)
+        self.spawn(command,profile,host,None,false,false,false,None,None,false,None)
     }
-    fn prepare_routed(&self,role:&str,url:&str,server_id:&str,profile:Profile,display_id:Option<u32>,relay_only:bool,persistent:bool,storage_consent:bool,ca_path:Option<String>,history_path:Option<PathBuf>,quality:&str,transfer_path:Option<String>,volume:u8,extra_displays:Vec<u32>,identity_slot:u8,resume_from:Option<String>,checkpoint_path:Option<String>,shared_identity:bool,secondary:bool,extended:bool,armed:bool,automatic:Option<AutoApproval>,portal_source:Option<String>,power_action:Option<String>)->Result<Snapshot,String>{
+    fn prepare_routed(&self,role:&str,url:&str,server_id:&str,profile:Profile,display_id:Option<u32>,relay_only:bool,persistent:bool,storage_consent:bool,ca_path:Option<String>,history_path:Option<PathBuf>,quality:&str,transfer_path:Option<String>,volume:u8,extra_displays:Vec<u32>,identity_slot:u8,resume_from:Option<String>,checkpoint_path:Option<String>,shared_identity:bool,secondary:bool,extended:bool,armed:bool,automatic:Option<AutoApproval>,portal_source:Option<String>,power_action:Option<String>,password:Option<PasswordLaunch>)->Result<Snapshot,String>{
         if !profile.routed()||url.len()>512{return Err("Invalid routed session configuration".into());}
         if persistent&&!storage_consent{return Err("Persistent routed identity requires explicit native storage consent".into());}
         if shared_identity&&(!persistent||role!="controller"||!matches!(profile,Profile::RoutedTest|Profile::RoutedView|Profile::RoutedControl|Profile::RoutedAvView|Profile::RoutedAvControl)){return Err("Shared identity requires an explicitly selected persistent outgoing desktop session".into());}
         let pin=remote_ex_signaling::decode_hex::<32>(server_id).map_err(|_|"Invalid expected server ID")?;
         let _=remote_ex_rendezvous_client::Endpoint::secure(url,pin)?;
         let host=match role{"host"=>true,"controller"=>false,_=>return Err("Unknown routed role".into())};
+        if password.is_some()&&(!matches!(profile,Profile::RoutedView|Profile::RoutedControl)||armed||automatic.is_some()||secondary||shared_identity||portal_source.is_some()||!extra_displays.is_empty()||host&&cfg!(any(target_os="windows",target_os="macos"))&&!persistent){
+            return Err("Password access requires a visible single-display session and persistent host identity on Windows/macOS".into());
+        }
         if armed&&(!host||!persistent||!matches!(profile,Profile::RoutedView|Profile::RoutedControl)){return Err("Armed host requires persistent identity and screen-only host mode".into());}
         if profile==Profile::RoutedPower{
             if armed||extended||secondary||shared_identity||automatic.is_some()||display_id.is_some()||!extra_displays.is_empty()||portal_source.is_some()||host==power_action.is_some(){return Err("Power requires an independent manual one-action session".into());}
@@ -822,12 +833,13 @@ impl SessionManager {
         command.arg("--desktop-session");
         let history=history_path.map(|path|(path,remote_ex_signaling::hex(&pin)));
         if armed{command.arg("--armed-host");}
+        if password.is_some(){command.arg("--password-session");}
         let privacy_available=host&&profile==Profile::RoutedView&&portal_source.is_none();
         if let Some(source)=portal_source{command.arg("--portal-source").arg(source.as_str());}
         if let Some(a)=&automatic{command.arg("--policy-display").arg(a.display_width.to_string()).arg(a.display_height.to_string()).arg(&a.display_name);if a.wait_seconds==900{command.arg("--armed-wait").arg("900");}}
-        self.spawn(command,profile,host,history,secondary,extended,armed,Some(remote_ex_signaling::hex(&pin)),automatic,privacy_available)
+        self.spawn(command,profile,host,history,secondary,extended,armed||host&&password.is_some(),Some(remote_ex_signaling::hex(&pin)),automatic,privacy_available,password)
     }
-    fn spawn(&self,mut command:Command,profile:Profile,host:bool,history:Option<(PathBuf,String)>,secondary:bool,extended:bool,armed:bool,server_scope:Option<String>,automatic:Option<AutoApproval>,privacy_available:bool)->Result<Snapshot,String>{
+    fn spawn(&self,mut command:Command,profile:Profile,host:bool,history:Option<(PathBuf,String)>,secondary:bool,extended:bool,armed:bool,server_scope:Option<String>,automatic:Option<AutoApproval>,privacy_available:bool,password:Option<PasswordLaunch>)->Result<Snapshot,String>{
         let mut worker=locked(&self.worker);
         if worker.as_ref().is_some_and(|w|!w.join.is_finished()){return Err("A remote session is already running".into());}
         if let Some(old)=worker.take(){let _=old.join.join();}
@@ -838,7 +850,7 @@ impl SessionManager {
         }
         let child = command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped())
             .spawn().map_err(|e| format!("Cannot start native media diagnostic: {e}"))?;
-        *locked(&self.shared) = Snapshot { stage: Stage::Starting, active: true, local_key: None, detail: None, profile, input_released: false, device_id: None, peer_id: None, decoded_fps: None, decoded_bps: None, transfer_done:None, transfer_total:None, transfer_verified:false, transfer_paused:false, checkpoint_saved:None, directory_entries:None, clipboard_sent:None, clipboard_received:None, catalog:Vec::new(), catalog_ready:false,catalog_selected:None,manage_review:None,manage_token:None,manage_submitted:false,manage_approved:false,manage_applied:None,power_review:None,power_approved:false,power_receipt:None,power_accepted:None,power_os_submitted:false,privacy_available,privacy_paused:false,privacy_pending:None,secondary_control:secondary,armed,armed_wait:automatic.as_ref().map_or(300,|a|a.wait_seconds),saved_policy:automatic.is_some(),service_running:automatic.as_ref().is_some_and(|a|a.limit>1),service_limit:automatic.as_ref().map_or(0,|a|a.limit),service_completed:0,service_expires_at:automatic.as_ref().filter(|a|a.limit>1).map(|a|a.wall_deadline),server_scope,extended,stream_quality:None,stream_decoded:None,resume_offset:None, audio_volume:None, network_bps:None, rtt_ms:None, loss_pct:None, route_type:None };
+        *locked(&self.shared) = Snapshot { stage: Stage::Starting, active: true, local_key: None, detail: None, profile, input_released: false, device_id: None, peer_id: None, decoded_fps: None, decoded_bps: None, transfer_done:None, transfer_total:None, transfer_verified:false, transfer_paused:false, checkpoint_saved:None, directory_entries:None, clipboard_sent:None, clipboard_received:None, catalog:Vec::new(), catalog_ready:false,catalog_selected:None,manage_review:None,manage_token:None,manage_submitted:false,manage_approved:false,manage_applied:None,power_review:None,power_approved:false,power_receipt:None,power_accepted:None,power_os_submitted:false,privacy_available,privacy_paused:false,privacy_pending:None,secondary_control:secondary,armed,password_access:password.is_some(),armed_wait:automatic.as_ref().map_or(300,|a|a.wait_seconds),saved_policy:automatic.is_some(),service_running:automatic.as_ref().is_some_and(|a|a.limit>1),service_limit:automatic.as_ref().map_or(0,|a|a.limit),service_completed:0,service_expires_at:automatic.as_ref().filter(|a|a.limit>1).map(|a|a.wall_deadline),server_scope,extended,stream_quality:None,stream_decoded:None,resume_offset:None, audio_volume:None, network_bps:None, rtt_ms:None, loss_pct:None, route_type:None };
         let (tx, rx) = mpsc::sync_channel(4);
         let shared = self.shared.clone();
         let stop = Arc::new(AtomicBool::new(false));
@@ -847,9 +859,10 @@ impl SessionManager {
         let join = thread::spawn(move || {
             let mut child=child;
             let mut completed=0u8;
+            let mut password=password;
             loop{
                 let started=Instant::now();
-                supervise(ChildGuard(child), &rx, shared.clone(), profile, host, worker_stop.clone(),automatic.clone());
+                supervise(ChildGuard(child), &rx, shared.clone(), profile, host, worker_stop.clone(),automatic.clone(),password.take());
                 let snap=locked(&shared).clone();
                 if let Some((path,server))=&history{
                     let mode=match profile{Profile::RoutedTest=>Some("test"),Profile::RoutedView|Profile::RoutedAvView=>Some("view"),Profile::RoutedControl|Profile::RoutedAvControl=>Some("control"),_=>None};
@@ -901,7 +914,7 @@ impl SessionManager {
     fn confirm(&self, peer_key: &str, approved: bool) -> Result<Snapshot, String> {
         let peer = peer_key.trim().to_ascii_lowercase();
         let snapshot = self.snapshot();
-        if !approved || snapshot.stage != Stage::AwaitingApproval || !key_valid(&peer, snapshot.profile)
+        if snapshot.password_access || !approved || snapshot.stage != Stage::AwaitingApproval || !key_valid(&peer, snapshot.profile)
             || (snapshot.profile.routed()&&snapshot.device_id.is_none())
             || snapshot.local_key.as_deref() == Some(peer.as_str()) {
             return Err("Verify the other device's full public key and explicitly approve this diagnostic".into());
@@ -1147,8 +1160,28 @@ pub fn routed_prepare(window:WebviewWindow,manager:State<'_,SessionManager>,mana
         if exclusive||slots.exclusive[n]{return Err("Host and content-sharing sessions require exclusive access".into());}
         if persistent&&slots.identity_slot[n]==Some(identity)&&!(shared&&slots.shared[n]){return Err("Choose shared identity in all slots using the same device ID".into());}
     }
-    let result=slots.sessions[i].prepare_routed(&role,url.trim(),server_id.trim(),profile,display_id,relay_only,persistent,storage_consent,ca_path,history,quality.as_deref().unwrap_or("compat"),transfer_path,volume.unwrap_or(75),extra_displays.unwrap_or_default(),identity,resume_from,checkpoint_path,shared,secondary_control.unwrap_or(false),extended.unwrap_or(false),armed.unwrap_or(false),None,portal_source,power_action)?;
+    let result=slots.sessions[i].prepare_routed(&role,url.trim(),server_id.trim(),profile,display_id,relay_only,persistent,storage_consent,ca_path,history,quality.as_deref().unwrap_or("compat"),transfer_path,volume.unwrap_or(75),extra_displays.unwrap_or_default(),identity,resume_from,checkpoint_path,shared,secondary_control.unwrap_or(false),extended.unwrap_or(false),armed.unwrap_or(false),None,portal_source,power_action,None)?;
     slots.exclusive[i]=exclusive;slots.identity_slot[i]=persistent.then_some(identity);slots.shared[i]=shared;Ok(result)
+}
+/// Explicit local password access. Only screen view/control, no saved grants
+/// or implicit arming. The supervisor transfers the secret on its own pipe.
+#[tauri::command]
+pub fn routed_password_prepare(window:WebviewWindow,manager:State<'_,SessionManager>,managers:State<'_,RoutedManagers>,slot:Option<u8>,role:String,url:String,server_id:String,mode:String,display_id:Option<u32>,relay_only:bool,persistent:bool,storage_consent:bool,ca_path:Option<String>,quality:Option<String>,extended:Option<bool>,device_code:Option<String>,password:String,confirmed:bool)->Result<Snapshot,String>{
+    require_main(&window)?;
+    let password=zeroize::Zeroizing::new(password);
+    if !confirmed||!(12..=256).contains(&password.len())||password.chars().any(char::is_control){return Err("Explicit password access approval and a 12–256 byte password are required".into());}
+    let profile=match mode.as_str(){"view"=>Profile::RoutedView,"control"=>Profile::RoutedControl,_=>return Err("Password access supports screen view/control only".into())};
+    let host=match role.as_str(){"host"=>true,"controller"=>false,_=>return Err("Unknown password role".into())};
+    let code=if host{
+        if device_code.is_some(){return Err("Host does not specify another device".into());}"-".into()
+    }else{remote_ex_rendezvous_client::password_access::normalize_code(device_code.as_deref().ok_or("Enter device code")?)?};
+    let i=slot_index(slot)?;
+    let mut slots=locked(&managers.slots);
+    if manager.busy()||slots.sessions.iter().any(SessionManager::busy){return Err("Finish other sessions before password access".into());}
+    if host&&persistent&&i!=0{return Err("Use the primary device slot for a stable host ID".into());}
+    let launch=PasswordLaunch{code,secret:password};
+    let result=slots.sessions[i].prepare_routed(&role,url.trim(),server_id.trim(),profile,display_id,relay_only,persistent,storage_consent,ca_path,None,quality.as_deref().unwrap_or("compat"),None,75,Vec::new(),i as u8,None,None,false,false,extended.unwrap_or(false),false,None,None,None,Some(launch))?;
+    slots.exclusive[i]=true;slots.identity_slot[i]=persistent.then_some(i as u8);slots.shared[i]=false;Ok(result)
 }
 /// Locally activating a persisted, independently scoped policy arms exactly
 /// one visible session or a bounded visible service in slot zero. No automatic login activation.
@@ -1170,7 +1203,7 @@ pub async fn host_policy_activate(window:WebviewWindow,manager:State<'_,SessionM
     let profile=match policy.mode.as_str(){"view"=>Profile::RoutedView,"control"=>Profile::RoutedControl,_=>return Err("Invalid policy mode".into())};
     let wall_deadline=crate::policy::now()?.checked_add(run_seconds).ok_or("Host service clock overflow")?.min(policy.expires_at);
     let auto=AutoApproval{peer_key:policy.peer_key.clone(),local_key:policy.host_key.clone(),expires_at:policy.expires_at,display_width:policy.display_width,display_height:policy.display_height,display_name:policy.display_name.clone(),policy_path:path.clone(),policy:policy.clone(),limit,wait_seconds,deadline:Instant::now()+Duration::from_secs(run_seconds),wall_deadline};
-    let result=slots.sessions[0].prepare_routed("host",&policy.url,&policy.server_id,profile,Some(policy.display_id),policy.relay_only,true,true,None,Some(path),&policy.quality,None,75,Vec::new(),0,None,None,false,false,policy.extended,true,Some(auto),None,None)?;
+    let result=slots.sessions[0].prepare_routed("host",&policy.url,&policy.server_id,profile,Some(policy.display_id),policy.relay_only,true,true,None,Some(path),&policy.quality,None,75,Vec::new(),0,None,None,false,false,policy.extended,true,Some(auto),None,None,None)?;
     slots.exclusive[0]=true;slots.identity_slot[0]=Some(0);slots.shared[0]=false;Ok(result)
 }
 #[tauri::command]
@@ -1277,7 +1310,7 @@ mod tests {
     fn control_requires_distinct_consent_and_release_marker() {
         assert_eq!(Profile::Control.consent(true), "ALLOW SCREEN AND INPUT");
         assert_eq!(Profile::Control.consent(false), "ALLOW REMOTE INPUT");
-        let shared = Mutex::new(Snapshot { stage: Stage::Connected, active: true, local_key: None, detail: None, profile: Profile::Control, input_released: false, device_id: None, peer_id: None, decoded_fps: None, decoded_bps: None, transfer_done:None, transfer_total:None, transfer_verified:false, transfer_paused:false, checkpoint_saved:None, directory_entries:None, clipboard_sent:None, clipboard_received:None, catalog:Vec::new(), catalog_ready:false,catalog_selected:None,manage_review:None,manage_token:None,manage_submitted:false,manage_approved:false,manage_applied:None,power_review:None,power_approved:false,power_receipt:None,power_accepted:None,power_os_submitted:false,privacy_available:false,privacy_paused:false,privacy_pending:None,secondary_control:false,armed:false,armed_wait:300,saved_policy:false,service_running:false,service_limit:0,service_completed:0,service_expires_at:None,server_scope:None,extended:false,stream_quality:None,stream_decoded:None,resume_offset:None, audio_volume:None, network_bps:None, rtt_ms:None, loss_pct:None, route_type:None });
+        let shared = Mutex::new(Snapshot { stage: Stage::Connected, active: true, local_key: None, detail: None, profile: Profile::Control, input_released: false, device_id: None, peer_id: None, decoded_fps: None, decoded_bps: None, transfer_done:None, transfer_total:None, transfer_verified:false, transfer_paused:false, checkpoint_saved:None, directory_entries:None, clipboard_sent:None, clipboard_received:None, catalog:Vec::new(), catalog_ready:false,catalog_selected:None,manage_review:None,manage_token:None,manage_submitted:false,manage_approved:false,manage_applied:None,power_review:None,power_approved:false,power_receipt:None,power_accepted:None,power_os_submitted:false,privacy_available:false,privacy_paused:false,privacy_pending:None,secondary_control:false,armed:false,password_access:false,armed_wait:300,saved_policy:false,service_running:false,service_limit:0,service_completed:0,service_expires_at:None,server_scope:None,extended:false,stream_quality:None,stream_decoded:None,resume_offset:None, audio_volume:None, network_bps:None, rtt_ms:None, loss_pct:None, route_type:None });
         let (mut pass, mut failure) = (false, None);
         stage(&shared, Stage::Stopping, None);
         assert!(locked(&shared).active);
@@ -1287,7 +1320,7 @@ mod tests {
     }
     #[test]
     fn status_requires_valid_local_key_and_terminal_state() {
-        let shared = Mutex::new(Snapshot { stage: Stage::Starting, active: true, local_key: None, detail: None, profile: Profile::Diagnostic, input_released: false, device_id: None, peer_id: None, decoded_fps: None, decoded_bps: None, transfer_done:None, transfer_total:None, transfer_verified:false, transfer_paused:false, checkpoint_saved:None, directory_entries:None, clipboard_sent:None, clipboard_received:None, catalog:Vec::new(), catalog_ready:false,catalog_selected:None,manage_review:None,manage_token:None,manage_submitted:false,manage_approved:false,manage_applied:None,power_review:None,power_approved:false,power_receipt:None,power_accepted:None,power_os_submitted:false,privacy_available:false,privacy_paused:false,privacy_pending:None,secondary_control:false,armed:false,armed_wait:300,saved_policy:false,service_running:false,service_limit:0,service_completed:0,service_expires_at:None,server_scope:None,extended:false,stream_quality:None,stream_decoded:None,resume_offset:None, audio_volume:None, network_bps:None, rtt_ms:None, loss_pct:None, route_type:None });
+        let shared = Mutex::new(Snapshot { stage: Stage::Starting, active: true, local_key: None, detail: None, profile: Profile::Diagnostic, input_released: false, device_id: None, peer_id: None, decoded_fps: None, decoded_bps: None, transfer_done:None, transfer_total:None, transfer_verified:false, transfer_paused:false, checkpoint_saved:None, directory_entries:None, clipboard_sent:None, clipboard_received:None, catalog:Vec::new(), catalog_ready:false,catalog_selected:None,manage_review:None,manage_token:None,manage_submitted:false,manage_approved:false,manage_applied:None,power_review:None,power_approved:false,power_receipt:None,power_accepted:None,power_os_submitted:false,privacy_available:false,privacy_paused:false,privacy_pending:None,secondary_control:false,armed:false,password_access:false,armed_wait:300,saved_policy:false,service_running:false,service_limit:0,service_completed:0,service_expires_at:None,server_scope:None,extended:false,stream_quality:None,stream_decoded:None,resume_offset:None, audio_volume:None, network_bps:None, rtt_ms:None, loss_pct:None, route_type:None });
         let (mut pass, mut fail) = (false, None);
         handle_output(&shared, Output::Stdout(format!("KEY {}", "ab".repeat(32))), &mut pass, &mut fail);
         assert_eq!(locked(&shared).stage, Stage::AwaitingApproval);

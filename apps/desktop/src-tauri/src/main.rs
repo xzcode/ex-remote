@@ -60,6 +60,7 @@ fn main() {
             capture::capture_preview,
             lan::lan_prepare,
             lan::routed_prepare,
+            lan::routed_password_prepare,
             lan::routed_confirm,
             lan::routed_status,
             lan::routed_identity_info,

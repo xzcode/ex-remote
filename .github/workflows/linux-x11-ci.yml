@@ -1,7 +1,7 @@
 name: Linux X11 development candidate
 on:
   push:
-    branches: [master]
+    branches: [master, 'codex/m15-password-access']
     paths:
       - 'apps/desktop/**'
       - 'crates/media/**'

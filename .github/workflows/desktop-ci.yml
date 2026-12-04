@@ -1,7 +1,7 @@
 name: Desktop checks
 on:
   push:
-    branches: [master]
+    branches: [master, 'codex/m15-password-access']
     paths: ['apps/desktop/**', 'crates/rendezvous-client/**', 'crates/rendezvous-protocol/**', 'crates/security/**', 'crates/signaling/**', 'scripts/ci/check_locales.py', '.github/workflows/desktop-ci.yml', '.github/preview-release.json']
   pull_request:
     paths: ['apps/desktop/**', 'crates/rendezvous-client/**', 'crates/rendezvous-protocol/**', 'crates/security/**', 'crates/signaling/**', 'scripts/ci/check_locales.py', '.github/workflows/desktop-ci.yml']
