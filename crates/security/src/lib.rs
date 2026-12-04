@@ -29,6 +29,19 @@ impl DeviceIdentity {
         self.0.sign(&controller_registration_bytes(server_identity,challenge)).to_bytes()
     }
 }
+fn password_registration_bytes(server_identity:&Fingerprint,challenge:&[u8;32],controller_only:bool)->Vec<u8>{
+    let mut b=b"EX Remote/password-registration/v1\0".to_vec();
+    b.extend_from_slice(server_identity);b.extend_from_slice(challenge);b.push(u8::from(controller_only));b
+}
+impl DeviceIdentity{
+    pub fn sign_password_registration(&self,server:&Fingerprint,challenge:&[u8;32],controller_only:bool)->[u8;64]{
+        self.0.sign(&password_registration_bytes(server,challenge,controller_only)).to_bytes()
+    }
+}
+pub fn verify_password_registration(public:&PublicKey,server:&Fingerprint,challenge:&[u8;32],controller_only:bool,signature:&[u8;64])->bool{
+    let Ok(key)=VerifyingKey::from_bytes(public)else{return false;};
+    key.verify_strict(&password_registration_bytes(server,challenge,controller_only),&Signature::from_bytes(signature)).is_ok()
+}
 pub fn valid_public_key(public:&PublicKey)->bool{VerifyingKey::from_bytes(public).is_ok_and(|k|!k.is_weak())}
 pub fn fingerprint(public: &PublicKey) -> Fingerprint {
     Sha256::digest(public).into()

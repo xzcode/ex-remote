@@ -6,7 +6,7 @@ use remote_ex_signaling::decode_hex;
 use remote_ex_rendezvous::turn::IceIssuer;
 type Error=Box<dyn std::error::Error>;
 struct Settings{
-    address:SocketAddr,public:bool,allowed:Option<HashSet<String>>,
+    address:SocketAddr,public:bool,allowed:Option<HashSet<String>>,accountless:bool,
     tls:Option<(axum::Router,RustlsConfig,remote_ex_rendezvous::Telemetry)>,metrics:Option<PathBuf>,stun:bool,turn:bool,relay_count:usize,eligible_relay_count:usize,web_origin_configured:bool,web_origin_count:usize,
 }
 fn optional(name:&str)->Result<Option<String>,Error>{
@@ -65,7 +65,9 @@ async fn settings()->Result<Settings,Error>{
     if !local&&!public{return Err("Non-loopback bind requires explicit REMOTE_EX_PUBLIC_BIND=1".into());}
     if public&&address.port()==0{return Err("Public deployment requires a fixed nonzero port".into());}
     let allowed=optional("REMOTE_EX_ALLOWED_DEVICES_FILE")?.map(|p|allowlist(&p)).transpose()?;
-    if public&&allowed.is_none(){return Err("Public signaling requires a nonempty explicit device allowlist".into());}
+    let accountless=match optional("REMOTE_EX_ADMISSION")?.as_deref(){None|Some("enrolled")=>false,Some("accountless-password")=>true,_=>return Err("Invalid signaling admission mode".into())};
+    if accountless&&(!public||allowed.is_some()){return Err("Accountless password mode requires explicit public TLS opt-in and no allowlist".into());}
+    if public&&allowed.is_none()&&!accountless{return Err("Public signaling requires an explicit admission policy".into());}
     use remote_ex_rendezvous::web_origin::WebOrigin;
     let single=optional("REMOTE_EX_WEB_ORIGIN")?;
     let multiple=optional("REMOTE_EX_WEB_ORIGINS")?;
@@ -77,6 +79,7 @@ async fn settings()->Result<Settings,Error>{
     };
     let web_origin_count=web.as_ref().map_or(0,WebOrigin::count);
     let web_origin_configured=web_origin_count!=0;
+    if accountless&&web_origin_configured{return Err("Accountless password mode is native-only".into());}
     if web_origin_configured&&allowed.is_none(){return Err("Web origin requires explicit device enrollment".into());}
     let cert=optional("REMOTE_EX_TLS_CERT")?;let key=optional("REMOTE_EX_TLS_KEY")?;let identity=optional("REMOTE_EX_SERVER_ID")?;
     let stun=optional("REMOTE_EX_STUN_URL")?.is_some();
@@ -97,14 +100,14 @@ async fn settings()->Result<Settings,Error>{
             let pin=decode_hex::<32>(&identity)?;
             let issuer=IceIssuer::from_env().map_err(|_|"Invalid STUN/TURN configuration or unreadable secret file")?;
             relay_count=issuer.relay_count();eligible_relay_count=issuer.eligible_relay_count();
-            let (app,telemetry)=remote_ex_rendezvous::router_configured_with_web_telemetry(pin,Some(issuer),allowed.clone(),web)?;
+            let (app,telemetry)=if accountless{remote_ex_rendezvous::router_accountless(pin,Some(issuer))?}else{remote_ex_rendezvous::router_configured_with_web_telemetry(pin,Some(issuer),allowed.clone(),web)?};
             rustls::crypto::ring::default_provider().install_default().map_err(|_|"TLS provider already installed")?;
             let config=RustlsConfig::from_pem_file(cert,key).await.map_err(|_|"TLS certificate/private key cannot be loaded or matched")?;
             Some((app,config,telemetry))
         }
         _=>return Err("Set all of REMOTE_EX_TLS_CERT, REMOTE_EX_TLS_KEY, and REMOTE_EX_SERVER_ID or none for local-only plaintext development".into()),
     };
-    Ok(Settings{address,public,allowed,tls,metrics,stun,turn,relay_count,eligible_relay_count,web_origin_configured,web_origin_count})
+    Ok(Settings{address,public,allowed,accountless,tls,metrics,stun,turn,relay_count,eligible_relay_count,web_origin_configured,web_origin_count})
 }
 async fn shutdown_signal(){
     #[cfg(unix)]
@@ -127,7 +130,7 @@ async fn main()->Result<(),Error>{
     };
     let settings=settings().await?;
     if check{
-        println!("{}",serde_json::json!({"schema":1,"valid":true,"mode":if settings.tls.is_some(){"wss"}else{"loopback_ws"},"public_opt_in":settings.public,"enrollment_required":settings.allowed.is_some(),"enrolled_count":settings.allowed.as_ref().map_or(0,HashSet::len),"stun_configured":settings.stun,"turn_configured":settings.turn,"relay_count":settings.relay_count,"eligible_relay_count":settings.eligible_relay_count,"web_origin_configured":settings.web_origin_configured,"web_origin_count":settings.web_origin_count,"metrics_configured":settings.metrics.is_some(),"network_started":false}));
+        println!("{}",serde_json::json!({"schema":1,"valid":true,"mode":if settings.tls.is_some(){"wss"}else{"loopback_ws"},"public_opt_in":settings.public,"admission":if settings.accountless{"accountless-password"}else{"enrolled"},"enrollment_required":settings.allowed.is_some(),"enrolled_count":settings.allowed.as_ref().map_or(0,HashSet::len),"stun_configured":settings.stun,"turn_configured":settings.turn,"relay_count":settings.relay_count,"eligible_relay_count":settings.eligible_relay_count,"web_origin_configured":settings.web_origin_configured,"web_origin_count":settings.web_origin_count,"metrics_configured":settings.metrics.is_some(),"network_started":false}));
         return Ok(());
     }
     match settings.tls{
@@ -145,10 +148,11 @@ async fn main()->Result<(),Error>{
             listener.set_nonblocking(true)?;
             let handle=axum_server::Handle::new();let shutdown=handle.clone();
             tokio::spawn(async move{shutdown_signal().await;shutdown.graceful_shutdown(Some(Duration::from_secs(5)));});
-            if settings.public{println!("EX Remote enrolled WSS signaling: {}",listener.local_addr()?);}
+            if settings.accountless{println!("EX Remote native password WSS signaling: {}",listener.local_addr()?);}
+            else if settings.public{println!("EX Remote enrolled WSS signaling: {}",listener.local_addr()?);}
             else{println!("EX Remote loopback WSS development signaling: {}",listener.local_addr()?);}
             let metrics=start_metrics(settings.metrics,telemetry)?;
-            let result=axum_server::from_tcp_rustls(listener,config)?.handle(handle).serve(app.into_make_service()).await;
+            let result=axum_server::from_tcp_rustls(listener,config)?.handle(handle).serve(app.into_make_service_with_connect_info::<SocketAddr>()).await;
             if let Some(task)=metrics{task.abort();}
             result?;
         },

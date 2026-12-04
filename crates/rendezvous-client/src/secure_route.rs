@@ -9,6 +9,9 @@ use remote_ex_signaling::hex;
 use snow::{Builder,TransportState};
 use std::time::Duration;
 use zeroize::Zeroizing;
+use hmac::{Hmac,Mac};
+use sha2::Sha256;
+use remote_ex_password_auth::{AuthContext,HostPassword,ControllerPending};
 const PATTERN:&str=remote_ex_security::profiles::NOISE_PATTERN;
 const MAX_CLEAR:usize=remote_ex_security::profiles::MAX_SEALED_CLEAR;
 fn fail<T>(r:std::result::Result<T,snow::Error>)->Result<T>{
@@ -39,7 +42,14 @@ async fn hs_recv(conn:&mut Connection,session:&str,expected:u8)->Result<Vec<u8>>
         _=>Err("Unexpected handshake record".into()),
     }
 }
-pub struct RouteCipher{state:TransportState,session:String,failed:bool}
+struct PasswordBinding{key:Zeroizing<[u8;32]>,role:Role,send:u64,recv:u64}
+impl PasswordBinding{
+    fn mac(&self,role:Role,n:u64,payload:&[u8])->Result<Hmac<Sha256>>{
+        let mut m=Hmac::<Sha256>::new_from_slice(self.key.as_ref()).map_err(|_|"Password route binding failed")?;
+        m.update(b"EX Remote/password-media-record/v1\0");m.update(&[role as u8]);m.update(&n.to_be_bytes());m.update(payload);Ok(m)
+    }
+}
+pub struct RouteCipher{state:TransportState,session:String,failed:bool,hash:[u8;32],password:Option<PasswordBinding>}
 impl RouteCipher{
     pub async fn establish(conn:&mut Connection,binding:&RouteBinding,id:&DeviceIdentity,role:Role)->Result<Self>{
         let session=hex(&binding.session);
@@ -63,7 +73,7 @@ impl RouteCipher{
         if !hs.is_handshake_finished(){return Err("Noise handshake incomplete".into());}
         let hash:[u8;32]=hs.get_handshake_hash().try_into().map_err(|_|"Invalid handshake hash")?;
         let signature=binding.sign(id,role,&hash).map_err(|_|"Cannot sign route binding")?;
-        let mut channel=Self{state:fail(hs.into_transport_mode())?,session,failed:false};
+        let mut channel=Self{state:fail(hs.into_transport_mode())?,session,failed:false,hash,password:None};
         // Authentication records contain only the domain-bound signature,
         // not any SDP or candidate data. Both peers send then verify.
         channel.seal(conn,&signature).await?;
@@ -72,6 +82,41 @@ impl RouteCipher{
         let other=if role==Role::Controller{Role::Host}else{Role::Controller};
         binding.verify(other,&hash,peer_sig).map_err(|_|"Peer route signature mismatch")?;
         Ok(channel)
+    }
+    pub async fn establish_password_host(conn:&mut Connection,binding:&RouteBinding,id:&DeviceIdentity,server:[u8;32],password:&HostPassword)->Result<Self>{
+        let mut channel=Self::establish(conn,binding,id,Role::Host).await?;
+        let context=||AuthContext::new(server,remote_ex_security::fingerprint(&binding.host),binding,channel.hash);
+        let ctx=context()?;
+        let request=channel.open(conn).await?;
+        let (pending,response)=password.respond(ctx,request.strip_prefix(b"PW1").ok_or("Expected password request")?)?;
+        channel.password_send(conn,b"PW2",&response).await?;
+        let finalization=channel.open(conn).await?;
+        let (proof,tag)=pending.finish(finalization.strip_prefix(b"PW3").ok_or("Expected password finalization")?)?;
+        channel.password_send(conn,b"PW4",&tag).await?;
+        let ctx=AuthContext::new(server,remote_ex_security::fingerprint(&binding.host),binding,channel.hash)?;
+        channel.password=Some(PasswordBinding{key:proof.into_route_key(&ctx)?,role:Role::Host,send:0,recv:0});
+        conn.password_ready(&channel.session).await?;
+        Ok(channel)
+    }
+    pub async fn establish_password_controller(conn:&mut Connection,binding:&RouteBinding,id:&DeviceIdentity,server:[u8;32],password:&[u8])->Result<Self>{
+        let mut channel=Self::establish(conn,binding,id,Role::Controller).await?;
+        let ctx=AuthContext::new(server,remote_ex_security::fingerprint(&binding.host),binding,channel.hash)?;
+        let (pending,request)=ControllerPending::start(ctx,password)?;
+        channel.password_send(conn,b"PW1",&request).await?;
+        let response=channel.open(conn).await?;
+        let (waiting,finalization)=pending.finish(response.strip_prefix(b"PW2").ok_or("Expected password response")?)?;
+        channel.password_send(conn,b"PW3",&finalization).await?;
+        let tag=channel.open(conn).await?;
+        let proof=waiting.verify(tag.strip_prefix(b"PW4").ok_or("Expected host password confirmation")?)?;
+        let ctx=AuthContext::new(server,remote_ex_security::fingerprint(&binding.host),binding,channel.hash)?;
+        channel.password=Some(PasswordBinding{key:proof.into_route_key(&ctx)?,role:Role::Controller,send:0,recv:0});
+        conn.password_ready(&channel.session).await?;
+        Ok(channel)
+    }
+    async fn password_send(&mut self,conn:&mut Connection,kind:&[u8;3],data:&[u8])->Result<()>{
+        if data.is_empty()||data.len()>1024{return Err("Invalid password authentication record".into());}
+        let mut msg=Zeroizing::new(Vec::with_capacity(3+data.len()));msg.extend_from_slice(kind);msg.extend_from_slice(data);
+        self.seal(conn,&msg).await
     }
     async fn seal(&mut self,conn:&mut Connection,data:&[u8])->Result<()>{
         if self.failed||data.is_empty()||data.len()>MAX_CLEAR{return Err("Encrypted route unavailable or oversized record".into());}
@@ -99,6 +144,13 @@ impl RouteCipher{
         if matches!(payload,Signal::NoiseHandshake{..}|Signal::Sealed{..}){return Err("Nested encryption record refused".into());}
         payload.validate().map_err(str::to_owned)?;
         let clear=Zeroizing::new(serde_json::to_vec(&payload).map_err(|_|"Invalid inner signal")?);
+        let mut clear=clear;
+        if let Some(binding)=self.password.as_mut(){
+            if clear.len()+32>MAX_CLEAR{return Err("Password-bound record too large".into());}
+            let tag=binding.mac(binding.role,binding.send,&clear)?.finalize().into_bytes();
+            binding.send=binding.send.checked_add(1).ok_or("Password record limit")?;
+            clear.extend_from_slice(&tag);
+        }
         self.seal(conn,&clear).await
     }
     pub async fn receive(&mut self,conn:&mut Connection)->Result<Signal>{
@@ -106,8 +158,15 @@ impl RouteCipher{
     }
     /// Bounded wait for a fresh local OS source picker, never indefinite.
     pub async fn receive_limit(&mut self,conn:&mut Connection,limit:Duration)->Result<Signal>{
-        let clear=self.open_limit(conn,limit.min(Duration::from_secs(45))).await?;
+        let mut clear=self.open_limit(conn,limit.min(Duration::from_secs(45))).await?;
         let result=(||{
+            if let Some(binding)=self.password.as_mut(){
+                if clear.len()<=32{return Err("Password-bound record missing".into());}
+                let n=clear.len()-32;let (payload,tag)=clear.split_at(n);
+                let other=if binding.role==Role::Host{Role::Controller}else{Role::Host};
+                binding.mac(other,binding.recv,payload)?.verify_slice(tag).map_err(|_|"Password-bound media record mismatch")?;
+                binding.recv=binding.recv.checked_add(1).ok_or("Password record limit")?;clear.truncate(n);
+            }
             let payload:Signal=serde_json::from_slice(&clear).map_err(|_|"Invalid inner signal")?;
             if matches!(payload,Signal::NoiseHandshake{..}|Signal::Sealed{..}){return Err("Nested encryption record refused".into());}
             payload.validate().map_err(str::to_owned)?;Ok(payload)

@@ -37,12 +37,15 @@ struct Session {
     ice_issued: [bool;2],
     lease_requested:[bool;2],
     extended:bool,
+    password_ready:[bool;2],
 }
 #[derive(Default)]
 pub struct Hub {
     devices: HashMap<u64, Device>,
     sessions: HashMap<String, Session>,
     issuer: Option<crate::turn::IceIssuer>,
+    accountless:bool,
+    target_attempts:HashMap<String,std::collections::VecDeque<Instant>>,
 }
 fn error(code: &str) -> Server { Server::Error { code: code.into() } }
 
@@ -57,6 +60,15 @@ impl Hub {
             "pending_routes":pending,"approved_routes":self.sessions.len()-pending})
     }
     pub fn with_issuer(issuer:crate::turn::IceIssuer)->Self{Self{issuer:Some(issuer),..Self::default()}}
+    pub fn accountless(mut self)->Self{self.accountless=true;self}
+    fn charge_target(&mut self,target:&str,now:Instant)->bool{
+        let window=Duration::from_secs(60);
+        self.target_attempts.retain(|_,attempts|{attempts.retain(|at|now.saturating_duration_since(*at)<window);!attempts.is_empty()});
+        if self.target_attempts.len()>=4096&&!self.target_attempts.contains_key(target){return false;}
+        let attempts=self.target_attempts.entry(target.into()).or_default();
+        if attempts.len()>=5{return false;}
+        attempts.push_back(now);true
+    }
     #[cfg(test)]
     pub fn register(&mut self,id:String,connection:u64,key:PublicKey,tx:mpsc::Sender<Server>)->bool{
         self.register_scoped(id,connection,key,tx,false)
@@ -111,7 +123,18 @@ impl Hub {
                     crate::protocol::DeviceStatus{device_id,online,busy}
                 }).collect()})
             },
-            Client::Register { .. }|Client::RegisterController{..} => Some(error("already_registered")),
+            Client::Register { .. }|Client::RegisterController{..}|Client::RegisterPassword{..} => Some(error("already_registered")),
+            Client::ResolveDevice{code}=>{
+                if !self.accountless||!self.devices[&connection].controller_only{return Some(error("request_unavailable"));}
+                let d=self.devices.get_mut(&connection).expect("registered");
+                if d.last_lookup.is_some_and(|last|now.saturating_duration_since(last)<Duration::from_secs(2)){return Some(error("lookup_limited"));}
+                d.last_lookup=Some(now);
+                let mut found=self.devices.values().filter(|d|!d.controller_only&&d.id.starts_with(&code));
+                let Some(peer)=found.next()else{return Some(error("request_unavailable"));};
+                if found.next().is_some(){return Some(error("request_unavailable"));}
+                Some(Server::ResolvedDevice{code,device_id:peer.id.clone(),public_key:hex(&peer.key)})
+            },
+            Client::PasswordReady{session}=>self.password_ready(connection,&session),
             Client::Request { target, requested, controller_nonce } =>
                 Some(self.request(connection, target, requested, controller_nonce, now)),
             Client::Decision { session, grant, host_nonce } =>
@@ -138,8 +161,10 @@ impl Hub {
         if target == d.id || d.session.is_some() || !grant_valid(requested) {
             return error("request_unavailable");
         }
+        if self.accountless&&!d.controller_only{return error("request_unavailable");}
         let key=d.key;let id=d.id.clone();
         let Some(host)=self.devices.iter().find(|(_,d)|d.id==target&&!d.controller_only&&d.session.is_none()).map(|(&conn,_)|conn)else{return error("request_unavailable");};
+        if self.accountless&&!self.charge_target(&target,now){return error("request_limited");}
         let mut session = hex(&new_session_id());
         while self.sessions.contains_key(&session) { session = hex(&new_session_id()); }
         if !self.deliver(host, Server::Incoming {
@@ -152,7 +177,7 @@ impl Hub {
         self.devices.get_mut(&host).unwrap().session=Some(session.clone());
         self.sessions.insert(session.clone(), Session {
             controller:connection,host,requested,controller_nonce,grant:None,
-            deadline: now + PENDING_TTL, offer: false, answer: false, proofs: [false;2], ice_count: [0;2], noise_step:0, sealed_count:[0;2], ice_issued:[false;2],lease_requested:[false;2],extended:false,
+            deadline: now + PENDING_TTL, offer: false, answer: false, proofs: [false;2], ice_count: [0;2], noise_step:0, sealed_count:[0;2], ice_issued:[false;2],lease_requested:[false;2],extended:false,password_ready:[false;2],
         });
         Server::Requested { session, target }
     }
@@ -176,10 +201,29 @@ impl Hub {
         if grant.is_none() { self.finish(session, "declined"); }
         None
     }
+    fn password_ready(&mut self,connection:u64,session:&str)->Option<Server>{
+        if !self.accountless{return Some(error("password_mode_unavailable"));}
+        let Some(s)=self.sessions.get_mut(session)else{return Some(error("session_unavailable"));};
+        let role=if s.controller==connection{0}else if s.host==connection{1}else{return Some(error("session_unavailable"));};
+        // The relay cannot inspect PAKE ciphertext or attest password validity.
+        // Honest endpoints send Ready only after local PAKE + key confirmation.
+        if s.grant.is_none()||s.noise_step!=2||s.sealed_count.iter().any(|&n|n<3)||s.password_ready[role]{
+            return Some(error("password_auth_incomplete"));
+        }
+        s.password_ready[role]=true;
+        if !s.password_ready.iter().all(|&v|v){return None;}
+        let peers=[s.controller,s.host];
+        for peer in peers{
+            if !self.deliver(peer,Server::PasswordReady{session:session.into()}){
+                self.finish(session,"peer_unavailable");return Some(error("session_unavailable"));
+            }
+        }
+        None
+    }
     fn extend_lease(&mut self,connection:u64,session:&str,now:Instant)->Option<Server>{
         let Some(s)=self.sessions.get_mut(session)else{return Some(error("session_unavailable"));};
         let role=if s.controller==connection{0}else if s.host==connection{1}else{return Some(error("session_unavailable"));};
-        if s.grant.is_none()||s.noise_step!=2||s.sealed_count.iter().any(|&n|n==0)||s.ice_issued.iter().any(|&v|v)||s.lease_requested[role]||s.extended{return Some(error("lease_unavailable"));}
+        if s.grant.is_none()||self.accountless&&!s.password_ready.iter().all(|&v|v)||s.noise_step!=2||s.sealed_count.iter().any(|&n|n==0)||s.ice_issued.iter().any(|&v|v)||s.lease_requested[role]||s.extended{return Some(error("lease_unavailable"));}
         s.lease_requested[role]=true;
         if !s.lease_requested.iter().all(|v|*v){return None;}
         s.extended=true;
@@ -195,7 +239,7 @@ impl Hub {
     fn ice_config(&mut self,connection:u64,session:&str)->Server{
         let Some(s)=self.sessions.get_mut(session)else{return error("session_unavailable");};
         let role=if s.controller==connection{0}else if s.host==connection{1}else{return error("session_unavailable");};
-        if s.grant.is_none()||s.noise_step!=2||s.sealed_count.iter().any(|&n|n==0)||s.ice_issued[role]||s.lease_requested.iter().any(|&v|v)&&!s.extended{return error("ice_config_unavailable");}
+        if s.grant.is_none()||self.accountless&&!s.password_ready.iter().all(|&v|v)||s.noise_step!=2||s.sealed_count.iter().any(|&n|n==0)||s.ice_issued[role]||s.lease_requested.iter().any(|&v|v)&&!s.extended{return error("ice_config_unavailable");}
         let config=match &self.issuer{Some(issuer)=>match issuer.issue_for_route(&self.devices[&connection].id,session,s.extended){Ok(c)=>c,Err(_)=>return error("ice_config_unavailable")},None=>crate::protocol::IceConfig::default()};
         s.ice_issued[role]=true;Server::IceConfig{session:session.into(),config}
     }
@@ -211,7 +255,7 @@ impl Hub {
             Signal::NoiseHandshake { step:1,.. } if role==0 && s.noise_step==0 && !s.offer => {s.noise_step=1;true}
             Signal::NoiseHandshake { step:2,.. } if role==1 && s.noise_step==1 => {s.noise_step=2;true}
             Signal::Sealed { .. } if s.noise_step==2 && s.sealed_count[role]<24 => {s.sealed_count[role]+=1;true}
-            _ if s.noise_step!=0 => false,
+            _ if self.accountless||s.noise_step!=0 => false,
             Signal::Offer { .. } if role == 1 && !s.offer => { s.offer = true; true }
             Signal::Answer { .. } if role == 0 && s.offer && !s.answer => { s.answer = true; true }
             Signal::Proof { .. } if s.answer && !s.proofs[role] => { s.proofs[role] = true; true }

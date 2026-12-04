@@ -22,6 +22,9 @@ pub struct ServerFrame { pub version: u16, pub message: Server }
 pub enum Client {
     Register { public_key: String, signature: String },
     RegisterController { public_key:String, signature:String },
+    RegisterPassword { public_key:String, signature:String, controller_only:bool },
+    ResolveDevice { code:String },
+    PasswordReady { session:String },
     Ping,
     Lookup { targets:Vec<String> },
     Request { target: String, requested: u8, controller_nonce: String },
@@ -57,6 +60,8 @@ pub struct IceItem { pub mline: u32, pub candidate: String }
 pub enum Server {
     Challenge { server: String, nonce: String },
     Registered { device_id: String },
+    ResolvedDevice { code:String, device_id:String, public_key:String },
+    PasswordReady { session:String },
     Pong,
     Presence { items:Vec<DeviceStatus> },
     Requested { session: String, target: String },
@@ -78,6 +83,9 @@ fn targets_valid<'a>(mut ids:impl Iterator<Item=&'a str>)->bool{
 pub fn grant_valid(flags: u8) -> bool {
     flags & VIEW != 0 && flags & !(VIEW | INPUT) == 0
 }
+/// A human-shareable 80-bit prefix. Resolution must refuse ambiguous
+/// prefixes and clients must verify the full fingerprint of the result.
+pub fn device_code_valid(code:&str)->bool{canonical::<10>(code)}
 fn canonical<const N: usize>(s: &str) -> bool {
     s.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
         && decode_hex::<N>(s).is_ok_and(|bytes| bytes.iter().any(|&b| b != 0))
@@ -85,9 +93,11 @@ fn canonical<const N: usize>(s: &str) -> bool {
 impl Client {
     pub fn validate(&self) -> Result<(), &'static str> {
         match self {
-            Self::Register { public_key, signature } | Self::RegisterController{public_key,signature} if canonical::<32>(public_key)
+            Self::Register { public_key, signature } | Self::RegisterController{public_key,signature} | Self::RegisterPassword{public_key,signature,..} if canonical::<32>(public_key)
                 && decode_hex::<64>(signature).is_ok() => Ok(()),
             Self::Ping => Ok(()),
+            Self::ResolveDevice{code} if device_code_valid(code)=>Ok(()),
+            Self::PasswordReady{session} if canonical::<16>(session)=>Ok(()),
             Self::Lookup{targets} if targets_valid(targets.iter().map(String::as_str))=>Ok(()),
             Self::Request { target, requested, controller_nonce } if canonical::<32>(target)
                 && canonical::<32>(controller_nonce) && grant_valid(*requested) => Ok(()),
@@ -134,6 +144,8 @@ impl Server {
             Self::Challenge { server, nonce } if canonical::<32>(server) && canonical::<32>(nonce) => Ok(()),
             Self::Registered { device_id } if canonical::<32>(device_id) => Ok(()),
             Self::Pong => Ok(()),
+            Self::ResolvedDevice{code,device_id,public_key} if device_code_valid(code)&&canonical::<32>(device_id)&&canonical::<32>(public_key)&&device_id.starts_with(code)=>Ok(()),
+            Self::PasswordReady{session} if canonical::<16>(session)=>Ok(()),
             Self::Presence{items} if targets_valid(items.iter().map(|d|d.device_id.as_str()))&&items.iter().all(|d|d.online||!d.busy)=>Ok(()),
             Self::Requested { session, target } if canonical::<16>(session) && canonical::<32>(target) => Ok(()),
             Self::Incoming { session, controller, controller_key, requested, controller_nonce }

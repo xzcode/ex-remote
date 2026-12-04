@@ -20,6 +20,9 @@ url = "2"
 rustls-pemfile = "2"
 snow = "0.10"
 zeroize = "1"
+remote-ex-password-auth = { path = "../password-auth" }
+hmac = "0.12"
+sha2.workspace = true
 
 [features]
 default = []

@@ -74,7 +74,7 @@ impl Connection {
     /// Explicit CA trust configuration (e.g. a private organization's CA).
     /// Hostname, validity, chain and signature verification remain enabled.
     pub async fn register_with_roots(endpoint:Endpoint,identity:&DeviceIdentity,roots:rustls::RootCertStore)->Result<Self>{
-        Self::register_scoped(endpoint,identity,roots,false).await
+        Self::register_scoped(endpoint,identity,roots,false,false).await
     }
     pub async fn register_controller(endpoint:Endpoint,identity:&DeviceIdentity)->Result<Self>{
         let roots=rustls::RootCertStore::from_iter(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
@@ -82,13 +82,34 @@ impl Connection {
     }
     pub async fn register_controller_with_roots(endpoint:Endpoint,identity:&DeviceIdentity,roots:rustls::RootCertStore)->Result<Self>{
         if endpoint.url.scheme()!="wss"||endpoint.expected.is_none(){return Err("Shared controller registration requires verified WSS".into());}
-        Self::register_scoped(endpoint,identity,roots,true).await
+        Self::register_scoped(endpoint,identity,roots,true,false).await
     }
-    async fn register_scoped(endpoint:Endpoint,identity:&DeviceIdentity,roots:rustls::RootCertStore,controller_only:bool)->Result<Self>{
+    pub async fn register_password(endpoint:Endpoint,identity:&DeviceIdentity,roots:rustls::RootCertStore,controller_only:bool)->Result<Self>{
+        if endpoint.url.scheme()!="wss"||endpoint.expected.is_none(){return Err("Password registration requires pinned WSS".into());}
+        Self::register_scoped(endpoint,identity,roots,controller_only,true).await
+    }
+    pub async fn resolve_password_device(&mut self,code:&str)->Result<[u8;32]>{
+        if !remote_ex_rendezvous_protocol::device_code_valid(code){return Err("Invalid device code".into());}
+        self.send(Client::ResolveDevice{code:code.into()}).await?;
+        let Server::ResolvedDevice{code:returned,device_id,public_key}=self.receive(IO_LIMIT).await? else{return Err("Device unavailable".into());};
+        let key=decode_hex::<32>(&public_key).map_err(|_|"Invalid device identity")?;
+        if returned!=code||!device_id.starts_with(code)||device_id!=hex(&remote_ex_security::fingerprint(&key))||!remote_ex_security::valid_public_key(&key)||device_id==self.device_id{
+            return Err("Device identity mismatch".into());
+        }
+        Ok(key)
+    }
+    pub(crate) async fn password_ready(&mut self,session:&str)->Result<()>{
+        self.send(Client::PasswordReady{session:session.into()}).await?;
+        match self.receive(Duration::from_secs(15)).await?{
+            Server::PasswordReady{session:id} if id==session=>Ok(()),
+            _=>Err("Password route not ready".into()),
+        }
+    }
+    async fn register_scoped(endpoint:Endpoint,identity:&DeviceIdentity,roots:rustls::RootCertStore,controller_only:bool,password_mode:bool)->Result<Self>{
         let(mut conn,server,nonce)=Self::open_challenge(endpoint,roots).await?;
         conn.device_id=hex(&identity.fingerprint());
         let public_key=hex(&identity.public_key());
-        let registration=if controller_only{Client::RegisterController{public_key,signature:hex(&identity.sign_controller_registration(&server,&nonce))}}
+        let registration=if password_mode{Client::RegisterPassword{public_key,signature:hex(&identity.sign_password_registration(&server,&nonce,controller_only)),controller_only}}else if controller_only{Client::RegisterController{public_key,signature:hex(&identity.sign_controller_registration(&server,&nonce))}}
             else{Client::Register{public_key,signature:hex(&identity.sign_registration(&server,&nonce))}};
         conn.send_inner(registration).await?;
         match conn.receive(IO_LIMIT).await?{
@@ -159,7 +180,7 @@ impl Connection {
         Ok(())
     }
     pub async fn send(&mut self,message:Client)->Result<()>{
-        if matches!(message,Client::Register{..}|Client::RegisterController{..}){return Err("Already registered".into());}
+        if matches!(message,Client::Register{..}|Client::RegisterController{..}|Client::RegisterPassword{..}){return Err("Already registered".into());}
         self.send_inner(message).await
     }
     pub async fn receive(&mut self,limit:Duration)->Result<Server>{

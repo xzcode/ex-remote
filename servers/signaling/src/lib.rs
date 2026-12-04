@@ -10,7 +10,8 @@ mod relay_pool;
 pub mod web_origin;
 
 use axum::{
-    extract::{State, ws::{Message, WebSocket, WebSocketUpgrade}},
+    extract::{State, ConnectInfo, ws::{Message, WebSocket, WebSocketUpgrade}},
+    Extension,
     http::{HeaderMap,StatusCode},
     response::{IntoResponse, Response},
     routing::get,
@@ -20,10 +21,11 @@ use futures_util::{SinkExt, StreamExt};
 use hub::Hub;
 use protocol::{Client, ClientFrame, Server, ServerFrame, VERSION};
 use rand_core::{OsRng, RngCore};
-use remote_ex_security::{DeviceIdentity, fingerprint, verify_registration, verify_controller_registration};
+use remote_ex_security::{DeviceIdentity, fingerprint, verify_registration, verify_controller_registration, verify_password_registration};
 use remote_ex_signaling::{decode_hex, hex};
 use std::{
-    collections::HashSet,
+    collections::{HashSet,HashMap,VecDeque},
+    net::{IpAddr,SocketAddr},
     sync::{Arc, Mutex, atomic::{AtomicU64, Ordering}},
     time::{Duration, Instant},
 };
@@ -43,8 +45,26 @@ struct App {
     next_connection: Arc<AtomicU64>,
     allowed_devices: Option<Arc<HashSet<String>>>,
     web_origin: Option<web_origin::WebOrigin>,
+    accountless:bool,
+    source_limits:Arc<Mutex<HashMap<IpAddr,SourceLimit>>>,
 }
 
+// Rate limits are keyed by the socket peer, never X-Forwarded-For.
+// Retain recent attempts across disconnects. Refuse excess distinct sources.
+#[derive(Default)]
+struct SourceLimit{recent:VecDeque<Instant>,active:usize}
+struct SourcePermit{map:Arc<Mutex<HashMap<IpAddr,SourceLimit>>>,ip:IpAddr}
+impl Drop for SourcePermit{
+    fn drop(&mut self){let mut m=self.map.lock().unwrap_or_else(|e|e.into_inner());if let Some(s)=m.get_mut(&self.ip){s.active=s.active.saturating_sub(1);}}
+}
+fn charge_source(app:&App,ip:IpAddr,now:Instant)->Option<SourcePermit>{
+    let mut m=app.source_limits.lock().unwrap_or_else(|e|e.into_inner());
+    m.retain(|_,s|{s.recent.retain(|at|now.saturating_duration_since(*at)<Duration::from_secs(60));s.active>0||!s.recent.is_empty()});
+    if m.len()>=4096&&!m.contains_key(&ip){return None;}
+    let s=m.entry(ip).or_default();if s.active>=16||s.recent.len()>=30{return None;}
+    s.active+=1;s.recent.push_back(now);
+    Some(SourcePermit{map:app.source_limits.clone(),ip})
+}
 /// Private local telemetry handle, deliberately never mounted on WSS.
 #[derive(Clone)]
 pub struct Telemetry { hub: Arc<Mutex<Hub>>, slots: Arc<Semaphore> }
@@ -89,16 +109,25 @@ pub fn router_configured_with_web(server_id:[u8;32],issuer:Option<turn::IceIssue
     Ok(router_configured_with_web_telemetry(server_id,issuer,allowed,web_origin)?.0)
 }
 pub fn router_configured_with_web_telemetry(server_id:[u8;32],issuer:Option<turn::IceIssuer>,allowed:Option<HashSet<String>>,web_origin:Option<web_origin::WebOrigin>)->Result<(Router,Telemetry),&'static str>{
+    router_with_admission(server_id,issuer,allowed,web_origin,false)
+}
+/// Separate native password admission. The caller must use verified TLS and
+/// direct socket ConnectInfo; no browser or legacy registration downgrade.
+pub fn router_accountless(server_id:[u8;32],issuer:Option<turn::IceIssuer>)->Result<(Router,Telemetry),&'static str>{
+    router_with_admission(server_id,issuer,None,None,true)
+}
+fn router_with_admission(server_id:[u8;32],issuer:Option<turn::IceIssuer>,allowed:Option<HashSet<String>>,web_origin:Option<web_origin::WebOrigin>,accountless:bool)->Result<(Router,Telemetry),&'static str>{
     if web_origin.is_some()&&allowed.is_none(){return Err("Web origin requires explicit device enrollment");}
     if allowed.as_ref().is_some_and(|ids|ids.is_empty()||ids.len()>4096||ids.iter().any(|id|!valid_device_id(id))){return Err("invalid device allowlist");}
     if server_id == [0;32] { return Err("invalid server identity"); }
     let hub=match issuer{Some(issuer)=>Hub::with_issuer(issuer),None=>Hub::default()};
+    let hub=if accountless{hub.accountless()}else{hub};
     let state = App {
         server_id,
         hub: Arc::new(Mutex::new(hub)),
         slots: Arc::new(Semaphore::new(MAX_CONNECTIONS)),
         next_connection: Arc::new(AtomicU64::new(1)),
-        allowed_devices:allowed.map(Arc::new),web_origin,
+        allowed_devices:allowed.map(Arc::new),web_origin,accountless,source_limits:Arc::new(Mutex::new(HashMap::new())),
     };
     let telemetry=Telemetry{hub:state.hub.clone(),slots:state.slots.clone()};
     Ok((Router::new()
@@ -111,16 +140,21 @@ pub fn valid_device_id(id:&str)->bool{
     id.len()==64&&id.bytes().all(|b|b.is_ascii_digit()||(b'a'..=b'f').contains(&b))&&decode_hex::<32>(id).is_ok_and(|key|key!=[0;32])
 }
 
-async fn upgrade(State(app): State<App>, headers:HeaderMap, ws: WebSocketUpgrade) -> Response {
+async fn upgrade(State(app): State<App>, peer:Option<Extension<ConnectInfo<SocketAddr>>>, headers:HeaderMap, ws: WebSocketUpgrade) -> Response {
     if !web_origin::allowed(&headers,app.web_origin.as_ref()){return StatusCode::FORBIDDEN.into_response();}
     let Ok(permit) = app.slots.clone().try_acquire_owned() else {
         return StatusCode::SERVICE_UNAVAILABLE.into_response();
     };
+    let source_permit=if app.accountless{
+        let Some(Extension(ConnectInfo(addr)))=peer else{return StatusCode::SERVICE_UNAVAILABLE.into_response();};
+        let Some(p)=charge_source(&app,addr.ip(),Instant::now()) else{return StatusCode::TOO_MANY_REQUESTS.into_response();};Some(p)
+    }else{None};
     ws.max_message_size(MAX_MESSAGE)
         .max_frame_size(MAX_MESSAGE)
         .max_write_buffer_size(2 * MAX_MESSAGE)
         .on_upgrade(move |socket| async move {
             let _permit = permit;
+            let _source_permit=source_permit;
             serve(socket, app).await;
         })
 }
@@ -165,12 +199,13 @@ async fn serve(socket: WebSocket, app: App) {
         Err(())
     }).await;
     let (public_key,signature,controller_only)=match proof{
-        Ok(Ok(Client::Register{public_key,signature}))=>(public_key,signature,false),
-        Ok(Ok(Client::RegisterController{public_key,signature}))=>(public_key,signature,true),
+        Ok(Ok(Client::Register{public_key,signature})) if !app.accountless=>(public_key,signature,false),
+        Ok(Ok(Client::RegisterController{public_key,signature})) if !app.accountless=>(public_key,signature,true),
+        Ok(Ok(Client::RegisterPassword{public_key,signature,controller_only})) if app.accountless=>(public_key,signature,controller_only),
         _=>return,
     };
     let (Ok(key), Ok(sig)) = (decode_hex::<32>(&public_key), decode_hex::<64>(&signature)) else { return; };
-    let verified=if controller_only{verify_controller_registration(&key,&app.server_id,&challenge,&sig)}
+    let verified=if app.accountless{verify_password_registration(&key,&app.server_id,&challenge,controller_only,&sig)}else if controller_only{verify_controller_registration(&key,&app.server_id,&challenge,&sig)}
         else{verify_registration(&key,&app.server_id,&challenge,&sig)};
     if !verified{return;}
     let id = hex(&fingerprint(&key));
@@ -205,7 +240,7 @@ async fn serve(socket: WebSocket, app: App) {
                             count += 1;
                             if count > 40 { break; }
                             let Ok(message) = parse(text.as_str()) else { break; };
-                            if matches!(message, Client::Register { .. }|Client::RegisterController{..}) { break; }
+                            if matches!(message, Client::Register { .. }|Client::RegisterController{..}|Client::RegisterPassword{..}) { break; }
                             let reply = app.hub.lock().unwrap_or_else(|e| e.into_inner())
                                 .handle(&id, connection, message, Instant::now());
                             if let Some(reply) = reply {
