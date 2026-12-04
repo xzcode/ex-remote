@@ -89,3 +89,7 @@ abuse controls pass. The presently deployed version remains M14 d61904a,
 with public TURN already validated and the public WSS profile staged.
 This source branch starts from the tested M14 branch; merge the newer brand
 changes deliberately, not by replacing master or existing release tags.
+
+## M15 native accountless transport candidate
+
+Source introduces explicit `REMOTE_EX_ADMISSION=accountless-password` (native WSS only, mutually exclusive with enrollment; legacy registration refused). New domain-separated signed password registration, actual socket-source admission budget (16 concurrent/30 starts per minute, bounded 4096 entries), exact online 80-bit fingerprint-prefix resolution with ambiguity refusal, and target budget (5 attempts per minute across controller reconnects). Both clients run OPAQUE within the existing signed Noise route, derive a fresh password-bound HMAC key for every subsequent encrypted signaling record, and confirm both endpoints before the server's ICE/lease gate. The server cannot attest PAKE correctness itself; two colluding clients could request relay credentials, so this is not yet a safe unmetered public relay service. No production opt-in before abuse/capacity review. Core password host/controller helpers use the ordinary signed SDP pairing owner only after password authentication. The new real localhost TLS fixture verifies success, wrong-password failure, legacy refusal, bound records, ICE and closure. This is not physical desktop capture or a public deployment.

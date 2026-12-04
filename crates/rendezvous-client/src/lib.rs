@@ -3,6 +3,7 @@
 //! and a separately configured application server ID. The only plaintext
 //! option is explicitly selected numeric IPv4 loopback development.
 pub mod secure_route;
+pub mod password_access;
 pub mod mobile_controller;
 pub mod mobile_media;
 pub mod tls_roots;

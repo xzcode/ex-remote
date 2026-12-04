@@ -67,3 +67,19 @@ fn offline_admin_cli_stages_verified_ids_without_starting_network(){
     assert_eq!(report(run(&["--allowlist-info",x]))["count"],1);
     let matrix=report(run(&["--protocol-info"]));assert_eq!(matrix["profiles"].as_array().unwrap().len(),28);assert_eq!(matrix["network_started"],false);
 }
+
+#[test]
+fn accountless_password_admission_is_explicit_tls_only_and_excludes_legacy_allowlist(){
+    let dir=tempfile::tempdir().unwrap();
+    let rcgen::CertifiedKey{cert,key_pair}=rcgen::generate_simple_self_signed(vec!["localhost".into()]).unwrap();
+    let cert_path=dir.path().join("cert.pem");let key_path=dir.path().join("key.pem");
+    std::fs::write(&cert_path,cert.pem()).unwrap();std::fs::write(&key_path,key_pair.serialize_pem()).unwrap();
+    let id="ab".repeat(32);
+    let vars=[("REMOTE_EX_SIGNAL_BIND","0.0.0.0:47822"),("REMOTE_EX_PUBLIC_BIND","1"),("REMOTE_EX_ADMISSION","accountless-password"),("REMOTE_EX_TLS_CERT",cert_path.to_str().unwrap()),("REMOTE_EX_TLS_KEY",key_path.to_str().unwrap()),("REMOTE_EX_SERVER_ID",id.as_str())];
+    let r=report(check(&vars));assert_eq!(r["admission"],"accountless-password");assert_eq!(r["enrollment_required"],false);
+    assert!(!check(&vars[..3]).status.success());
+    let allow=dir.path().join("allow");std::fs::write(&allow,"cd".repeat(32)).unwrap();
+    let mut mixed=vars.to_vec();mixed.push(("REMOTE_EX_ALLOWED_DEVICES_FILE",allow.to_str().unwrap()));
+    assert!(!check(&mixed).status.success());
+    let mut web=vars.to_vec();web.push(("REMOTE_EX_WEB_ORIGIN","https://example.invalid"));assert!(!check(&web).status.success());
+}
