@@ -94,7 +94,7 @@ try{
         ["de","Einstellungen",/Ansicht.*Hostfreigabe/i],
         ["fr","Paramètres",/lecture seule.*autorisation distincte/i],
         ["es","Configuración",/solo lectura.*autorización separada/i],
-        ["pt","Definições",/(?:só de leitura|somente leitura|apenas leitura).*autorização separada/i],
+        ["pt","Definições",/(?:só (?:de )?leitura|somente leitura|apenas leitura).*autorização separada/i],
         ["ja","設定",/閲覧専用.*個別承認/],
         ["ko","설정",/읽기 전용.*호스트.*승인/]
     ]){

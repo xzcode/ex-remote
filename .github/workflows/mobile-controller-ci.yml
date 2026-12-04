@@ -89,6 +89,7 @@ jobs:
       - name: Verify mobile gestures, ICE and asset configuration
         run: |
           (cd apps/web && npm run test:touch && npm run test:policy-input && npm run test:session-policy && npm run test:connection-book && npm run test:wasm-loader && node --check mobile.js && node --check capabilities.js)
+          bash -n scripts/ci/mobile-android-runtime.sh
           node scripts/test-mobile-stage.mjs
           python3 scripts/ci/test-native-mobile-locales.py
           python3 scripts/ci/check-brand.py
@@ -269,6 +270,7 @@ jobs:
           REMOTE_EX_ANDROID_EXPECTATION: ${{ matrix.expectation }}
           REMOTE_EX_ANDROID_ROUTE_FIXTURE: ${{ matrix.route_fixture && '1' || '0' }}
         run: |
+          bash -n scripts/ci/mobile-android-runtime.sh
           python3 scripts/ci/select-android-image.py --self-test
           python3 scripts/ci/android-storage-kib.py --self-test
           bash scripts/ci/mobile-android-runtime.sh

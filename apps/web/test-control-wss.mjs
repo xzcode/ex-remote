@@ -88,7 +88,7 @@ try{
     assert(await page.locator("#view-tools-toggle").isVisible());
     assert(await page.locator("#session-summary").isVisible());
     assert.equal(await page.locator("#session-input-state").getAttribute("data-mode"),"disabled");
-    assert.match(await page.locator("#session-remaining").textContent(),/^\d+ s$/);
+    assert.match(await page.locator("#session-remaining").textContent(),/^\d{2,}:[0-5]\d:[0-5]\d$/);
     await page.locator("#view-tools-toggle").click();
     assert(await page.locator("#view-tools").isHidden());
     assert(await page.locator("#session-summary").isVisible());

@@ -247,7 +247,13 @@ read_property() {
     done
     return "$rc"
 }
-actual_sdk="$(read_property ro.build.version.sdk '^[0-9]+
+actual_sdk="$(read_property ro.build.version.sdk '^[0-9]+$')"
+printf 'Android SDK: %s\n' "$actual_sdk"
+if [[ "$expectation" = native || "$expectation" = native32 ]]; then test "$actual_sdk" = "$api"; fi
+if [[ "$expectation" = native32 ]]; then test "$(read_property ro.product.cpu.abi '^x86$')" = x86; fi
+release="$(read_property ro.build.version.release '^[0-9][0-9.A-Za-z_-]*$')"
+printf 'Android release: %s\n' "$release"
+# Retry only idempotent preparation on this disposable emulator, not tests.
 prepare() {
     local label="$1"; shift
     local rc=1 output
