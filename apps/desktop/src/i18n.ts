@@ -1,4 +1,11 @@
 export const en = {
+  officialNode:"Server",
+  officialNodeDefault:"Official Tokyo node",
+  officialNodeCustom:"Custom server",
+  officialAdvanced:"Advanced server settings",
+  officialNodeNotice:"The official endpoint and certificate are built in. Enter the device code and password; availability is checked when connecting.",
+  officialUnsupported:"This profile requires a custom server or a supported native display session.",
+  officialQuickConnect:"Connect by device ID",
   passwordRepeat:"Keep accepting connections",
   passwordRepeatNotice:"While this local application is running and access is enabled, wait again after a clean session. Rejected attempts cool down; errors after authentication, local stop or desktop permission changes stop the service. Idle registration refreshes every 15 minutes.",
   passwordRepeatActive:"Repeated password access enabled",
@@ -270,6 +277,13 @@ export const en = {
 } as const;
 export type TextKey = keyof typeof en;
 export const zh: Record<TextKey, string> = {
+  officialNode:"服务器",
+  officialNodeDefault:"官方东京节点",
+  officialNodeCustom:"自建服务器",
+  officialAdvanced:"高级服务器设置",
+  officialNodeNotice:"官方地址及专用信任证书已内置。输入对方设备 ID 和密码即可发起连接，连接时检查节点是否可用。",
+  officialUnsupported:"此功能需使用自建服务器或受支持的原生显示会话。",
+  officialQuickConnect:"通过设备 ID 连接",
   passwordRepeat:"持续等待远程连接",
   passwordRepeatNotice:"本机应用运行且远控已启用时，正常会话结束后自动重新等待。失败的密码请求会冷却；认证后异常、本机停止或桌面权限变化将停止服务。空闲注册每 15 分钟刷新。",
   passwordRepeatActive:"持续密码访问已启用",
