@@ -1,4 +1,14 @@
 export const en = {
+  passwordAccessMode:"Device ID + password",
+  passwordAccessNotice:"Accountless native password mode on a compatible WSS server; no manual peer-key exchange. View/control only.",
+  passwordDeviceCode:"Device code (20 characters)",
+  passwordConnectionSecret:"Connection password (12+ bytes)",
+  passwordGenerate:"Generate password",
+  passwordShow:"Show",
+  passwordHide:"Hide",
+  passwordHostNotice:"One visible waiting session for up to five minutes. The password is cleared when stopped. Stable Windows/macOS host ID requires identity storage; Linux ID is temporary.",
+  passwordApproveScope:"I approve the selected screen view/control scope for this password attempt.",
+  passwordConnect:"Start password connection",
   updatesInvalidResult:"Release verification did not return a valid result. No success was recorded.",
   updatesVerificationScope:"Results describe only the files selected at verification time; check again if you replace or move them.",
   updatesMetadataNotice:"Checks use fresh official metadata for 15 minutes. Download buttons open your browser; nothing is installed automatically.",
@@ -250,6 +260,16 @@ export const en = {
 } as const;
 export type TextKey = keyof typeof en;
 export const zh: Record<TextKey, string> = {
+  passwordAccessMode:"设备 ID + 密码",
+  passwordAccessNotice:"兼容信令服务器上的免账号原生密码模式；无需手动交换公钥，仅限屏幕查看或控制。",
+  passwordDeviceCode:"设备 ID（20 字符）",
+  passwordConnectionSecret:"连接密码（至少 12 字节）",
+  passwordGenerate:"生成随机密码",
+  passwordShow:"显示",
+  passwordHide:"隐藏",
+  passwordHostNotice:"启用一次可见的密码等待（最多五分钟），停止后清除密码。Windows/macOS 固定 ID 需启用本机身份存储；Linux ID 暂为临时。",
+  passwordApproveScope:"我确认本次密码连接所选的屏幕查看/控制权限。",
+  passwordConnect:"启用 / 连接",
   updatesInvalidResult:"发行核验未返回有效结果，未记录成功。",
   updatesVerificationScope:"核验结果仅针对当时选择的文件；替换或移动文件后请重新核验。",
   updatesMetadataNotice:"官方元数据有效期为 15 分钟。下载按钮打开浏览器，不会自动安装。",
