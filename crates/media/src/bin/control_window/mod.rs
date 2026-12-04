@@ -37,12 +37,12 @@ pub fn run(peer:&Peer,channel:&ControlChannel,session:[u8;16],geometry:Geometry,
     let mut buffer=vec![0u32;w*h];let mut count=0u32;
     let mut keys=BTreeSet::new();let mut buttons=BTreeSet::new();
     let mut armed=false;let mut previous=None;let mut last_frame=Instant::now();
-    let mut heartbeat=Instant::now()-Duration::from_secs(1);let started=Instant::now();
+    let mut heartbeat=Instant::now()-Duration::from_secs(1);
     let mut peer_released=false;
     let mut stats=remote_ex_media::stats::Sampler::default();
     let mut metric_at=Instant::now();let mut metric_frames=0u32;let mut metric_bytes=0u64;
     let result: MediaResult<u32>=(||{
-        while window.is_open()&&!canceled()&&started.elapsed()<Duration::from_secs(28){
+        while window.is_open()&&!canceled(){
             if poll_release(channel)?{peer_released=true;break;}
             connected(peer,channel)?;
             if heartbeat.elapsed()>=Duration::from_millis(300){channel.send(HEARTBEAT)?;heartbeat=Instant::now();}
@@ -53,7 +53,7 @@ pub fn run(peer:&Peer,channel:&ControlChannel,session:[u8;16],geometry:Geometry,
                 let data=map.as_slice();
                 if info.width!=config.width||info.height!=config.height||data.len()!=w*h*4{return Err("Unsupported decoded frame stride".into());}
                 for(dst,p)in buffer.iter_mut().zip(data.chunks_exact(4)){*dst=(u32::from(p[0])<<16)|(u32::from(p[1])<<8)|u32::from(p[2]);}
-                count+=1;metric_frames+=1;metric_bytes+=data.len() as u64;last_frame=Instant::now();
+                count=count.saturating_add(1);metric_frames+=1;metric_bytes+=data.len() as u64;last_frame=Instant::now();
             }
             window.update_with_buffer(&buffer,w,h).map_err(|e|e.to_string())?;
             if let Some(sample)=stats.poll(peer){println!("{}",sample.line());}

@@ -13,6 +13,9 @@ use std::{io::{self,Write,IsTerminal},net::SocketAddr,sync::atomic::{AtomicBool,
 #[cfg(all(feature="native-control",any(target_os="windows",target_os="macos")))]
 #[path="control_window/mod.rs"]
 mod control_window;
+#[cfg(all(feature="native-control",any(target_os="windows",target_os="macos")))]
+#[path="routed_session/native/session_guard.rs"]
+mod session_guard;
 static CANCEL:AtomicBool=AtomicBool::new(false);
 fn canceled()->bool{CANCEL.load(Ordering::Acquire)}
 const GRANT:u8=VIEW|INPUT;
@@ -93,23 +96,27 @@ impl Backend for Inert{
     fn scroll_steps(&mut self,_:i32,_:i32)->InputResult<()>{Ok(())}
 }
 fn serve<B:Backend,F:FnMut(u32)->MediaResult<Option<Vec<u8>>>>(peer:&Peer,channel:&ControlChannel,mut d:Dispatcher<B>,mut frame:F,test:bool)->MediaResult<(u32,u32)>{
-    let started=Instant::now();let mut last=started;let mut next=started;let mut frames=0;let mut events=0;let mut last_frame=started;
+    let started=Instant::now();let mut last=started;let mut next=started;let mut frames=0u32;let mut events=0u32;let mut last_frame=started;
     let result: MediaResult<()>=(||{loop{
         if canceled(){return Ok(());}
         connected(peer,channel)?;
-        if started.elapsed()>=Duration::from_secs(if test{12}else{30})||last.elapsed()>Duration::from_secs(2){return Err("Control deadline or heartbeat lost".into());}
+        if test&&started.elapsed()>=Duration::from_secs(12)||last.elapsed()>Duration::from_secs(2){return Err("Control deadline or heartbeat lost".into());}
         for _ in 0..64{
             if canceled(){return Ok(());}
             connected(peer,channel)?;
             let Some(data)=channel.receive()? else{break};
-            if data==HEARTBEAT{last=Instant::now();}else if data==STOP{return Ok(());}else{d.dispatch(&data)?;events+=1;}
+            if data==HEARTBEAT{last=Instant::now();}else if data==STOP{return Ok(());}else{
+                #[cfg(all(feature="native-control",any(target_os="windows",target_os="macos")))]
+                if !test{native_permissions()?;}
+                d.dispatch(&data)?;events=events.saturating_add(1);
+            }
         }
         if Instant::now()>=next{
             if let Some(pixels)=frame(frames)? {
                 if canceled(){return Ok(());}
                 connected(peer,channel)?;
-                if started.elapsed()>=Duration::from_secs(if test{12}else{30})||last.elapsed()>Duration::from_secs(2){return Err("Control deadline during capture".into());}
-                peer.push_rgba(pixels)?;frames+=1;last_frame=Instant::now();
+                if test&&started.elapsed()>=Duration::from_secs(12)||last.elapsed()>Duration::from_secs(2){return Err("Control deadline during capture".into());}
+                peer.push_rgba(pixels)?;frames=frames.saturating_add(1);last_frame=Instant::now();
             }
             next=Instant::now()+Duration::from_millis(25);
         }
@@ -200,6 +207,7 @@ fn controller(mut wire:SecureWire,id:DeviceIdentity,expected:PublicKey,test:bool
     let geometry=Geometry{x,y,width,height};
     send(&mut wire,Message::Ready{session})?;
     if recv(&mut wire,Some(session))?!=(Message::Ready{session}){return Err("Host not ready".into());}
+    if !test{wire.enter_live_media().map_err(error)?;}
     out(if test{"CONNECTED TEST CONTROL"}else{"CONNECTED CONTROL — Escape disconnects"})?;
     let (frames,peer_released)=if test{
     channel.send(HEARTBEAT)?;
@@ -267,7 +275,7 @@ fn run()->MediaResult<()>{
     let expected:PublicKey=b[..32].try_into().map_err(error)?;let pn:[u8;32]=b[32..].try_into().map_err(error)?;
     if expected==[0;32]||pn==[0;32]||expected==id.public_key()||pn==noise.public_key(){return Err("Invalid peer keys".into());}
     let consent=if test{"ALLOW TEST CONTROL"}else if host{
-        out(&format!("Share primary display {:?} AND permit the verified peer to use keyboard/mouse for up to 30 seconds. Keep terminal visible; Ctrl-C stops.",display))?;
+        out(&format!("Share primary display {:?} AND permit the verified peer to use keyboard/mouse until disconnected. Keep terminal visible; Ctrl-C stops.",display))?;
         "ALLOW SCREEN AND INPUT"
     }else{
         out("Control the authorized primary display. Input only inside the focused viewer. Escape disconnects.")?;
@@ -309,19 +317,23 @@ fn exchange_ready(wire:&mut SecureWire,session:[u8;16])->MediaResult<()>{
     send(wire,Message::Ready{session})
 }
 #[cfg(all(feature="native-control",any(target_os="windows",target_os="macos")))]
-fn real_host(peer:&Peer,channel:&ControlChannel,gate:SessionGate,wire:&mut SecureWire,session:[u8;16],display:u32)->MediaResult<(u32,u32)>{
-    use remote_ex_input::native::NativeBackend;
-    use xcap::{Monitor,image::{DynamicImage,RgbaImage,Rgba,imageops::{self,FilterType}}};
+fn native_permissions()->MediaResult<()>{
+    session_guard::interactive()?;
     #[cfg(target_os="macos")]
     {
-        #[link(name="CoreGraphics",kind="framework")]
-        extern "C"{fn CGPreflightScreenCaptureAccess()->bool;}
-        #[link(name="ApplicationServices",kind="framework")]
-        extern "C"{fn AXIsProcessTrusted()->bool;}
+        #[link(name="CoreGraphics",kind="framework")] extern "C"{fn CGPreflightScreenCaptureAccess()->bool;}
+        #[link(name="ApplicationServices",kind="framework")] extern "C"{fn AXIsProcessTrusted()->bool;}
         if !unsafe{CGPreflightScreenCaptureAccess()&&AXIsProcessTrusted()}{
             return Err("Grant Screen Recording and Accessibility in System Settings for this process".into());
         }
     }
+    Ok(())
+}
+#[cfg(all(feature="native-control",any(target_os="windows",target_os="macos")))]
+fn real_host(peer:&Peer,channel:&ControlChannel,gate:SessionGate,wire:&mut SecureWire,session:[u8;16],display:u32)->MediaResult<(u32,u32)>{
+    use remote_ex_input::native::NativeBackend;
+    use xcap::{Monitor,image::{DynamicImage,RgbaImage,Rgba,imageops::{self,FilterType}}};
+    native_permissions()?;
     let backend=NativeBackend::new()?;let area=backend.primary_area()?;let geom=Geometry::from_area(area)?;
     let get_monitor=move ||->MediaResult<Monitor>{
         let m=Monitor::all().map_err(error)?.into_iter().find(|m|m.id().ok()==Some(display)).ok_or("Authorized display disconnected")?;
@@ -332,6 +344,8 @@ fn real_host(peer:&Peer,channel:&ControlChannel,gate:SessionGate,wire:&mut Secur
     get_monitor()?;
     let d=Dispatcher::new(gate,backend,area)?;
     send(wire,geom.message(session))?;exchange_ready(wire,session)?;
+    session_guard::start()?;
+    wire.enter_live_media().map_err(error)?;
     out("CONNECTED CONTROL — keyboard/mouse authorized, Ctrl-C stops")?;
     // A blocked native screenshot cannot hold the input dispatcher hostage.
     // Only the main owner has the OS input backend. The capture worker sends
@@ -344,6 +358,7 @@ fn real_host(peer:&Peer,channel:&ControlChannel,gate:SessionGate,wire:&mut Secur
         while !canceled()&&!worker_stop.load(Ordering::Acquire){
             let next=Instant::now()+Duration::from_millis(100);
             let result=(||->MediaResult<Vec<u8>>{
+                native_permissions()?;
                 let m=get_monitor()?;
                 let image=m.capture_image().map_err(error)?;
                 if image.width()==0||image.height()==0||u64::from(image.width())*u64::from(image.height())>32_000_000||

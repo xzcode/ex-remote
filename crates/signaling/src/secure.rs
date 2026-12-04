@@ -39,7 +39,7 @@ pub struct SecureWire {
     failed: bool,
 }
 fn read_packet(wire: &mut Wire) -> io::Result<Vec<u8>> {
-    let deadline = wire.deadline.min(Instant::now() + DEADLINE);
+    let deadline = wire.operation_deadline(DEADLINE);
     let mut len = [0; 2];
     read_bounded(&mut wire.stream, &mut len, deadline)?;
     let len = usize::from(u16::from_be_bytes(len));
@@ -50,7 +50,7 @@ fn read_packet(wire: &mut Wire) -> io::Result<Vec<u8>> {
 }
 fn write_packet(wire: &mut Wire, packet: &[u8]) -> io::Result<()> {
     if !(16..=MAX_NOISE).contains(&packet.len()) { return Err(invalid("Invalid Noise record length")); }
-    let deadline = wire.deadline.min(Instant::now() + DEADLINE);
+    let deadline = wire.operation_deadline(DEADLINE);
     write_bounded(&mut wire.stream, &(packet.len() as u16).to_be_bytes(), deadline)?;
     write_bounded(&mut wire.stream, packet, deadline)
 }
@@ -88,6 +88,17 @@ impl SecureWire {
             return Err(invalid("Unexpected Noise peer identity"));
         }
         Ok(Self { wire, state: crypto(hs.into_transport_mode())?, failed: false })
+    }
+
+    /// Called once by the locally authorized media owner after verified
+    /// signed SDP, actual DTLS identity and reciprocal readiness. Remove
+    /// only the negotiation's absolute deadline. Every encrypted read/write
+    /// still has a five-second deadline; failure permanently closes the wire.
+    pub fn enter_live_media(&mut self)->io::Result<()>{
+        if self.failed||self.wire.deadline.is_none_or(|end|Instant::now()>=end){
+            return Err(invalid("Invalid live media transition"));
+        }
+        self.wire.deadline=None;Ok(())
     }
 
     /// A failed read/write permanently poisons the channel. Do not retry a
@@ -144,6 +155,30 @@ mod tests {
         secure.send(Message::Ready { session: id }).unwrap();
         assert_eq!(secure.recv(Some(id)).unwrap(), Message::Heartbeat { session: id, sequence: 1 });
         host.join().unwrap();
+    }
+
+    #[test]
+    fn live_media_transition_preserves_per_operation_deadlines_and_encrypted_peer(){
+        let a=NoiseIdentity::generate().unwrap();let b=NoiseIdentity::generate().unwrap();
+        let ak=a.public_key();let bk=b.public_key();let id=[1;16];
+        let listener=TcpListener::bind("127.0.0.1:0").unwrap();let address=listener.local_addr().unwrap();
+        let host=std::thread::spawn(move||{
+            let mut s=SecureWire::handshake(Wire::accept_listener(listener).unwrap(),b,ak,false).unwrap();
+            assert_eq!(s.recv(Some(id)).unwrap(),Message::Ready{session:id});
+            s.send(Message::Ready{session:id}).unwrap();
+            s.enter_live_media().unwrap();
+            assert!(s.wire.deadline.is_none());assert!(s.enter_live_media().is_err());
+            assert_eq!(s.recv(Some(id)).unwrap(),Message::Heartbeat{session:id,sequence:1});
+            s.send(Message::Finished{session:id}).unwrap();
+        });
+        let mut s=SecureWire::handshake(Wire::connect(address).unwrap(),a,bk,true).unwrap();
+        s.send(Message::Ready{session:id}).unwrap();assert_eq!(s.recv(Some(id)).unwrap(),Message::Ready{session:id});
+        s.enter_live_media().unwrap();assert!(s.wire.deadline.is_none());
+        let next=s.wire.operation_deadline(DEADLINE);
+        assert!(next>Instant::now()&&next<=Instant::now()+DEADLINE);
+        s.send(Message::Heartbeat{session:id,sequence:1}).unwrap();
+        assert_eq!(s.recv(Some(id)).unwrap(),Message::Finished{session:id});host.join().unwrap();
+        assert!(s.recv(Some(id)).is_err());assert!(s.send(Message::Ready{session:id}).is_err());
     }
 
     #[test]

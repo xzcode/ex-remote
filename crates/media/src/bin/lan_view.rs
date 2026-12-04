@@ -1,4 +1,4 @@
-//! Explicit, bounded view-only LAN prototype. No input injection, clipboard,
+//! Explicit view-only LAN connection with bounded setup and live liveness. No input injection, clipboard,
 //! file transfer, background listener, unattended access, or public routing.
 //! Screen pixels enter the native media pipeline only after both peers
 //! authenticate, verify their actual DTLS certificates, and confirm readiness.
@@ -7,7 +7,12 @@ use remote_ex_core::{Permissions, SessionGate};
 use remote_ex_media::{Description, DescriptionKind, Event, IceCandidate, MediaResult, Peer, Source, VideoConfig};
 use remote_ex_security::{DeviceIdentity, PublicKey, Role, pairing::{PendingPairing, new_session_id}, session::VIEW};
 use remote_ex_signaling::{Candidate, Message, Wire, decode_hex, hex, MAX_CANDIDATES, secure::{NoiseIdentity, SecureWire}};
-use std::{io::{self, IsTerminal, Write}, net::SocketAddr, time::{Duration, Instant}};
+use std::{io::{self, IsTerminal, Write}, net::SocketAddr, time::{Duration, Instant},sync::atomic::{AtomicBool,Ordering}};
+#[cfg(feature="local-screen")]
+#[path="routed_session/native/session_guard.rs"]
+mod session_guard;
+static CANCEL:AtomicBool=AtomicBool::new(false);
+fn canceled()->bool{CANCEL.load(Ordering::Acquire)}
 
 #[derive(Clone, Copy)]
 enum Profile {
@@ -16,7 +21,7 @@ enum Profile {
 }
 impl Profile {
     fn synthetic(self) -> bool { matches!(self, Self::Test) }
-    fn seconds(self) -> u32 { if self.synthetic() { 6 } else { 30 } }
+    fn rounds(self)->u32{if self.synthetic(){6}else{u32::MAX}}
 }
 #[derive(Clone, Copy)]
 enum Mode { Host, Controller }
@@ -89,23 +94,23 @@ fn identities(args: &Arguments) -> MediaResult<(DeviceIdentity, NoiseIdentity, P
         return Err("Invalid peer identity".into());
     }
     let consent = if args.profile.synthetic() { "ALLOW TEST VIEW" } else if let Some(display) = args.display {
-        out(&format!("Real screen sharing: display {display}, view only, 30 seconds maximum. No keyboard/mouse access. Ctrl-C cancels. Keep this terminal visible."))?;
+        out(&format!("Real screen sharing: display {display}, view only until disconnected. No keyboard/mouse access. Ctrl-C cancels. Keep this terminal visible."))?;
         "SHARE SCREEN"
     } else {
-        out("View the authorized remote display for up to 30 seconds, without input control. Ctrl-C disconnects.")?;
+        out("View the authorized remote display without input control. Ctrl-C disconnects.")?;
         "ALLOW SCREEN VIEW"
     };
     out(&format!("CONSENT (type {consent})"))?;
-    if input()? != consent { return Err("Local consent denied".into()); }
+    if input()? != consent||canceled() { return Err("Local consent denied".into()); }
     if args.desktop_session {
         // The parent holds stdin open. EOF, a read failure, or any subsequent
-        // line terminates this view-only process, even if a native capture is
-        // blocked. No system input is held by this process.
+        // line revokes this view-only process. The desktop supervisor may
+        // terminate an unresponsive capture; no system input is held.
         std::thread::spawn(|| {
             use std::io::Read;
             let mut byte = [0u8; 1];
             let _ = io::stdin().lock().read(&mut byte);
-            std::process::exit(3);
+            CANCEL.store(true,Ordering::Release);
         });
     }
     Ok((id, noise, peer, peer_noise))
@@ -190,6 +195,9 @@ fn test_frame(config: VideoConfig, n: u32) -> Vec<u8> {
 #[cfg(feature = "local-screen")]
 fn capture(display: u32, config: VideoConfig) -> MediaResult<Vec<u8>> {
     use xcap::{Monitor, image::{imageops::{self, FilterType}, DynamicImage, Rgba, RgbaImage}};
+    session_guard::interactive()?;
+    #[cfg(target_os="linux")]
+    remote_ex_desktop_features::platform::require_linux_x11()?;
     let monitor = Monitor::all().map_err(error)?.into_iter()
         .find(|m| m.id().ok() == Some(display)).ok_or("Authorized display disconnected")?;
     let w = monitor.width().map_err(error)?;
@@ -263,34 +271,42 @@ fn host(mut wire: SecureWire, identity: DeviceIdentity, expected: PublicKey, arg
     send(&mut wire, Message::Ready { session })?;
     out(if synthetic { "CONNECTED TEST VIEW" } else { "CONNECTED SCREEN VIEW — sharing selected display, Ctrl-C to stop" })?;
 
-    let started = Instant::now();
-    let cutoff = started + Duration::from_secs(u64::from(args.profile.seconds()));
+    if !synthetic{
+        #[cfg(feature="local-screen")]
+        session_guard::start()?;
+        wire.enter_live_media().map_err(error)?;
+    }
     let mut count = 0u32;
-    for seq in 1..=args.profile.seconds() {
-        let Message::Heartbeat { sequence, .. } = recv(&mut wire, Some(session))? else { return Err("View ended or heartbeat missing".into()); };
-        if sequence != seq || Instant::now() >= cutoff { break; }
+    let mut finished=false;
+    for seq in 1..=args.profile.rounds() {
+        if canceled(){return Err("Local view consent revoked".into());}
+        match recv(&mut wire,Some(session))?{
+            Message::Finished{..} if !synthetic=>{finished=true;break;},
+            Message::Heartbeat{sequence,..} if sequence==seq=>{},
+            _=>return Err("View ended or heartbeat missing".into()),
+        }
+        if canceled(){return Err("Local view consent revoked".into());}
         ensure_connected(&peer)?;
         send(&mut wire, Message::Heartbeat { session, sequence: seq })?;
-        let batch = (Instant::now() + Duration::from_millis(900)).min(cutoff);
+        let batch = Instant::now() + Duration::from_millis(900);
         while Instant::now() < batch {
             ensure_connected(&peer)?;
-            if !gate.may_view() { return Err("View permission revoked".into()); }
+            if canceled()||!gate.may_view() { return Err("View permission revoked".into()); }
             let next = Instant::now() + Duration::from_millis(100);
             let pixels = if synthetic { test_frame(config, count) }
                 else { capture(args.display.ok_or("No authorized display")?, config)? };
-            // A capture can take time; never push it after the deadline or a
-            // detected connection loss.
-            if Instant::now() >= cutoff { break; }
+            // Never push captured pixels after local revocation or loss.
+            if canceled(){return Err("View permission revoked".into());}
             ensure_connected(&peer)?;
             peer.push_rgba(pixels)?;
-            count += 1;
+            count=count.saturating_add(1);
             std::thread::sleep(next.saturating_duration_since(Instant::now()));
         }
     }
     gate.close();
     // No new pixels are captured after closing the gate. Keep the connection
     // alive for the controller's final decode/finish, then stop the pipeline.
-    if recv(&mut wire, Some(session))? != (Message::Finished { session }) { return Err("Expected end of view".into()); }
+    if !finished&&recv(&mut wire, Some(session))? != (Message::Finished { session }) { return Err("Expected end of view".into()); }
     drop(peer);
     out(&format!("PASS HOST VIEW: view-only, sent_frames={count}"))
 }
@@ -327,22 +343,27 @@ fn controller(mut wire: SecureWire, identity: DeviceIdentity, expected: PublicKe
     send(&mut wire, Message::Ready { session })?;
     if recv(&mut wire, Some(session))? != (Message::Ready { session }) { return Err("Host did not verify video transport".into()); }
     out(if synthetic { "CONNECTED TEST VIEW" } else { "CONNECTED SCREEN VIEW — view only, Ctrl-C to disconnect" })?;
-    let mut frames = 0;
-    for seq in 1..=args.profile.seconds() {
+    if !synthetic{wire.enter_live_media().map_err(error)?;}
+    let mut frames = 0u32;
+    let mut last_frame=Instant::now();
+    for seq in 1..=args.profile.rounds() {
+        if canceled(){break;}
         ensure_connected(&peer)?;
         send(&mut wire, Message::Heartbeat { session, sequence: seq })?;
         if recv(&mut wire, Some(session))? != (Message::Heartbeat { session, sequence: seq }) {
             return Err("Unexpected encrypted heartbeat".into());
         }
         let until = Instant::now() + Duration::from_millis(950);
-        while Instant::now() < until {
+        while Instant::now() < until&&!canceled() {
+            ensure_connected(&peer)?;
             if let Some(sample) = peer.pull_frame(Duration::from_millis(40))? {
                 let info = Peer::frame_info(&sample)?;
                 if info.width != config.width || info.height != config.height {
                     return Err("Unexpected view dimensions".into());
                 }
-                frames += 1;
+                frames=frames.saturating_add(1);last_frame=Instant::now();
             }
+            if last_frame.elapsed()>Duration::from_secs(3){return Err("Approved video stalled".into());}
         }
     }
     send(&mut wire, Message::Finished { session })?;
@@ -351,6 +372,7 @@ fn controller(mut wire: SecureWire, identity: DeviceIdentity, expected: PublicKe
 }
 fn run() -> MediaResult<()> {
     let args = arguments()?;
+    ctrlc::set_handler(||CANCEL.store(true,Ordering::Release)).map_err(error)?;
     let (identity, noise, expected, peer_noise) = identities(&args)?;
     let is_controller = matches!(args.mode, Mode::Controller);
     let wire = if is_controller { Wire::connect(args.address).map_err(error)? } else {

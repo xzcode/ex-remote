@@ -55,7 +55,7 @@ pub(super) fn interactive()->MediaResult<()>{
     }
     Ok(())
 }
-pub(in crate::routed_session) fn start()->MediaResult<()>{
+pub(crate) fn start()->MediaResult<()>{
     interactive()?;
     std::thread::spawn(||{
         let mut clock=remote_ex_desktop_features::platform::LifecycleWatch::default();

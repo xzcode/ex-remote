@@ -169,7 +169,7 @@ pub fn local_address(address: SocketAddr) -> bool {
     }
 }
 
-pub struct Wire { stream: TcpStream, deadline: Instant }
+pub struct Wire { stream: TcpStream, deadline: Option<Instant> }
 
 impl Wire {
     pub fn connect(address: SocketAddr) -> io::Result<Self> {
@@ -212,16 +212,20 @@ impl Wire {
         // sockets with explicit per-operation deadlines on every platform.
         stream.set_nonblocking(false)?;
         stream.set_nodelay(true)?;
-        Ok(Self { stream, deadline: Instant::now() + Duration::from_secs(110) })
+        Ok(Self { stream, deadline: Some(Instant::now() + Duration::from_secs(110)) })
+    }
+    fn operation_deadline(&self, budget:Duration)->Instant {
+        let next=Instant::now()+budget;
+        self.deadline.map_or(next,|end|end.min(next))
     }
     pub fn send(&mut self, message: Message) -> io::Result<()> {
         let bytes = encode(message)?;
-        let deadline = self.deadline.min(Instant::now() + IO_BUDGET);
+        let deadline = self.operation_deadline(IO_BUDGET);
         write_bounded(&mut self.stream, &(bytes.len() as u32).to_be_bytes(), deadline)?;
         write_bounded(&mut self.stream, &bytes, deadline)
     }
     pub fn recv(&mut self, expected_session: Option<[u8; 16]>) -> io::Result<Message> {
-        let deadline = self.deadline.min(Instant::now() + IO_BUDGET);
+        let deadline = self.operation_deadline(IO_BUDGET);
         let mut header = [0; 4];
         read_bounded(&mut self.stream, &mut header, deadline)?;
         let mut bytes = vec![0; frame_length(header)?];

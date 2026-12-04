@@ -530,7 +530,7 @@ fn supervise(
                 let s=locked(&shared);
                 // Once the native routed viewer is live, its own media,
                 // permission and heartbeat watchdogs own the lifetime.
-                let live_screen=matches!(profile,Profile::RoutedView|Profile::RoutedControl|Profile::RoutedAvView|Profile::RoutedAvControl)&&s.stage==Stage::Connected;
+                let live_screen=matches!(profile,Profile::Screen|Profile::Control|Profile::RoutedView|Profile::RoutedControl|Profile::RoutedAvView|Profile::RoutedAvControl)&&s.stage==Stage::Connected;
                 !live_screen&&started.elapsed()>=if s.armed{Duration::from_secs(s.armed_wait+480)}else if s.extended{Duration::from_secs(480)}else{SESSION_LIMIT}
             } { Some("Connection setup or bounded operation timed out".into()) }
             else { failure.clone() };
