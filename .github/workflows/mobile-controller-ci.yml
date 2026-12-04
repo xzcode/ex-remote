@@ -1,7 +1,7 @@
 name: Mobile controller candidate
 on:
   push:
-    branches: [master, 'codex/m15-password-access']
+    branches: [master, 'codex/m15-password-access', 'codex/m16-official-service']
     paths:
       - 'assets/ex-brand/**'
       - 'scripts/ci/check-brand.py'

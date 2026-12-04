@@ -63,6 +63,11 @@ try{
     assert(await readiness.getByRole("button",{name:"Check platform"}).isDisabled());
     await goto("Remote control");
     assert(await fits());await snap("desktop-home-light");
+    await page.getByRole("button",{name:"Connect by device ID",exact:true}).click();
+    assert.equal(await page.locator(".lan-panel:visible [data-server-choice=official]").getAttribute("aria-pressed"),"true");
+    assert(await page.locator(".lan-panel:visible").getByText("Device code (20 characters)",{exact:true}).isVisible());
+    assert.equal(await page.locator(".lan-panel:visible input[placeholder=\"wss://…/v1/ws\"]").count(),0);
+    await goto("Remote control");
     await goto("Trusted devices");assert(await page.getByRole("heading",{name:"Choose a saved server"}).isVisible());assert(await page.locator("#workspace-server-id").isDisabled());
     await goto("Connection history");assert(await page.getByRole("heading",{name:"Connection history",exact:true}).isVisible());
     await goto("File transfer");

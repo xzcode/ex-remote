@@ -45,6 +45,9 @@ pub fn password_roots(url:&str,pin:Fingerprint,custom:Option<rustls::RootCertSto
 }
 pub fn check_ice(url:&str,pin:Fingerprint,ice:&remote_ex_rendezvous_protocol::IceConfig)->Result<()>{
     if !matches(url,pin)?{return Ok(());}
+    check_official_ice(ice)
+}
+pub(crate) fn check_official_ice(ice:&remote_ex_rendezvous_protocol::IceConfig)->Result<()>{
     let s=service()?;
     if ice.stun.as_deref()!=Some(s.stun.as_str())||ice.turn.as_ref().is_none_or(|t|t.url!=s.turn){
         return Err("Official node returned unexpected ICE configuration".into());

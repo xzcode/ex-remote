@@ -102,6 +102,7 @@ function useOfficial(){
  official.value=true;url.value=officialService.url;serverId.value=officialService.server_id;ca.value="";
  passwordMode.value=true;relay.value=false;extended.value=false;
  persistent.value=role.value==="host"&&props.slot===0;
+ if(role.value==="host")void nextTick(randomPassword);
 }
 watch(passwordEligible,v=>{if(!v){if(official.value)useCustom();else passwordMode.value=false;}});
 watch(role,v=>{if(official.value){persistent.value=v==="host"&&props.slot===0;void nextTick(()=>{if(v==="host"&&official.value)randomPassword();});}});
@@ -265,8 +266,9 @@ onBeforeUnmount(()=>{clearPassword();disposed=true;stopDrop?.();if(timer!==undef
  <details v-if="!official" class="connection-section" :open="!!initialInvitation||undefined"><summary>{{ t("invitationCode") }}</summary><div class="field"><label>{{ t("invitationCode") }}</label><textarea v-model="invitation" maxlength="2048" :readonly="snapshot.active" rows="2"/><div class="actions"><button :disabled="busy||pollUnavailable||snapshot.active||!invitation.trim()" @click="readInvitation">{{ t("invitationImport") }}</button><button :disabled="busy||pollUnavailable||role!=='host'||!snapshot.device_id||isExchange||mode==='audio'||mode==='clipboard_sync'||mode==='catalog'||mode==='catalog_batch'||mode==='manage'||mode==='power'" @click="makeInvitation">{{ t("invitationCreate") }}</button></div><p class="muted">{{ t("invitationNotice") }}</p></div></details>
  <div class="field">
   <label>{{ t("officialNode") }}</label>
-  <div class="actions"><button type="button" :class="{primary:official}" :disabled="busy||pollUnavailable||snapshot.active||props.initialMode==='file'||portalHost" @click="useOfficial">{{ t("officialNodeDefault") }}</button><button type="button" :class="{primary:!official}" :disabled="busy||pollUnavailable||snapshot.active" @click="useCustom()">{{ t("officialNodeCustom") }}</button></div>
+  <div class="actions"><button type="button" data-server-choice="official" :aria-pressed="official" :class="{primary:official}" :disabled="busy||pollUnavailable||snapshot.active||props.initialMode==='file'||portalHost" @click="useOfficial">{{ t("officialNodeDefault") }}</button><button type="button" data-server-choice="custom" :aria-pressed="!official" :class="{primary:!official}" :disabled="busy||pollUnavailable||snapshot.active" @click="useCustom()">{{ t("officialNodeCustom") }}</button></div>
   <p v-if="official" class="muted">{{ t("officialNodeNotice") }}</p>
+  <ServerPreflight v-if="official" :t="t" :url="url" :server-id="serverId" :disabled="busy||pollUnavailable||snapshot.active" @active="busy=$event"/>
   <details v-if="!official" class="connection-section" open><summary>{{ t("officialAdvanced") }}</summary>
   <label>{{ t("presenceUrl") }}</label><input v-model="url" placeholder="wss://…/v1/ws" maxlength="512" :disabled="busy||pollUnavailable||snapshot.active"/>
   <label>{{ t("presenceServerId") }}</label><input v-model="serverId" maxlength="64" class="key-input" :disabled="busy||pollUnavailable||snapshot.active"/>
@@ -339,7 +341,7 @@ onBeforeUnmount(()=>{clearPassword();disposed=true;stopDrop?.();if(timer!==undef
   <template v-if="isDisplay||mode==='test'"><label>{{ t("qualityPreset") }}</label><select v-model="quality" :disabled="busy||pollUnavailable||snapshot.active"><option value="compat">540p · 10 fps</option><option value="low">480p · 15 fps</option><option value="balanced">720p · 30 fps</option><option value="high">1080p · 30 fps</option><option value="qhd">1440p · 30 fps</option><option value="uhd">2160p · 30 fps</option></select><p class="muted">{{ t("qualityNotice") }}</p></template>
   <label v-if="armAvailable&&!passwordMode" class="check-label"><input type="checkbox" v-model="armed" :disabled="busy||pollUnavailable||snapshot.active"/>{{ t("armedHost") }}</label>
   <p v-if="armAvailable&&armed" class="muted">{{ t("armedNotice") }}</p>
-  <label v-if="isDisplay" class="check-label"><input type="checkbox" v-model="extended" :disabled="busy||pollUnavailable||snapshot.active"/>{{ t("extendedSession") }}</label>
+  <label v-if="isDisplay&&!official" class="check-label"><input type="checkbox" v-model="extended" :disabled="busy||pollUnavailable||snapshot.active"/>{{ t("extendedSession") }}</label>
   <p v-if="isDisplay&&extended" class="muted">{{ t("extendedNotice") }}</p>
   <label v-if="!official" class="check-label"><input type="checkbox" v-model="relay" :disabled="busy||pollUnavailable||snapshot.active"/>{{ t("routedRelay") }}</label>
   <label class="check-label"><input type="checkbox" v-model="persistent" :disabled="busy||pollUnavailable||snapshot.active"/>{{ t(passwordMode?"passwordStableIdentity":"presenceStorageConsent") }}</label>

@@ -18,7 +18,7 @@ pub async fn server_preflight(window:WebviewWindow,url:String,server_id:String,c
     if window.state::<crate::lan::SessionManager>().busy()||window.state::<crate::lan::RoutedManagers>().any_busy()||window.state::<crate::presence::PresenceManager>().busy(){return Err("Finish active sessions and registration before checking the server".into());}
     let start=Instant::now();
     let ca=ca_path.filter(|s|!s.is_empty());
-    let custom=ca.is_some();
+    let custom=ca.is_some()||remote_ex_signaling::decode_hex::<32>(&server_id).ok().is_some_and(|pin|remote_ex_rendezvous_client::official_service::matches(&url,pin).unwrap_or(false));
     if url.len()>512||url.chars().any(|c|c.is_whitespace()||c.is_control()){return Ok(Report::failure("endpoint_invalid",start,custom));}
     let Ok(pin)=remote_ex_signaling::decode_hex::<32>(&server_id)else{return Ok(Report::failure("endpoint_invalid",start,custom));};
     let Ok(endpoint)=Endpoint::secure(&url,pin)else{return Ok(Report::failure("endpoint_invalid",start,custom));};
@@ -27,14 +27,11 @@ pub async fn server_preflight(window:WebviewWindow,url:String,server_id:String,c
         if last.is_some_and(|x|x.elapsed()<Duration::from_secs(3)){return Err("Wait before checking the server again".into());}
         *last=Some(Instant::now());
     }
-    let roots=match tauri::async_runtime::spawn_blocking(move||load_roots(ca.as_deref())).await{
+    let roots=match tauri::async_runtime::spawn_blocking(move||remote_ex_rendezvous_client::official_service::password_roots(&url,pin,ca.as_deref().map(remote_ex_rendezvous_client::tls_roots::private).transpose()?)).await{
         Ok(Ok(roots))=>roots,
         Ok(Err(_))=>return Ok(Report::failure("ca_invalid",start,custom)),
         Err(_)=>return Err("CA check interrupted".into()),
     };
     let evidence=Connection::preflight_evidence(endpoint,roots).await;
     Ok(Report{verified:evidence.code=="verified",code:evidence.code,elapsed_ms:elapsed(start),custom_ca:custom,wss_ms:evidence.wss_ms,challenge_ms:evidence.challenge_ms})
-}
-fn load_roots(ca:Option<&str>)->Result<rustls::RootCertStore,String>{
-    match ca{Some(p)=>remote_ex_rendezvous_client::tls_roots::private(p),None=>Ok(remote_ex_rendezvous_client::tls_roots::public())}
 }

@@ -67,6 +67,7 @@ pub struct Connection {
     pending:VecDeque<Server>,
     last_ping:Instant,
     ping_pending:Option<Instant>,
+    official_ice:bool,
 }
 impl Connection {
     pub async fn register(endpoint: Endpoint, identity:&DeviceIdentity)->Result<Self>{
@@ -108,7 +109,9 @@ impl Connection {
         }
     }
     async fn register_scoped(endpoint:Endpoint,identity:&DeviceIdentity,roots:rustls::RootCertStore,controller_only:bool,password_mode:bool)->Result<Self>{
+        let official_ice=if password_mode{official_service::matches(endpoint.url.as_str(),endpoint.expected.ok_or("Missing server pin")?)?}else{false};
         let(mut conn,server,nonce)=Self::open_challenge(endpoint,roots).await?;
+        conn.official_ice=official_ice;
         conn.device_id=hex(&identity.fingerprint());
         let public_key=hex(&identity.public_key());
         let registration=if password_mode{Client::RegisterPassword{public_key,signature:hex(&identity.sign_password_registration(&server,&nonce,controller_only)),controller_only}}else if controller_only{Client::RegisterController{public_key,signature:hex(&identity.sign_controller_registration(&server,&nonce))}}
@@ -138,7 +141,7 @@ impl Connection {
                 challenge_failure(code,"Signaling connection or TLS verification failed",None,None)
             })?;
         let wss_ms=Some(millis(started));
-        let mut conn=Self{ws,device_id:String::new(),failed:false,pending:VecDeque::new(),last_ping:Instant::now(),ping_pending:None};
+        let mut conn=Self{ws,device_id:String::new(),failed:false,pending:VecDeque::new(),last_ping:Instant::now(),ping_pending:None,official_ice:false};
         let challenge_start=Instant::now();
         let failure=|code,message:String|challenge_failure(code,message,wss_ms,Some(millis(challenge_start)));
         let received=conn.receive(IO_LIMIT).await.map_err(|e|failure(if e=="Signaling receive timed out"{"challenge_timeout"}else{"challenge_invalid"},e))?;
@@ -288,7 +291,10 @@ impl Connection {
         self.send(Client::IceConfig{session:session.into()}).await?;
         for _ in 0..5{
             match self.receive_network(IO_LIMIT).await?{
-                Server::IceConfig{session:id,config} if id==session=>return Ok(config),
+                Server::IceConfig{session:id,config} if id==session=>{
+                    if self.official_ice{if let Err(e)=official_service::check_official_ice(&config){self.failed=true;return Err(e);}}
+                    return Ok(config);
+                },
                 event @ Server::Signal{session:_,payload:remote_ex_rendezvous_protocol::Signal::Sealed{..}}=>{
                     if !matches!(&event,Server::Signal{session:id,..} if id==session){self.failed=true;return Err("Wrong ICE session".into());}
                     self.pending.push_back(event);
