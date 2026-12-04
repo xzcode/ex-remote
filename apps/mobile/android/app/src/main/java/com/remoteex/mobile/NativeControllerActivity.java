@@ -252,12 +252,11 @@ public final class NativeControllerActivity extends Activity {
             if(!active())return;
             try{
                 for(int i=0;i<8;i++){JSONObject event=route.poll();if(event==null)break;event(event);if(!active())return;}
-                long t=now();if(t>=deadline){if(phase==LIVE){requestStop();}else{fail(phaseCode(),"timeout");return;}}
+                long t=now();if(phase!=LIVE&&t>=deadline){fail(phaseCode(),"timeout");return;}
                 if(phase==WAIT_DTLS&&statsPending&&t-lastStats>3000){fail();return;}
                 if(phase==WAIT_DTLS&&t-lastStats>=350&&!statsPending&&pc!=null&&dc!=null&&pc.connectionState()==PeerConnection.PeerConnectionState.CONNECTED&&dc.state()==DataChannel.State.OPEN)readStats();
                 if(phase==LIVE){
                     if(t-lastHeartbeat>=400){send(HEARTBEAT);lastHeartbeat=t;}
-                    if(t-liveAt>=30000){requestStop();if(active())main.postDelayed(this::loop,40);return;}
                     if(frameAt==0||!rendered?t-liveAt>2500:t-frameAt>2500){fail();return;}
                     input.setEnabled(allow&&rendered&&frameAt>0&&t-frameAt<1000);
                     if(enabled&&(!hasWindowFocus()||!input.isEnabled()))disableInput();
@@ -385,7 +384,7 @@ public final class NativeControllerActivity extends Activity {
         }
         void activateVideo(){
             require(video!=null&&hostAck&&(allow||gotLayout));send(HEARTBEAT);lastHeartbeat=now();
-            phase=LIVE;liveAt=now();deadline=liveAt+30000;renderAllowed=true;
+            phase=LIVE;liveAt=now();deadline=Long.MAX_VALUE;renderAllowed=true;
             sink=renderer.start(timestamp->{
                 if(!active()||!renderAllowed||phase!=LIVE)return;
                 frameAt=now();

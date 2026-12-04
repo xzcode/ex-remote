@@ -3,7 +3,6 @@ use super::*;
 use remote_ex_desktop_features::quality::{AdaptiveQuality,Quality,runtime_tier};
 pub(super) const REQUEST:u8=0xD2;
 pub(super) const STATUS:u8=0xD3;
-pub(super) const NATIVE_SECONDS:u64=300;
 fn tier(config:VideoConfig,n:u8)->MediaResult<VideoConfig>{
     let q=runtime_tier(Quality{width:config.width,height:config.height,fps:config.fps,bitrate:config.bitrate},n)?;
     VideoConfig{width:q.width,height:q.height,fps:q.fps,bitrate:q.bitrate}.validate()

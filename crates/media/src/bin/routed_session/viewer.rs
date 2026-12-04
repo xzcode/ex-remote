@@ -31,7 +31,7 @@ struct Viewer<'a>{
     focused:bool,armed:bool,physical_keys:BTreeSet<u16>,physical_buttons:BTreeSet<u8>,
     sent_keys:BTreeSet<u16>,sent_buttons:BTreeSet<u8>,previous:Option<(u32,u32)>,seq:u64,
     pixels:Vec<u32>,frames:u32,metric_frames:u32,metric_bytes:u64,last_metric:Instant,last_frame:Instant,
-    stats:remote_ex_media::stats::Sampler,last_transport:Option<(Instant,remote_ex_media::stats::Sample)>,started:Instant,heartbeat:Instant,
+    stats:remote_ex_media::stats::Sampler,last_transport:Option<(Instant,remote_ex_media::stats::Sample)>,heartbeat:Instant,
     released:bool,error:Option<String>,next_frame:Instant,fps:f64,
     extended:bool,quality_mode:u8,quality_pending:Option<(u8,Instant)>,actual_stream:Option<(u32,u32)>,
 }
@@ -97,7 +97,7 @@ impl Viewer<'_>{
     }
     fn poll(&mut self,el:&ActiveEventLoop)->MediaResult<()>{
         if let Some(rx)=&self.font_rx{match rx.try_recv(){Ok(labels)=>{self.labels=labels;self.font_rx=None;},Err(std::sync::mpsc::TryRecvError::Disconnected)=>self.font_rx=None,Err(std::sync::mpsc::TryRecvError::Empty)=>{}}}
-        if canceled()||self.started.elapsed()>=Duration::from_secs(if self.extended{runtime_quality::NATIVE_SECONDS-2}else{28}){el.exit();return Ok(());}
+        if canceled(){el.exit();return Ok(());}
         for _ in 0..4{
             match self.channel.receive()?{
                 None=>break,
@@ -293,7 +293,7 @@ pub(super) fn run(peer:&Peer,channel:&ControlChannel,session:[u8;16],geometry:Ge
         allow_input,input_enabled:allow_input,av,volume:audio::VOLUME.load(Ordering::Acquire),screens,view_index:None,switch_pending:false,window:None,surface:None,size:PhysicalSize::new(0,0),
         toolbar:viewer_ui::toolbar(0,0,1,false,false),theme,os_dark:false,locale,labels:None,font_rx,scale:1,fit:None,last_cursor:None,focused:false,armed:false,physical_keys:BTreeSet::new(),physical_buttons:BTreeSet::new(),
         sent_keys:BTreeSet::new(),sent_buttons:BTreeSet::new(),previous:None,seq:0,pixels:vec![0;(c.width*c.height)as usize],
-        frames:0,metric_frames:0,metric_bytes:0,last_metric:now,last_frame:now,stats:Default::default(),last_transport:None,started:now,
+        frames:0,metric_frames:0,metric_bytes:0,last_metric:now,last_frame:now,stats:Default::default(),last_transport:None,
         heartbeat:now-Duration::from_secs(1),released:false,error:None,next_frame:now,fps:0.,extended,quality_mode:0,quality_pending:None,actual_stream:None};
     let result=event_loop.run_app(&mut v).map_err(error);
     let release=v.disarm();

@@ -8,6 +8,9 @@ use tokio::sync::mpsc;
 
 const PENDING_TTL: Duration = Duration::from_secs(45);
 const ROUTING_TTL: Duration = Duration::from_secs(120);
+// Negotiation stays bounded. Established encrypted routes have a sliding
+// two-party liveness window, never an absolute media-duration deadline.
+const LIVE_IDLE:Duration=Duration::from_secs(35);
 const REQUEST_COOLDOWN: Duration = Duration::from_secs(3);
 const MAX_ICE_PER_PEER: u16 = 128;
 
@@ -38,6 +41,8 @@ struct Session {
     lease_requested:[bool;2],
     extended:bool,
     password_ready:[bool;2],
+    live_ping:[Option<Instant>;2],
+    live:bool,
 }
 #[derive(Default)]
 pub struct Hub {
@@ -94,7 +99,9 @@ impl Hub {
         }
     }
     pub fn prune(&mut self, now: Instant) {
-        let expired: Vec<_> = self.sessions.iter().filter(|(_,s)| now >= s.deadline)
+        let expired: Vec<_> = self.sessions.iter().filter(|(_,s)|{
+            if s.live{s.live_ping.iter().any(|at|at.is_none_or(|at|now.saturating_duration_since(at)>=LIVE_IDLE))}else{now>=s.deadline}
+        })
             .map(|(id,_)| id.clone()).collect();
         for id in expired { self.finish(&id, "expired"); }
     }
@@ -111,7 +118,7 @@ impl Hub {
         }
         if message.validate().is_err() { return Some(error("invalid_message")); }
         match message {
-            Client::Ping => Some(Server::Pong),
+            Client::Ping => {self.route_heartbeat(connection,now);Some(Server::Pong)},
             Client::Lookup{targets}=>{
                 let d=self.devices.get_mut(&connection).expect("registered");
                 if d.last_lookup.is_some_and(|last|now.saturating_duration_since(last)<Duration::from_secs(2)){return Some(error("lookup_limited"));}
@@ -151,6 +158,20 @@ impl Hub {
             }
         }
     }
+    fn route_heartbeat(&mut self,connection:u64,now:Instant){
+        let Some(session)=self.devices.get(&connection).and_then(|d|d.session.as_deref())else{return;};
+        let Some(s)=self.sessions.get_mut(session)else{return;};
+        let role=if s.controller==connection{0}else if s.host==connection{1}else{return;};
+        // No provisional/pending route, plaintext route or half-negotiated
+        // password route can enter the renewable live window.
+        if s.grant.is_none()||s.noise_step!=2||s.sealed_count.iter().any(|&n|n<3)||
+            !s.ice_issued.iter().all(|&issued|issued)||
+            self.accountless&&!s.password_ready.iter().all(|&ready|ready){return;}
+        s.live_ping[role]=Some(now);
+        if s.live_ping.iter().all(|at|at.is_some_and(|at|now.saturating_duration_since(at)<LIVE_IDLE)){
+            s.live=true;
+        }
+    }
     fn request(&mut self, connection:u64, target: String, requested: u8, controller_nonce: String, now: Instant) -> Server {
         let d = self.devices.get_mut(&connection).expect("registered");
         if d.last_request.is_some_and(|last| now.saturating_duration_since(last) < REQUEST_COOLDOWN) {
@@ -177,7 +198,7 @@ impl Hub {
         self.devices.get_mut(&host).unwrap().session=Some(session.clone());
         self.sessions.insert(session.clone(), Session {
             controller:connection,host,requested,controller_nonce,grant:None,
-            deadline: now + PENDING_TTL, offer: false, answer: false, proofs: [false;2], ice_count: [0;2], noise_step:0, sealed_count:[0;2], ice_issued:[false;2],lease_requested:[false;2],extended:false,password_ready:[false;2],
+            deadline: now + PENDING_TTL, offer: false, answer: false, proofs: [false;2], ice_count: [0;2], noise_step:0, sealed_count:[0;2], ice_issued:[false;2],lease_requested:[false;2],extended:false,password_ready:[false;2],live_ping:[None;2],live:false,
         });
         Server::Requested { session, target }
     }
@@ -343,6 +364,45 @@ mod tests {
         assert!(matches!(h.handle(&b,2,lease,now),Some(Server::Error{..})));
         h.prune(now+Duration::from_secs(121));assert!(h.sessions.contains_key(&session));
         h.prune(now+Duration::from_secs(420));assert!(h.sessions.is_empty());
+    }
+    #[test]
+    fn live_encrypted_route_survives_hours_but_one_peer_cannot_keep_it_alive(){
+        for extended in [false,true]{
+            let mut h=Hub::default();let now=Instant::now();let(a,mut arx)=device(&mut h,1);let(b,mut brx)=device(&mut h,2);let(c,_)=device(&mut h,3);
+            let Some(Server::Requested{session,..})=h.handle(&a,1,Client::Request{target:b.clone(),requested:VIEW,controller_nonce:"01".repeat(32)},now)else{panic!("request")};
+            brx.try_recv().unwrap();
+            h.handle(&b,2,Client::Decision{session:session.clone(),grant:Some(VIEW),host_nonce:Some("02".repeat(32))},now);
+            arx.try_recv().unwrap();
+            h.handle(&a,1,Client::Ping,now);h.handle(&b,2,Client::Ping,now);
+            assert!(!h.sessions[&session].live);
+            {let s=h.sessions.get_mut(&session).unwrap();s.noise_step=2;s.sealed_count=[5,5];s.ice_issued=[true,true];s.extended=extended;if extended{s.deadline=now+Duration::from_secs(420);}}
+            h.handle(&a,1,Client::Ping,now);
+            h.handle(&c,3,Client::Ping,now);assert!(!h.sessions[&session].live);
+            h.handle(&b,2,Client::Ping,now);assert!(h.sessions[&session].live);
+            for sec in (10..=7200).step_by(10){
+                let at=now+Duration::from_secs(sec);
+                h.handle(&a,1,Client::Ping,at);h.handle(&b,2,Client::Ping,at);
+                assert!(h.sessions.contains_key(&session));
+            }
+            let last=now+Duration::from_secs(7200);
+            h.handle(&a,1,Client::Ping,last+Duration::from_secs(30));
+            h.prune(last+LIVE_IDLE);
+            assert!(!h.sessions.contains_key(&session));
+            assert!(matches!(arx.try_recv().unwrap(),Server::Closed{..}));
+            assert!(matches!(brx.try_recv().unwrap(),Server::Closed{..}));
+        }
+    }
+    #[test]
+    fn accountless_password_route_requires_both_ready_markers_before_renewal(){
+        let mut h=Hub::default();let now=Instant::now();
+        let(a,_)=device(&mut h,1);let(b,mut brx)=device(&mut h,2);
+        let Some(Server::Requested{session,..})=h.handle(&a,1,Client::Request{target:b.clone(),requested:VIEW,controller_nonce:"01".repeat(32)},now)else{panic!("request")};
+        brx.try_recv().unwrap();
+        h.accountless=true;
+        {let s=h.sessions.get_mut(&session).unwrap();s.grant=Some(VIEW);s.noise_step=2;s.sealed_count=[5,5];s.ice_issued=[true,true];s.password_ready=[true,false];}
+        h.handle(&a,1,Client::Ping,now);h.handle(&b,2,Client::Ping,now);assert!(!h.sessions[&session].live);
+        h.sessions.get_mut(&session).unwrap().password_ready=[true,true];
+        h.handle(&a,1,Client::Ping,now);h.handle(&b,2,Client::Ping,now);assert!(h.sessions[&session].live);
     }
     #[test]
     fn pending_expiry_and_rate_limit() {

@@ -526,7 +526,13 @@ fn supervise(
             else if privacy_sent.is_some_and(|(_,at)|at.elapsed()>Duration::from_secs(4)){Some("Local privacy change was not confirmed".into())}
             else if expired||policy_changed {Some("Saved host policy expired, changed or revoked".into())}
             else if overflow.load(Ordering::Acquire) { Some("Media process output limit exceeded".into()) }
-            else if started.elapsed() >= ({let s=locked(&shared);if s.armed{Duration::from_secs(s.armed_wait+480)}else if s.extended{Duration::from_secs(480)}else{SESSION_LIMIT}}) { Some("Session expired".into()) }
+            else if {
+                let s=locked(&shared);
+                // Once the native routed viewer is live, its own media,
+                // permission and heartbeat watchdogs own the lifetime.
+                let live_screen=matches!(profile,Profile::RoutedView|Profile::RoutedControl|Profile::RoutedAvView|Profile::RoutedAvControl)&&s.stage==Stage::Connected;
+                !live_screen&&started.elapsed()>=if s.armed{Duration::from_secs(s.armed_wait+480)}else if s.extended{Duration::from_secs(480)}else{SESSION_LIMIT}
+            } { Some("Connection setup or bounded operation timed out".into()) }
             else { failure.clone() };
         if stopping.is_none() && (stop.load(Ordering::Acquire) || reason.is_some()) {
             if !profile.graceful() {

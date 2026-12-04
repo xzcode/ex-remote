@@ -114,7 +114,6 @@ async fn serve<B:Backend>(peer:&Peer,channel:&ControlChannel,conn:&mut Connectio
     out(if input{"CONNECTED ROUTED CONTROL"}else{"CONNECTED ROUTED VIEW"})?;
     if !input{channel.send(&[VIEW_LAYOUT_ACK,initial.layout as u8,capture.count as u8])?;}
     let mut stream=runtime_quality::HostQuality::default();if extended{stream.publish(peer,channel)?;}
-    let limit=if extended{runtime_quality::NATIVE_SECONDS}else{30};
     let started=Instant::now();let mut last=started;let mut last_frame=started;
     let mut stats=remote_ex_media::stats::Sampler::default();
     let mut last_audio=Instant::now();
@@ -125,7 +124,6 @@ async fn serve<B:Backend>(peer:&Peer,channel:&ControlChannel,conn:&mut Connectio
         loop{
             if canceled(){return Ok(());}
             connected(peer,channel)?;
-            if started.elapsed()>=Duration::from_secs(limit){return Ok(());}
             let current_epoch=privacy::epoch();
             if current_epoch!=seen_epoch{
                 if input||av||capture.portal{return Err("Privacy pause only supports native screen-only view".into());}

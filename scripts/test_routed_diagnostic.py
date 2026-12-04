@@ -58,6 +58,8 @@ def main():
     armed_test=armed_test or armed_cancel or armed_wrong
     x11_privacy="--x11-privacy-test" in sys.argv[3:]
     password_test="--password-test" in sys.argv[3:]
+    hold_seconds=next((int(arg.split("=",1)[1]) for arg in sys.argv[3:] if arg.startswith("--hold-seconds=")),3)
+    if not 1<=hold_seconds<=600:raise RuntimeError("Invalid explicit fixture hold duration")
     x11_test="--x11-view-test" in sys.argv[3:] or x11_privacy
     if password_test and (not x11_test or x11_privacy):raise RuntimeError("Password fixture requires isolated X11 view")
     power_test="--power-test" in sys.argv[3:]
@@ -83,7 +85,7 @@ def main():
                 sock.bind(("127.0.0.1",0));password_port=sock.getsockname()[1]
             env.update(REMOTE_EX_SIGNAL_BIND=f"127.0.0.1:{password_port}",REMOTE_EX_PUBLIC_BIND="1",REMOTE_EX_ADMISSION="accountless-password")
             env.pop("REMOTE_EX_ALLOWED_DEVICE_FILE",None)
-        deadline=time.monotonic()+(160 if extended_test or armed_test or x11_test else 100)
+        deadline=time.monotonic()+(160+hold_seconds if x11_test else 160 if extended_test or armed_test else 100)
         try:
             if relay_only:
                 # CI-only private interface, not an open or Internet relay.
@@ -314,6 +316,15 @@ def main():
                 time.sleep(2.2)
                 pair[0].stdin.write("RESUME\n");pair[0].stdin.flush()
                 expect(pair,"TRANSFER_RESUMED",deadline)
+            if x11_test:
+                if not x11_privacy:
+                    expect(host,"CONNECTED ROUTED VIEW",deadline)
+                    expect(controller,"CONNECTED ROUTED VIEW",deadline)
+                until=time.monotonic()+hold_seconds
+                while time.monotonic()<until:
+                    if host[0].poll() is not None or controller[0].poll() is not None:raise RuntimeError("Remote screen session ended before explicit disconnect")
+                    time.sleep(.2)
+                controller[0].stdin.close() # Explicit local stop, never automatic expiry.
             if extended_test:
                 expect(controller,"ADAPTIVE_LOW ",deadline)
                 expect(controller,"ADAPTIVE_FULL ",deadline)

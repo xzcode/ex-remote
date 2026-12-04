@@ -96,12 +96,11 @@ async fn run(review:ReviewedRoute,identity:DeviceIdentity,ice:IceReview,roots:ru
     *stage="host_geometry";
     let (mut live,geometry)=transport.ready(&local,&remote,relay_both).await?;
     emit(tx,Event::Ready{geometry:&geometry})?;
-    // Host has its own 30-second media limit. Allow bounded READY/ACK
-    // negotiation followed by the short session; never keep a route alive.
+    // All setup operations have their own deadlines. A verified live
+    // session ends on explicit close, foreground cancellation or lost
+    // signaling/media liveness, not elapsed wall-clock time.
     *stage="live";
-    let end=Instant::now()+Duration::from_secs(75);
     loop{
-        if Instant::now()>=end{return Err("Native route limit".into());}
         tokio::select!{
             biased;
             msg=rx.recv()=>match msg{Some(Command::Close)=>{*stage="close";return live.close().await},_=>return Err("Unexpected live command".into())},
@@ -138,7 +137,7 @@ fn start(seed:&[u8],data:&[u8])->Result<i64>{
             tokio::select!{
                 biased;
                 _=async{while !c.load(Ordering::Acquire){tokio::time::sleep(Duration::from_millis(25)).await;}}=>Ok(()),
-                result=tokio::time::timeout(Duration::from_secs(240),run(review,identity,spec.ice,roots,&mut cmd_rx,&event_tx,&mut stage))=>result.map_err(|_|"Native attempt exceeded limit".to_owned())?,
+                result=run(review,identity,spec.ice,roots,&mut cmd_rx,&event_tx,&mut stage)=>result,
             }
         }));
         let event=match result{Ok(())=>Event::Ended,Err(error)=>Event::Failed{stage,reason:failure_code(&error)}};
