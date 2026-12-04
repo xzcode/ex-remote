@@ -54,3 +54,39 @@ The next reviewed alpha preview may request Android distribution once these
 gates, the official service rollout, and new runtime acceptance are ready.
 
 First official Android connection creates the device identity only after the existing explicit review dialog is approved; subsequent sessions reuse it. Unreadable or partially created credentials are never silently replaced. Merely opening the official setup form does not create an identity or register a device.
+
+## Tokyo operator deployment record — 2026-12-04
+
+The official IPv4 WSS service now runs as a distinct native-password instance
+of alpha.4 server source `8a6814b30fc39b575a39740f82850a14f9db95c5`.
+The prior private M14 loopback signaling and operator HTTP management remain
+unchanged. The official service is enabled in systemd as
+`ex-remote-official.service`, with the dedicated `compose.official.yml`,
+`config/signaling.official.env`, and private `official-metrics` directory
+under `/opt/ex-remote`. The private admin port is not public.
+The official public leaf uses the already validated IP SAN and pinned CA.
+The friendly DNS name is not yet configured; the IP preset is transitional.
+
+The existing coturn instance now has an additional persistent, narrowly
+scoped UID/source-port firewall chain `EX_REMOTE_TURN_OFFICIAL`. Outbound
+relay UDP may go only to the same node's public/private address and relay
+ports 49160–49259; direct P2P still uses the client's normal ICE path.
+Both participants can use allocations on this node. This deliberately
+does not support arbitrary public UDP forwarding or mixed third-party
+TURN relay destinations. The existing IPv6/private/metadata guard and
+allocation/bandwidth quotas remain. Two real allocations using the
+public advertised addresses exchanged data before and after the new
+rule; the arbitrary external-destination test incremented the reject
+counter. The service drop-in reapplies the restriction on restart.
+
+Verified: isolated WSS registration, exact short-code resolution, host
+refusal, pre-auth ICE refusal, legacy-registration rejection and
+source-slot limiting; public IPv4 TLS and signed accountless registration
+from independently authorized Seoul and Shanghai hosts. The first
+combined external request test did not finish before the test host
+timed out; do not report a full cross-site session acceptance. No
+physical-device control/audio test was completed. Live official health
+and private health both passed after activation. The desktop and Android
+preset remains on the M16 branch, not in the published alpha.4 clients.
+Android release artifacts, distribution approval and persistent publisher
+signing are still separate gates; no Android release asset was uploaded.
