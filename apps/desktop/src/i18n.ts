@@ -1,4 +1,7 @@
 export const en = {
+  passwordRepeat:"Keep accepting connections",
+  passwordRepeatNotice:"While this local application is running and access is enabled, wait again after a clean session. Rejected attempts cool down; errors after authentication, local stop or desktop permission changes stop the service. Idle registration refreshes every 15 minutes.",
+  passwordRepeatActive:"Repeated password access enabled",
   passwordStorageMode:"Local password storage",
   passwordTemporary:"Temporary password",
   passwordSave:"Save or replace personal password",
@@ -267,6 +270,9 @@ export const en = {
 } as const;
 export type TextKey = keyof typeof en;
 export const zh: Record<TextKey, string> = {
+  passwordRepeat:"持续等待远程连接",
+  passwordRepeatNotice:"本机应用运行且远控已启用时，正常会话结束后自动重新等待。失败的密码请求会冷却；认证后异常、本机停止或桌面权限变化将停止服务。空闲注册每 15 分钟刷新。",
+  passwordRepeatActive:"持续密码访问已启用",
   passwordStorageMode:"本机密码保存方式",
   passwordTemporary:"临时密码",
   passwordSave:"保存或更换个人密码",

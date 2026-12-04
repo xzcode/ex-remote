@@ -28,7 +28,9 @@ async fn accountless_wss_password_route_and_refusal(){
     for correct in [true,false]{
         let host_id=DeviceIdentity::generate();let controller_id=DeviceIdentity::generate();
         let code=password_access::device_code(&host_id);
-        let password=password_access::LocalPassword::create_local(host_id.fingerprint(),PASSWORD).unwrap();
+        let created=password_access::LocalPassword::create_local(host_id.fingerprint(),PASSWORD).unwrap();
+        let saved=created.encode_local(SERVER).unwrap();
+        let password=password_access::LocalPassword::decode_local(host_id.fingerprint(),SERVER,&saved).unwrap();
         let mut host=Connection::register_password(endpoint(),&host_id,roots.clone(),false).await.unwrap();
         let mut controller=Connection::register_password(endpoint(),&controller_id,roots.clone(),true).await.unwrap();
         let mut budget=password_access::LocalAttemptBudget::default();

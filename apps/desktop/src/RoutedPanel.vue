@@ -17,7 +17,7 @@ type Change={op:'create_folder';parent:number|null;name:string}|{op:'create_file
 type FileReview={items:{operation:string;source:string[]|null;destination:string[];subtree_entries?:number|null;subtree_bytes?:number|null}[];recovery:string|null};
 type PowerAction="shutdown"|"restart";
 type PowerReview={action:PowerAction;token:string};
-type Snapshot={privacy_available?:boolean;privacy_paused?:boolean;privacy_pending?:boolean|null;power_review?:PowerReview|null;power_approved?:boolean;power_accepted?:PowerAction|null;power_os_submitted?:boolean;stage:Stage;active:boolean;local_key:string|null;device_id:string|null;detail:string|null;profile:string;input_released:boolean;decoded_fps?:number|null;decoded_bps?:number|null;transfer_done?:number|null;transfer_total?:number|null;transfer_verified?:boolean;transfer_paused?:boolean;checkpoint_saved?:number|null;directory_entries?:number|null;clipboard_sent?:number|null;clipboard_received?:number|null;catalog?:CatalogEntry[];catalog_ready?:boolean;catalog_selected?:number|null;manage_review?:FileReview|null;manage_token?:string|null;manage_submitted?:boolean;manage_approved?:boolean;manage_applied?:number|null;armed?:boolean;extended?:boolean;stream_quality?:string|null;stream_decoded?:string|null;resume_offset?:number|null;audio_volume?:number|null;network_bps?:number|null;rtt_ms?:number|null;loss_pct?:number|null;route_type?:string|null};
+type Snapshot={privacy_available?:boolean;privacy_paused?:boolean;privacy_pending?:boolean|null;power_review?:PowerReview|null;power_approved?:boolean;power_accepted?:PowerAction|null;power_os_submitted?:boolean;stage:Stage;active:boolean;local_key:string|null;device_id:string|null;detail:string|null;profile:string;input_released:boolean;decoded_fps?:number|null;decoded_bps?:number|null;transfer_done?:number|null;transfer_total?:number|null;transfer_verified?:boolean;transfer_paused?:boolean;checkpoint_saved?:number|null;directory_entries?:number|null;clipboard_sent?:number|null;clipboard_received?:number|null;catalog?:CatalogEntry[];catalog_ready?:boolean;catalog_selected?:number|null;manage_review?:FileReview|null;manage_token?:string|null;manage_submitted?:boolean;manage_approved?:boolean;manage_applied?:number|null;armed?:boolean;service_running?:boolean;service_completed?:number;extended?:boolean;stream_quality?:string|null;stream_decoded?:string|null;resume_offset?:number|null;audio_volume?:number|null;network_bps?:number|null;rtt_ms?:number|null;loss_pct?:number|null;route_type?:string|null};
 type Device={device_id:string;public_key:string;label:string};
 type Display={id:number;name:string;width:number;height:number;primary:boolean};
 const props=defineProps<{t:(key:TextKey)=>string;slot:number;visible:boolean;initialMode?:"view"|"file";initialRole?:"host"|"controller";initialInvitation?:string;initialPeer?:{url:string;server_id:string;device_id:string;public_key:string}|null}>();
@@ -79,7 +79,7 @@ watch(sharedIdentity,()=>{enrollment.value=null;});
 const displays=ref<Display[]>([]),displayId=ref<number|null>(null),trusted=ref<Device[]>([]),chosen=ref(""),peerId=ref(""),peerKey=ref("");
 const approved=ref(false),submitted=ref(false),busy=ref(false),error=ref("");
 const passwordMode=ref(false),connectionPassword=ref(""),connectionCode=ref(""),passwordConfirmed=ref(false),showPassword=ref(false);
-const credentialAction=ref<"temporary"|"save"|"reuse">("temporary");
+const credentialAction=ref<"temporary"|"save"|"reuse">("temporary"),repeatPassword=ref(true);
 const reusePassword=computed(()=>role.value==="host"&&credentialAction.value==="reuse");
 const validPasswordSetup=computed(()=>reusePassword.value||validPassword.value);
 watch(credentialAction,()=>clearPassword());
@@ -116,7 +116,7 @@ const canConfirm=computed(()=>!passwordMode.value&&!busy.value&&!pollUnavailable
 watch(armAvailable,v=>{if(!v)armed.value=false;});
 watch([role,mode],()=>{portalSource.value="";armed.value=false;extended.value=false;secondaryControl.value=false;displayId.value=null;extraDisplays.value=[];displays.value=[];approved.value=false;});
 watch(displayId,()=>{extraDisplays.value=[];passwordConfirmed.value=false;});
-watch([relay,extended,quality,connectionCode,connectionPassword,persistent],()=>{passwordConfirmed.value=false;});
+watch([relay,extended,quality,connectionCode,connectionPassword,persistent,repeatPassword],()=>{passwordConfirmed.value=false;});
 watch(()=>snapshot.value.active,active=>{if(!active)clearPassword();});
 watch([url,serverId,ca],()=>{trusted.value=[];chosen.value="";peerId.value="";peerKey.value="";approved.value=false;});
 watch(chosen,id=>{if(id){peerId.value=id;peerKey.value=trusted.value.find(x=>x.device_id===id)?.public_key??"";}approved.value=false;});
@@ -203,7 +203,7 @@ async function clearFinished(){
 async function prepare(){
  if(!canPrepare.value)return;
  if(passwordMode.value){
-  try{await command("routed_password_prepare",{role:role.value,mode:mode.value,url:url.value.trim(),serverId:serverId.value.trim(),displayId:role.value==="host"?displayId.value:null,relayOnly:relay.value,persistent:persistent.value,storageConsent:persistent.value,caPath:ca.value.trim()||null,quality:quality.value,extended:extended.value,deviceCode:role.value==="controller"?connectionCode.value:null,password:reusePassword.value?"":connectionPassword.value,credentialAction:role.value==="host"?credentialAction.value:"temporary",confirmed:passwordConfirmed.value});}
+  try{await command("routed_password_prepare",{role:role.value,mode:mode.value,url:url.value.trim(),serverId:serverId.value.trim(),displayId:role.value==="host"?displayId.value:null,relayOnly:relay.value,persistent:persistent.value,storageConsent:persistent.value,caPath:ca.value.trim()||null,quality:quality.value,extended:extended.value,deviceCode:role.value==="controller"?connectionCode.value:null,password:reusePassword.value?"":connectionPassword.value,credentialAction:role.value==="host"?credentialAction.value:"temporary",repeat:role.value==="host"&&repeatPassword.value,confirmed:passwordConfirmed.value});}
   finally{passwordConfirmed.value=false;if(role.value==="controller"||!snapshot.value.active)clearPassword();}
   return;
  }
@@ -265,7 +265,9 @@ onBeforeUnmount(()=>{clearPassword();disposed=true;stopDrop?.();if(timer!==undef
    <button type="button" :disabled="busy||snapshot.active" @click="forgetSavedPassword">{{ t("passwordForget") }}</button></template>
    <template v-if="!reusePassword"><label>{{ t("passwordConnectionSecret") }}</label>
    <div class="actions"><input :type="showPassword?'text':'password'" v-model="connectionPassword" maxlength="256" :readonly="busy||snapshot.active" autocomplete="new-password" @input="passwordConfirmed=false"/><button type="button" @click="showPassword=!showPassword">{{ t(showPassword?"passwordHide":"passwordShow") }}</button><button v-if="role==='host'" :disabled="busy||snapshot.active" @click="randomPassword">{{ t("passwordGenerate") }}</button></div></template>
-   <p v-if="role==='host'" class="muted">{{ t("passwordHostNotice") }}</p>
+   <template v-if="role==='host'"><label class="check-label"><input type="checkbox" v-model="repeatPassword" :disabled="busy||snapshot.active"/>{{ t("passwordRepeat") }}</label>
+   <p class="muted">{{ t(repeatPassword?"passwordRepeatNotice":"passwordHostNotice") }}</p>
+   <p v-if="snapshot.service_running" class="muted">{{ t("passwordRepeatActive") }} · {{ t("serviceCompleted") }}: {{ snapshot.service_completed??0 }}</p></template>
    <label class="check-label"><input type="checkbox" v-model="passwordConfirmed" :disabled="busy||snapshot.active"/>{{ t("passwordApproveScope") }}</label>
   </div>
   <div v-if="mode==='power'" class="field"><p>{{ t("powerNotice") }}</p><template v-if="role==='controller'"><label>{{ t("powerAction") }}</label><select v-model="powerAction" :disabled="busy||pollUnavailable||snapshot.active"><option value="restart">{{ t("powerRestart") }}</option><option value="shutdown">{{ t("powerShutdown") }}</option></select></template></div>

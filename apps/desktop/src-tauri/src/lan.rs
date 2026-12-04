@@ -541,6 +541,7 @@ fn supervise(
             stage(&shared, Stage::Stopping, None);
         }
         if stopping.is_some_and(|since| since.elapsed() >= Duration::from_secs(8)) {
+            locked(&shared).password_retry=0;
             stage(&shared, Stage::Failed, Some(if profile.requires_release(){"Control process did not stop in time; input release is not confirmed.".into()}else{"Transfer process did not stop in time; temporary-file cleanup is not confirmed.".into()}));
             return;
         }
@@ -689,6 +690,7 @@ fn supervise(
             }
             Ok(None) => {}
             Err(e) => {
+                locked(&shared).password_retry=0;
                 let reason = if profile.requires_release() {
                     format!("Process status unavailable: {e}; input release not confirmed.")
                 } else { e.to_string() };
