@@ -35,7 +35,8 @@ public final class NativeControllerActivity extends Activity {
     private LinearLayout root,form,toolbar,keys;
     private ScrollView keyDock;
     private EditText endpoint,server,host,stun,turn,ca,deviceCode,connectionPassword;
-    private CheckBox control,relay,passwordMode;
+    private CheckBox control,relay,passwordMode,customServer;
+    private LinearLayout serverFields,pinnedFields,passwordFields;
     private TextView status;
     private Button connect,stop,input,next,keyboard,rightClick,scrollUp,scrollDown;
     private NativeVideoView renderer;
@@ -60,12 +61,14 @@ public final class NativeControllerActivity extends Activity {
         add(root,status);
         ScrollView scroll=new ScrollView(this);form=new LinearLayout(this);form.setOrientation(LinearLayout.VERTICAL);scroll.addView(form);
         TextView note=new TextView(this);note.setText(R.string.native_controller_notice);note.setPadding(0,dp(8),0,dp(12));add(form,note);
-        endpoint=field(form,R.string.native_controller_endpoint,true,512);
-        server=field(form,R.string.native_controller_server,false,64);
-        passwordMode=new CheckBox(this);passwordMode.setText(R.string.native_password_mode);passwordMode.setTag("native_password_mode");add(form,passwordMode);
-        LinearLayout pinnedFields=new LinearLayout(this);pinnedFields.setOrientation(LinearLayout.VERTICAL);add(form,pinnedFields);
+        customServer=new CheckBox(this);customServer.setText(R.string.native_custom_server);customServer.setTag("native_custom_server");add(form,customServer);
+        serverFields=new LinearLayout(this);serverFields.setOrientation(LinearLayout.VERTICAL);add(form,serverFields);
+        endpoint=field(serverFields,R.string.native_controller_endpoint,true,512);
+        server=field(serverFields,R.string.native_controller_server,false,64);
+        passwordMode=new CheckBox(this);passwordMode.setText(R.string.native_password_mode);passwordMode.setTag("native_password_mode");add(serverFields,passwordMode);
+        pinnedFields=new LinearLayout(this);pinnedFields.setOrientation(LinearLayout.VERTICAL);add(form,pinnedFields);
         host=field(pinnedFields,R.string.native_controller_host,false,64);
-        LinearLayout passwordFields=new LinearLayout(this);passwordFields.setOrientation(LinearLayout.VERTICAL);add(form,passwordFields);
+        passwordFields=new LinearLayout(this);passwordFields.setOrientation(LinearLayout.VERTICAL);add(form,passwordFields);
         deviceCode=field(passwordFields,R.string.native_password_code,false,32);
         connectionPassword=field(passwordFields,R.string.native_password_secret,false,256);
         connectionPassword.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
@@ -76,12 +79,14 @@ public final class NativeControllerActivity extends Activity {
             passwordFields.setVisibility(checked?View.VISIBLE:View.GONE);
             connectionPassword.getText().clear();
         });
-        stun=field(form,R.string.native_controller_stun,true,512);
-        turn=field(form,R.string.native_controller_turn,true,512);
-        ca=field(form,R.string.native_controller_ca,false,16384);
+        stun=field(serverFields,R.string.native_controller_stun,true,512);
+        turn=field(serverFields,R.string.native_controller_turn,true,512);
+        ca=field(serverFields,R.string.native_controller_ca,false,16384);
         ca.setSingleLine(false);ca.setMinLines(3);ca.setMaxLines(6);
         ca.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE|android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-        relay=new CheckBox(this);relay.setText(R.string.native_controller_relay);add(form,relay);
+        relay=new CheckBox(this);relay.setText(R.string.native_controller_relay);add(serverFields,relay);
+        customServer.setOnCheckedChangeListener((b,checked)->selectServer(checked));
+        selectServer(false);
         control=new CheckBox(this);control.setText(R.string.native_controller_control);control.setTag("native_controller_control");add(form,control);
         connect=button(R.string.native_controller_connect,v->review());add(form,connect);
         add(form,button(R.string.native_identity_entry,v->{if(current==null&&foreground)startActivity(new android.content.Intent(this,NativeIdentityActivity.class));}));
@@ -128,6 +133,18 @@ public final class NativeControllerActivity extends Activity {
         });
         setContentView(root);showSetup(R.string.native_controller_idle);
     }
+    private void selectServer(boolean custom){
+        if(current!=null||reviewDialog!=null)return;
+        connectionPassword.getText().clear();deviceCode.getText().clear();host.getText().clear();
+        endpoint.setText(custom?"":BuildConfig.OFFICIAL_URL);
+        server.setText(custom?"":BuildConfig.OFFICIAL_SERVER_ID);
+        stun.setText(custom?"":BuildConfig.OFFICIAL_STUN);
+        turn.setText(custom?"":BuildConfig.OFFICIAL_TURN);
+        ca.getText().clear();relay.setChecked(false);passwordMode.setChecked(!custom);
+        pinnedFields.setVisibility(custom?View.VISIBLE:View.GONE);
+        passwordFields.setVisibility(custom?View.GONE:View.VISIBLE);
+        serverFields.setVisibility(custom?View.VISIBLE:View.GONE);
+    }
     private void showSetup(int text){
         status.setText(text);View setup=root.findViewWithTag("setup");setup.setVisibility(View.VISIBLE);
         toolbar.setVisibility(View.GONE);renderer.setVisibility(View.GONE);keyDock.setVisibility(View.GONE);connect.setEnabled(foreground);
@@ -147,7 +164,9 @@ public final class NativeControllerActivity extends Activity {
     private void review(){
         if(!foreground||current!=null||reviewDialog!=null)return;
         String url=value(endpoint),s=value(server),h=value(host),st=value(stun),tu=value(turn),pem=value(ca);
-        final boolean passwordAccess=passwordMode.isChecked();
+        final boolean official=!customServer.isChecked();
+        final boolean passwordAccess=official||passwordMode.isChecked();
+        if(official&&(!url.equals(BuildConfig.OFFICIAL_URL)||!s.equals(BuildConfig.OFFICIAL_SERVER_ID)||!st.equals(BuildConfig.OFFICIAL_STUN)||!tu.equals(BuildConfig.OFFICIAL_TURN)||!pem.isEmpty())){status.setText(R.string.native_controller_invalid);return;}
         if(passwordAccess)h=value(deviceCode).replace(" ","").replace("-","").toLowerCase(Locale.ROOT);
         String secret=passwordAccess?connectionPassword.getText().toString():null;
         byte[] secretCheck=secret==null?new byte[0]:secret.getBytes(StandardCharsets.UTF_8);
@@ -167,7 +186,7 @@ public final class NativeControllerActivity extends Activity {
                 !pem.isEmpty()&&(!pem.startsWith("-----BEGIN CERTIFICATE-----")||!pem.endsWith("-----END CERTIFICATE-----")||pem.contains("PRIVATE KEY"))){
                 Arrays.fill(request,(byte)0);status.setText(R.string.native_controller_invalid);return;
             }
-            String trust=pem.isEmpty()?getString(R.string.native_controller_public_ca):
+            String trust=official?getString(R.string.native_official_trust):pem.isEmpty()?getString(R.string.native_controller_public_ca):
                 getString(R.string.native_controller_private_ca)+"\nSHA-256: "+sha256(pem);
 
             String scope=getString(allow?R.string.native_controller_control:R.string.native_controller_view);

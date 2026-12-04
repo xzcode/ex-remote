@@ -183,7 +183,7 @@ function reviewDevice(peer:Target){
               <label for="quick-invite">{{ t("invitationCode") }}</label>
               <textarea id="quick-invite" v-model="inviteDraft" rows="2" maxlength="2048" autocomplete="off" spellcheck="false"/>
               <button class="primary" :disabled="navLocked||!native||!inviteDraft.trim()" @click="openRouted('controller',true)">{{ t("workspaceReviewInvite") }}</button>
-              <button class="quiet-link" :disabled="navLocked" @click="openRouted('controller')">{{ t("routedManual") }} <WorkspaceIcon name="chevron"/></button>
+              <button class="primary" :disabled="navLocked" @click="openRouted('controller')">{{ t("officialQuickConnect") }} <WorkspaceIcon name="chevron"/></button>
             </section>
           </div>
           <section class="panel first-use">

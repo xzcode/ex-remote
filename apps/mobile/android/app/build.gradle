@@ -1,7 +1,9 @@
 plugins {
     id 'com.android.application'
 }
+def officialNode = new groovy.json.JsonSlurper().parse(file('../../../../crates/rendezvous-client/official-service.json'))
 android {
+    buildFeatures { buildConfig true }
     namespace 'com.remoteex.mobile'
     compileSdk 35
     defaultConfig {
@@ -9,9 +11,12 @@ android {
         minSdk 26
         ndk { abiFilters 'armeabi-v7a', 'arm64-v8a', 'x86', 'x86_64' }
         targetSdk 35
-        versionCode 1
-        versionName '0.1.0-alpha.1-mobile'
+        versionName '0.1.0-alpha.5-mobile'
+        versionCode 5
         testInstrumentationRunner 'com.remoteex.mobile.OfflineSmoke'
+        ['URL':'url','SERVER_ID':'server_id','STUN':'stun','TURN':'turn'].each { key,field ->
+            buildConfigField 'String', "OFFICIAL_${key}", groovy.json.JsonOutput.toJson(officialNode[field])
+        }
     }
     sourceSets {
         main.assets.srcDirs = ['../../../../build/mobile-assets']

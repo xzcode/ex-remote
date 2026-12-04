@@ -709,7 +709,7 @@ pub async fn run(native_allowed:bool)->MediaResult<()>{
         Some((pin,record))
     }else{None};
     let mut conn=if password_session{
-        let roots=match ca{Some(path)=>roots(&path)?,None=>remote_ex_rendezvous_client::tls_roots::public()};
+        let roots=remote_ex_rendezvous_client::official_service::password_roots(&url,pin,ca.as_deref().map(roots).transpose()?)?;
         Connection::register_password(endpoint,&id,roots,!host).await?
     }else{match (shared_controller,ca){
         (true,Some(path))=>Connection::register_controller_with_roots(endpoint,&id,roots(&path)?).await?,

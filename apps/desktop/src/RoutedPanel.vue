@@ -10,6 +10,7 @@ import WorkspaceIcon from "./WorkspaceIcon.vue";
 import {selectedRows} from "./catalog-view";
 import TransferTask from "./TransferTask.vue";
 import {transferProgress} from "./transfer-progress";
+import officialService from "../../../crates/rendezvous-client/official-service.json";
 type SlotSummary={status:TextKey;mode:TextKey;active:boolean;percent:number|null};
 type Stage="idle"|"starting"|"awaiting_approval"|"connecting"|"listening"|"connected"|"stopping"|"passed"|"failed"|"canceled";
 type CatalogEntry={parts:string[];directory:boolean;size:number};
@@ -70,7 +71,7 @@ const isView=computed(()=>mode.value==="view"||mode.value==="av_view");
 const isAv=computed(()=>mode.value==="av_view"||mode.value==="av_control");
 const isDisplay=computed(()=>isView.value||mode.value==="control"||mode.value==="av_control");
 const hasAudio=computed(()=>isAv.value||mode.value==="audio");
-const url=ref(""),serverId=ref(""),ca=ref(""),relay=ref(false),persistent=ref(false),sharedIdentity=ref(false);
+const official=ref(props.initialMode!=="file"&&!props.initialPeer&&!props.initialInvitation),url=ref(official.value?officialService.url:""),serverId=ref(official.value?officialService.server_id:""),ca=ref(""),relay=ref(false),persistent=ref(official.value&&role.value==="host"),sharedIdentity=ref(false);
 const shareAvailable=computed(()=>persistent.value&&role.value==="controller"&&["test","view","control","av_view","av_control"].includes(mode.value));
 const enrollment=ref<{device_id:string;public_key:string}|null>(null);
 watch(persistent,value=>{if(!value){enrollment.value=null;sharedIdentity.value=false;}});
@@ -78,7 +79,7 @@ watch(shareAvailable,value=>{if(!value)sharedIdentity.value=false;});
 watch(sharedIdentity,()=>{enrollment.value=null;});
 const displays=ref<Display[]>([]),displayId=ref<number|null>(null),trusted=ref<Device[]>([]),chosen=ref(""),peerId=ref(""),peerKey=ref("");
 const approved=ref(false),submitted=ref(false),busy=ref(false),error=ref("");
-const passwordMode=ref(false),connectionPassword=ref(""),connectionCode=ref(""),passwordConfirmed=ref(false),showPassword=ref(false);
+const passwordMode=ref(official.value),connectionPassword=ref(""),connectionCode=ref(""),passwordConfirmed=ref(false),showPassword=ref(false);
 const credentialAction=ref<"temporary"|"save"|"reuse">("temporary"),repeatPassword=ref(true);
 const reusePassword=computed(()=>role.value==="host"&&credentialAction.value==="reuse");
 const validPasswordSetup=computed(()=>reusePassword.value||validPassword.value);
@@ -90,7 +91,20 @@ function clearPassword(){connectionPassword.value="";passwordConfirmed.value=fal
 function randomPassword(){const a=crypto.getRandomValues(new Uint8Array(12));connectionPassword.value=Array.from(a,x=>x.toString(16).padStart(2,"0")).join("");a.fill(0);showPassword.value=true;passwordConfirmed.value=false;}
 watch([role,mode,url,serverId],()=>{clearPassword();connectionCode.value="";credentialAction.value="temporary";});
 watch(passwordMode,v=>{clearPassword();connectionCode.value="";if(v){armed.value=false;secondaryControl.value=false;sharedIdentity.value=false;extraDisplays.value=[];}});
-watch(passwordEligible,v=>{if(!v)passwordMode.value=false;});
+function useCustom(clear=true){
+ official.value=false;passwordMode.value=false;
+ if(clear){url.value="";serverId.value="";ca.value="";}
+}
+function useOfficial(){
+ if(busy.value||snapshot.value.active)return;
+ if(!["view","control"].includes(mode.value))mode.value="view";
+ if(portalHost.value){error.value=props.t("officialUnsupported");return;}
+ official.value=true;url.value=officialService.url;serverId.value=officialService.server_id;ca.value="";
+ passwordMode.value=true;relay.value=false;extended.value=false;
+ persistent.value=role.value==="host"&&props.slot===0;
+}
+watch(passwordEligible,v=>{if(!v){if(official.value)useCustom();else passwordMode.value=false;}});
+watch(role,v=>{if(official.value){persistent.value=v==="host"&&props.slot===0;void nextTick(()=>{if(v==="host"&&official.value)randomPassword();});}});
 const saveHistory=ref(false),invitation=ref(""),quality=ref("compat"),extended=ref(false),armed=ref(false);
 const armAvailable=computed(()=>platform.value?.os!=="linux"&&role.value==="host"&&persistent.value&&(mode.value==="view"||mode.value==="control"));
 type Invitation={url:string;server_id:string;device_id:string;public_key:string;mode:"test"|"view"|"control"|"av_view"|"av_control";expires_at:number};
@@ -111,7 +125,7 @@ const canPauseTransfer=computed(()=>!pollUnavailable.value&&observedMode.value==
 const canStopTransfer=computed(()=>snapshot.value.active&&snapshot.value.stage!=="stopping");
 watch([snapshot,mode,busy,pollUnavailable],()=>emit("summary",{status:pollUnavailable.value?"sessionStatusUnavailable":busy.value&&snapshot.value.stage==="idle"?"sessionWorking":statusKey.value,mode:modeLabels[snapshot.value.stage==="idle"?mode.value:observedMode.value]??"sessionProfile",active:snapshot.value.active,percent:transferMode.value&&!pollUnavailable.value?transferProgress(snapshot.value).percent:null}),{immediate:true});
 const validHex=(s:string)=>/^[a-fA-F0-9]{64}$/.test(s.trim());
-const canPrepare=computed(()=> (!passwordMode.value||passwordEligible.value&&validPasswordSetup.value&&passwordConfirmed.value&&(role.value==="host"?(persistent.value&&props.slot===0):validCode.value))&&native&&!busy.value&&!pollUnavailable.value&&snapshot.value.stage==="idle"&&!snapshot.value.active&&url.value.trim().startsWith("wss://")&&validHex(serverId.value)&&(!isWayland.value||mode.value==="view"||mode.value==="test"||mode.value==="power"||mode.value==="control"&&(role.value==="controller"||!!platform.value?.portal_control))&&(!isDisplay.value||role.value==="controller"||(portalHost.value?!!platform.value?.wayland_portal&&!!platform.value.portal_sources.includes(portalSource.value)&&(mode.value!=="control"||portalSource.value==="monitor"&&platform.value.portal_control):displayId.value!==null))&&(!(["file","directory","catalog","catalog_batch"].includes(mode.value)||mode.value==="manage"&&role.value==="host")||!!transferPath.value.trim()));
+const canPrepare=computed(()=> (!official.value||passwordMode.value&&url.value===officialService.url&&serverId.value===officialService.server_id&&!ca.value)&&(!passwordMode.value||passwordEligible.value&&validPasswordSetup.value&&passwordConfirmed.value&&(role.value==="host"?(persistent.value&&props.slot===0):validCode.value))&&native&&!busy.value&&!pollUnavailable.value&&snapshot.value.stage==="idle"&&!snapshot.value.active&&url.value.trim().startsWith("wss://")&&validHex(serverId.value)&&(!isWayland.value||mode.value==="view"||mode.value==="test"||mode.value==="power"||mode.value==="control"&&(role.value==="controller"||!!platform.value?.portal_control))&&(!isDisplay.value||role.value==="controller"||(portalHost.value?!!platform.value?.wayland_portal&&!!platform.value.portal_sources.includes(portalSource.value)&&(mode.value!=="control"||portalSource.value==="monitor"&&platform.value.portal_control):displayId.value!==null))&&(!(["file","directory","catalog","catalog_batch"].includes(mode.value)||mode.value==="manage"&&role.value==="host")||!!transferPath.value.trim()));
 const canConfirm=computed(()=>!passwordMode.value&&!busy.value&&!pollUnavailable.value&&snapshot.value.stage==="awaiting_approval"&&!!snapshot.value.device_id&&validHex(peerId.value)&&validHex(peerKey.value)&&approved.value&&!submitted.value&&(!snapshot.value.armed||!!chosen.value&&trusted.value.some(d=>d.device_id===chosen.value&&d.public_key===peerKey.value))&&peerKey.value.trim().toLowerCase()!==snapshot.value.local_key);
 watch(armAvailable,v=>{if(!v)armed.value=false;});
 watch([role,mode],()=>{portalSource.value="";armed.value=false;extended.value=false;secondaryControl.value=false;displayId.value=null;extraDisplays.value=[];displays.value=[];approved.value=false;});
@@ -173,7 +187,8 @@ async function loadTrusted(){
  catch(e){error.value=String(e);}finally{busy.value=false;}
 }
 async function readInvitation(){
- passwordMode.value=false;
+ if(busy.value||snapshot.value.active)return;
+ useCustom(false);
  if(busy.value||snapshot.value.active)return;busy.value=true;error.value="";
  try{const i=await invoke<Invitation>("invitation_parse",{code:invitation.value.trim()});role.value="controller";url.value=i.url;serverId.value=i.server_id;mode.value=i.mode;ca.value="";approved.value=false;
  // Apply target after reactive server/role watchers clear the old pin.
@@ -195,7 +210,7 @@ async function clearFinished(){
   transferPath.value="";resumeFrom.value="";checkpointPath.value="";
   catalogChoice.value=null;batchChoice.value=[];catalogQuery.value="";changes.value=[];parentIndex.value=null;fileIndex.value=null;newName.value="";
   reviewConfirmed.value=false;planConfirmed.value=false;powerConfirmed.value=false;
-  armed.value=false;extended.value=false;secondaryControl.value=false;sharedIdentity.value=false;persistent.value=false;clearPassword();connectionCode.value="";
+  armed.value=false;extended.value=false;secondaryControl.value=false;sharedIdentity.value=false;persistent.value=official.value&&role.value==="host"&&props.slot===0;clearPassword();connectionCode.value="";
   saveHistory.value=false;invitation.value="";displayId.value=null;extraDisplays.value=[];displays.value=[];portalSource.value="";
   // The endpoint and mode are a draft only; the next Prepare is explicit.
  }catch(e){if(!disposed)error.value=String(e);}finally{if(!disposed)busy.value=false;}
@@ -221,13 +236,13 @@ let stopDrop:(()=>void)|undefined;
 // not prepare/register/connect, infer permissions or persist a grant.
 async function reviewSavedPeer(){
  const p=props.initialPeer;
- passwordMode.value=false;
+ useCustom(false);
  if(!p||!native||busy.value||snapshot.value.active)return;
  url.value=p.url;serverId.value=p.server_id;ca.value="";role.value="controller";mode.value="view";approved.value=false;
  await nextTick();if(disposed||snapshot.value.active)return;
  peerId.value=p.device_id;peerKey.value=p.public_key;approved.value=false;
 }
-onMounted(()=>{void poll();if(native&&props.initialInvitation){invitation.value=props.initialInvitation;void readInvitation();}else if(native&&props.initialPeer)void reviewSavedPeer();if(native)void invoke<PlatformCaps>("platform_capabilities").then(c=>{if(!disposed){platform.value=c;if(c.os==="linux"){persistent.value=false;sharedIdentity.value=false;}}}).catch(e=>{if(!disposed)error.value=String(e);});timer=window.setInterval(poll,400);if(native)void getCurrentWebview().onDragDropEvent(event=>{
+onMounted(()=>{void poll();if(native&&props.initialInvitation){invitation.value=props.initialInvitation;void readInvitation();}else if(native&&props.initialPeer)void reviewSavedPeer();if(native)void invoke<PlatformCaps>("platform_capabilities").then(c=>{if(!disposed){platform.value=c;if(c.os==="linux"){if(!official.value)persistent.value=false;sharedIdentity.value=false;}if(official.value&&role.value==="host"&&passwordEligible.value)void nextTick(randomPassword);}}).catch(e=>{if(!disposed)error.value=String(e);});timer=window.setInterval(poll,400);if(native)void getCurrentWebview().onDragDropEvent(event=>{
  if(event.payload.type!=="drop"||!props.visible||busy.value||snapshot.value.active||role.value!==sender.value||!["file","directory"].includes(mode.value))return;
  if(event.payload.paths.length!==1){error.value=props.t("dropSingle");return;}
  transferPath.value=event.payload.paths[0]??"";approved.value=false;
@@ -247,17 +262,21 @@ onBeforeUnmount(()=>{clearPassword();disposed=true;stopDrop?.();if(timer!==undef
   <button v-for="item in fileModes" :key="item.value" :aria-pressed="mode===item.value" :class="{selected:mode===item.value}" :disabled="busy||pollUnavailable||snapshot.active" @click="mode=item.value"><WorkspaceIcon name="files"/><span>{{ t(item.label) }}</span></button>
  </div>
  <div v-if="snapshot.active&&isDisplay" class="view-notice">{{ t(role==="host"?"routedHostNotice":"controlControllerNotice") }}</div>
- <details class="connection-section" :open="!!initialInvitation||undefined"><summary>{{ t("invitationCode") }}</summary><div class="field"><label>{{ t("invitationCode") }}</label><textarea v-model="invitation" maxlength="2048" :readonly="snapshot.active" rows="2"/><div class="actions"><button :disabled="busy||pollUnavailable||snapshot.active||!invitation.trim()" @click="readInvitation">{{ t("invitationImport") }}</button><button :disabled="busy||pollUnavailable||role!=='host'||!snapshot.device_id||isExchange||mode==='audio'||mode==='clipboard_sync'||mode==='catalog'||mode==='catalog_batch'||mode==='manage'||mode==='power'" @click="makeInvitation">{{ t("invitationCreate") }}</button></div><p class="muted">{{ t("invitationNotice") }}</p></div></details>
+ <details v-if="!official" class="connection-section" :open="!!initialInvitation||undefined"><summary>{{ t("invitationCode") }}</summary><div class="field"><label>{{ t("invitationCode") }}</label><textarea v-model="invitation" maxlength="2048" :readonly="snapshot.active" rows="2"/><div class="actions"><button :disabled="busy||pollUnavailable||snapshot.active||!invitation.trim()" @click="readInvitation">{{ t("invitationImport") }}</button><button :disabled="busy||pollUnavailable||role!=='host'||!snapshot.device_id||isExchange||mode==='audio'||mode==='clipboard_sync'||mode==='catalog'||mode==='catalog_batch'||mode==='manage'||mode==='power'" @click="makeInvitation">{{ t("invitationCreate") }}</button></div><p class="muted">{{ t("invitationNotice") }}</p></div></details>
  <div class="field">
+  <label>{{ t("officialNode") }}</label>
+  <div class="actions"><button type="button" :class="{primary:official}" :disabled="busy||pollUnavailable||snapshot.active||props.initialMode==='file'||portalHost" @click="useOfficial">{{ t("officialNodeDefault") }}</button><button type="button" :class="{primary:!official}" :disabled="busy||pollUnavailable||snapshot.active" @click="useCustom()">{{ t("officialNodeCustom") }}</button></div>
+  <p v-if="official" class="muted">{{ t("officialNodeNotice") }}</p>
+  <details v-if="!official" class="connection-section" open><summary>{{ t("officialAdvanced") }}</summary>
   <label>{{ t("presenceUrl") }}</label><input v-model="url" placeholder="wss://…/v1/ws" maxlength="512" :disabled="busy||pollUnavailable||snapshot.active"/>
   <label>{{ t("presenceServerId") }}</label><input v-model="serverId" maxlength="64" class="key-input" :disabled="busy||pollUnavailable||snapshot.active"/>
   <ServerProfiles :t="t" :url="url" :server-id="serverId" :disabled="busy||pollUnavailable||snapshot.active" @apply="p=>{url=p.url;serverId=p.server_id;ca='';trusted=[];chosen='';peerId='';peerKey='';approved=false;}"/>
   <ServerPreflight :t="t" :url="url" :server-id="serverId" :ca-path="ca" :disabled="busy||pollUnavailable||snapshot.active" @active="busy=$event"/>
   <label>{{ t("routedCa") }}</label><input v-model="ca" maxlength="1024" :disabled="busy||pollUnavailable||snapshot.active"/>
-  <p class="muted">{{ t("privateCaNotice") }}</p>
+  <p class="muted">{{ t("privateCaNotice") }}</p></details>
   <label>{{ t("sessionProfile") }}</label><select v-model="mode" :disabled="busy||pollUnavailable||snapshot.active"><option value="test">{{ t("secureTest") }}</option><option value="view">{{ t("screenView") }}</option><option value="control">{{ t("controlMode") }}</option><option value="av_view">{{ t("avView") }}</option><option value="av_control">{{ t("avControl") }}</option><option value="file">{{ t("exchangeFile") }}</option><option value="directory">{{ t("exchangeDirectory") }}</option><option value="catalog">{{ t("catalogMode") }}</option><option value="catalog_batch">{{ t("catalogBatchMode") }}</option><option value="manage">{{ t("manageMode") }}</option><option value="power">{{ t("powerMode") }}</option><option value="text">{{ t("exchangeText") }}</option><option value="clipboard_sync">{{ t("clipboardSync") }}</option><option value="png">{{ t("exchangeImage") }}</option><option value="audio">{{ t("audioMode") }}</option></select>
   <label>{{ t("lanRole") }}</label><select v-model="role" :disabled="busy||pollUnavailable||snapshot.active"><option value="controller">{{ t("lanController") }}</option><option value="host">{{ t("lanHost") }}</option></select>
-  <label v-if="passwordEligible" class="check-label"><input type="checkbox" v-model="passwordMode" :disabled="busy||pollUnavailable||snapshot.active"/>{{ t("passwordAccessMode") }}</label>
+  <label v-if="passwordEligible&&!official" class="check-label"><input type="checkbox" v-model="passwordMode" :disabled="busy||pollUnavailable||snapshot.active"/>{{ t("passwordAccessMode") }}</label>
   <div v-if="passwordMode" class="field">
    <p class="muted">{{ t("passwordAccessNotice") }}</p>
    <template v-if="role==='controller'"><label>{{ t("passwordDeviceCode") }}</label><input v-model="connectionCode" maxlength="32" class="key-input" :disabled="busy||snapshot.active" autocomplete="off"/></template>
@@ -322,7 +341,7 @@ onBeforeUnmount(()=>{clearPassword();disposed=true;stopDrop?.();if(timer!==undef
   <p v-if="armAvailable&&armed" class="muted">{{ t("armedNotice") }}</p>
   <label v-if="isDisplay" class="check-label"><input type="checkbox" v-model="extended" :disabled="busy||pollUnavailable||snapshot.active"/>{{ t("extendedSession") }}</label>
   <p v-if="isDisplay&&extended" class="muted">{{ t("extendedNotice") }}</p>
-  <label class="check-label"><input type="checkbox" v-model="relay" :disabled="busy||pollUnavailable||snapshot.active"/>{{ t("routedRelay") }}</label>
+  <label v-if="!official" class="check-label"><input type="checkbox" v-model="relay" :disabled="busy||pollUnavailable||snapshot.active"/>{{ t("routedRelay") }}</label>
   <label class="check-label"><input type="checkbox" v-model="persistent" :disabled="busy||pollUnavailable||snapshot.active"/>{{ t(passwordMode?"passwordStableIdentity":"presenceStorageConsent") }}</label>
   <label v-if="shareAvailable&&!passwordMode" class="check-label"><input type="checkbox" v-model="sharedIdentity" :disabled="busy||pollUnavailable||snapshot.active"/>{{ t("sharedIdentity") }}</label>
   <p v-if="shareAvailable&&sharedIdentity" class="muted">{{ t("sharedIdentityNotice") }}</p>

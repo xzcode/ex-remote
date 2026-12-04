@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "name": "EX Remote Tokyo",
+  "url": "wss://43.167.25.223:47822/v1/ws",
+  "server_id": "271a4cc9dcd4625d6af5ed724977010aeeda739900a43468b2e4bef12a4348ce",
+  "stun": "stun://43.167.25.223:3478",
+  "turn": "turn://43.167.25.223:3478",
+  "admission": "accountless-password",
+  "ca_sha256": "7cd1abd077b9d32af5185f61aadc220e1faed119b788a2ba14595eb27c48bab7"
+}

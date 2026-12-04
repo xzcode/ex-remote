@@ -114,8 +114,11 @@ fn start(seed:&[u8],data:&[u8])->Result<i64>{
     let mut spec:Review=serde_json::from_slice(data).map_err(|_|"Invalid native review")?;
     let password=spec.password.take().map(Zeroizing::new);
     spec.ice.validate()?;
-    let roots=reviewed_roots(spec.ca_pem.as_deref())?;
     let server=decode_hex::<32>(&spec.server).map_err(|_|"Invalid server pin")?;
+    let roots=if password.is_some(){
+        let custom=spec.ca_pem.as_deref().map(|pem|reviewed_roots(Some(pem))).transpose()?;
+        remote_ex_rendezvous_client::official_service::password_roots(&spec.url,server,custom)?
+    }else{reviewed_roots(spec.ca_pem.as_deref())?};
     let profile=if spec.control{MobileProfile::Control}else{MobileProfile::View};
     let review=if let Some(password)=password{
         ReviewedRoute::Password(ReviewedPasswordController::new(&spec.url,server,&identity,&spec.host,password,profile,spec.ice.relay_only,spec.confirmed)?)
