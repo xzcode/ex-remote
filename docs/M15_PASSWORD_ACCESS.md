@@ -123,3 +123,7 @@ Web/iOS foreground controller now uses elapsed time rather than a countdown. Lon
 ## Legacy private LAN duration parity
 
 Real manually approved LAN view/control now also drops the encrypted socket's 110-second negotiation deadline only after signed SDP, actual DTLS and reciprocal readiness. Every encrypted record retains its five-second I/O budget, no plaintext path gains unlimited setup, synthetic diagnostics retain bounded rounds, and the live local supervisor no longer expires a connected screen session. View-only LAN handles explicit peer Finished and acknowledges the closed capture gate; control retains STOP/ACK and input release. The real host also uses the native console/suspend watcher, display geometry and ordinary OS permission checks. An isolated Xvfb LAN fixture now holds the real screen for 125 seconds before explicit disconnect. All eight desktop dictionaries describe actual live duration instead of old countdown wording. CI acceptance remains required.
+
+## Desktop preview preparation
+
+Preserve the independently approved EX Brand v2.4 assets from master, with pinned source commit and SHA-256 validation. The desktop preview does not enable or deploy an open public service. Existing publisher checks and exact-commit package evidence are mandatory. Android and iOS packages remain outside this distribution; browser/iOS password admission, physical-device and long-duration acceptance across all clients, and public-service abuse controls still need completion.

@@ -11,7 +11,9 @@ root = pathlib.Path(__file__).resolve().parents[2]
 def read(name):
     return (root / name).read_text(encoding="utf-8")
 source = json.loads(read("assets/ex-brand/source.json"))
-assert source["repository"] == "xzcode/ex-brand" and source["brand_version"] == "1.0"
+assert source["repository"] == "xzcode/ex-brand" and source["brand_version"] == "2.0" and source["revision"] == "2.4"
+assert source["commit"] == "d323d9f81769b0c82ec561887cd49130a57c15c4"
+assert source["current_asset_id"] == "ex-remote" and source["native_sha256"] == "d36f148cbece24384c816ca6367efd9f3456d7a32e07fe07c7148e7cbef000a1"
 assert len(source["files"]) >= 15
 for name, record in source["files"].items():
     path = root / name

@@ -83,7 +83,7 @@ try{
     await page.waitForURL(url+"/view.html");
     await page.waitForFunction(()=>document.querySelector("#view-status").dataset.state==="idle"&&!document.querySelector("#view-recheck").disabled,null,{timeout:45000});
     assert.equal(await page.locator("#view-server").inputValue(),"01".repeat(32));
-    assert.match(await page.locator("#consent-label").textContent(),/仅查看.*30 秒.*主机单独授权/);
+    assert.match(await page.locator("#consent-label").textContent(),/仅查看.*主机单独授权/);
     assert(await page.locator("#view-connect").isDisabled());
     assert(await page.locator("#view-tools-toggle").isHidden());
     assert(!(await page.locator("#view-consent").isChecked()));
@@ -91,12 +91,12 @@ try{
     // All six additional languages use the actual settings navigation,
     // persist after reload and preserve saved-device labels and fresh consent.
     for(const [lang,heading,consent] of [
-        ["de","Einstellungen",/30 Sekunden.*Hostfreigabe/],
-        ["fr","Paramètres",/30 secondes.*autorisation distincte/],
-        ["es","Configuración",/30 segundos.*autorización separada/],
-        ["pt","Definições",/30 segundos.*autorização separada/],
-        ["ja","設定",/30 秒.*個別承認/],
-        ["ko","설정",/30초.*호스트 승인/]
+        ["de","Einstellungen",/Ansicht.*Hostfreigabe/i],
+        ["fr","Paramètres",/lecture seule.*autorisation distincte/i],
+        ["es","Configuración",/solo lectura.*autorización separada/i],
+        ["pt","Definições",/(?:só de leitura|somente leitura|apenas leitura).*autorização separada/i],
+        ["ja","設定",/閲覧専用.*個別承認/],
+        ["ko","설정",/읽기 전용.*호스트.*승인/]
     ]){
         await page.goto(url+"/mobile.html");
         await page.locator('.mobile-nav [data-home-target="home-settings"]').click();
@@ -116,7 +116,8 @@ try{
         assert.equal(await page.locator("html").getAttribute("lang"),lang);
         assert.equal(await page.locator("#view-server").inputValue(),"01".repeat(32));
         assert.equal(await page.locator("#view-host").inputValue(),"02".repeat(32));
-        assert.match(await page.locator("#consent-label").textContent(),consent);
+        const reviewedConsent=await page.locator("#consent-label").textContent();
+        assert.match(reviewedConsent,consent);assert(!/30\s*(?:秒|초|second|Sekunden|segundos)/i.test(reviewedConsent));
         for(const id of ["view-control","view-extended","view-consent"])assert(!(await page.locator("#"+id).isChecked()));
         assert(await page.locator("#view-connect").isDisabled());assert(await fits());
         await snap("mobile-review-"+lang);
