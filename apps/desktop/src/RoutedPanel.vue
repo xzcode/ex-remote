@@ -79,12 +79,16 @@ watch(sharedIdentity,()=>{enrollment.value=null;});
 const displays=ref<Display[]>([]),displayId=ref<number|null>(null),trusted=ref<Device[]>([]),chosen=ref(""),peerId=ref(""),peerKey=ref("");
 const approved=ref(false),submitted=ref(false),busy=ref(false),error=ref("");
 const passwordMode=ref(false),connectionPassword=ref(""),connectionCode=ref(""),passwordConfirmed=ref(false),showPassword=ref(false);
+const credentialAction=ref<"temporary"|"save"|"reuse">("temporary");
+const reusePassword=computed(()=>role.value==="host"&&credentialAction.value==="reuse");
+const validPasswordSetup=computed(()=>reusePassword.value||validPassword.value);
+watch(credentialAction,()=>clearPassword());
 const passwordEligible=computed(()=>["view","control"].includes(mode.value)&&!portalHost.value);
 const validPassword=computed(()=>{const n=new TextEncoder().encode(connectionPassword.value).length;return n>=12&&n<=256&&!/[\x00-\x1f\x7f-\x9f]/.test(connectionPassword.value);});
 const validCode=computed(()=>/^[a-fA-F0-9]{20}$/.test(connectionCode.value.replace(/[ -]/g,"")));
 function clearPassword(){connectionPassword.value="";passwordConfirmed.value=false;showPassword.value=false;}
 function randomPassword(){const a=crypto.getRandomValues(new Uint8Array(12));connectionPassword.value=Array.from(a,x=>x.toString(16).padStart(2,"0")).join("");a.fill(0);showPassword.value=true;passwordConfirmed.value=false;}
-watch([role,mode,url,serverId],()=>{clearPassword();connectionCode.value="";});
+watch([role,mode,url,serverId],()=>{clearPassword();connectionCode.value="";credentialAction.value="temporary";});
 watch(passwordMode,v=>{clearPassword();connectionCode.value="";if(v){armed.value=false;secondaryControl.value=false;sharedIdentity.value=false;extraDisplays.value=[];}});
 watch(passwordEligible,v=>{if(!v)passwordMode.value=false;});
 const saveHistory=ref(false),invitation=ref(""),quality=ref("compat"),extended=ref(false),armed=ref(false);
@@ -107,7 +111,7 @@ const canPauseTransfer=computed(()=>!pollUnavailable.value&&observedMode.value==
 const canStopTransfer=computed(()=>snapshot.value.active&&snapshot.value.stage!=="stopping");
 watch([snapshot,mode,busy,pollUnavailable],()=>emit("summary",{status:pollUnavailable.value?"sessionStatusUnavailable":busy.value&&snapshot.value.stage==="idle"?"sessionWorking":statusKey.value,mode:modeLabels[snapshot.value.stage==="idle"?mode.value:observedMode.value]??"sessionProfile",active:snapshot.value.active,percent:transferMode.value&&!pollUnavailable.value?transferProgress(snapshot.value).percent:null}),{immediate:true});
 const validHex=(s:string)=>/^[a-fA-F0-9]{64}$/.test(s.trim());
-const canPrepare=computed(()=> (!passwordMode.value||passwordEligible.value&&validPassword.value&&passwordConfirmed.value&&(role.value==="host"?(platform.value?.os==="linux"||persistent.value&&props.slot===0):validCode.value))&&native&&!busy.value&&!pollUnavailable.value&&snapshot.value.stage==="idle"&&!snapshot.value.active&&url.value.trim().startsWith("wss://")&&validHex(serverId.value)&&(!isWayland.value||mode.value==="view"||mode.value==="test"||mode.value==="power"||mode.value==="control"&&(role.value==="controller"||!!platform.value?.portal_control))&&(!isDisplay.value||role.value==="controller"||(portalHost.value?!!platform.value?.wayland_portal&&!!platform.value.portal_sources.includes(portalSource.value)&&(mode.value!=="control"||portalSource.value==="monitor"&&platform.value.portal_control):displayId.value!==null))&&(!(["file","directory","catalog","catalog_batch"].includes(mode.value)||mode.value==="manage"&&role.value==="host")||!!transferPath.value.trim()));
+const canPrepare=computed(()=> (!passwordMode.value||passwordEligible.value&&validPasswordSetup.value&&passwordConfirmed.value&&(role.value==="host"?(persistent.value&&props.slot===0):validCode.value))&&native&&!busy.value&&!pollUnavailable.value&&snapshot.value.stage==="idle"&&!snapshot.value.active&&url.value.trim().startsWith("wss://")&&validHex(serverId.value)&&(!isWayland.value||mode.value==="view"||mode.value==="test"||mode.value==="power"||mode.value==="control"&&(role.value==="controller"||!!platform.value?.portal_control))&&(!isDisplay.value||role.value==="controller"||(portalHost.value?!!platform.value?.wayland_portal&&!!platform.value.portal_sources.includes(portalSource.value)&&(mode.value!=="control"||portalSource.value==="monitor"&&platform.value.portal_control):displayId.value!==null))&&(!(["file","directory","catalog","catalog_batch"].includes(mode.value)||mode.value==="manage"&&role.value==="host")||!!transferPath.value.trim()));
 const canConfirm=computed(()=>!passwordMode.value&&!busy.value&&!pollUnavailable.value&&snapshot.value.stage==="awaiting_approval"&&!!snapshot.value.device_id&&validHex(peerId.value)&&validHex(peerKey.value)&&approved.value&&!submitted.value&&(!snapshot.value.armed||!!chosen.value&&trusted.value.some(d=>d.device_id===chosen.value&&d.public_key===peerKey.value))&&peerKey.value.trim().toLowerCase()!==snapshot.value.local_key);
 watch(armAvailable,v=>{if(!v)armed.value=false;});
 watch([role,mode],()=>{portalSource.value="";armed.value=false;extended.value=false;secondaryControl.value=false;displayId.value=null;extraDisplays.value=[];displays.value=[];approved.value=false;});
@@ -199,13 +203,17 @@ async function clearFinished(){
 async function prepare(){
  if(!canPrepare.value)return;
  if(passwordMode.value){
-  try{await command("routed_password_prepare",{role:role.value,mode:mode.value,url:url.value.trim(),serverId:serverId.value.trim(),displayId:role.value==="host"?displayId.value:null,relayOnly:relay.value,persistent:platform.value?.os!=="linux"&&persistent.value,storageConsent:platform.value?.os!=="linux"&&persistent.value,caPath:ca.value.trim()||null,quality:quality.value,extended:extended.value,deviceCode:role.value==="controller"?connectionCode.value:null,password:connectionPassword.value,confirmed:passwordConfirmed.value});}
+  try{await command("routed_password_prepare",{role:role.value,mode:mode.value,url:url.value.trim(),serverId:serverId.value.trim(),displayId:role.value==="host"?displayId.value:null,relayOnly:relay.value,persistent:persistent.value,storageConsent:persistent.value,caPath:ca.value.trim()||null,quality:quality.value,extended:extended.value,deviceCode:role.value==="controller"?connectionCode.value:null,password:reusePassword.value?"":connectionPassword.value,credentialAction:role.value==="host"?credentialAction.value:"temporary",confirmed:passwordConfirmed.value});}
   finally{passwordConfirmed.value=false;if(role.value==="controller"||!snapshot.value.active)clearPassword();}
   return;
  }
  approved.value=false;submitted.value=false;catalogChoice.value=null;batchChoice.value=[];catalogQuery.value="";changes.value=[];parentIndex.value=null;fileIndex.value=null;newName.value="";reviewConfirmed.value=false;planConfirmed.value=false;powerConfirmed.value=false;
  return command("routed_prepare",{role:role.value,mode:mode.value,url:url.value.trim(),serverId:serverId.value.trim(),
  displayId:role.value==="host"&&isDisplay.value&&!portalHost.value?displayId.value:null,portalSource:portalHost.value?portalSource.value:null,powerAction:mode.value==="power"&&role.value==="controller"?powerAction.value:null,relayOnly:relay.value,persistent:platform.value?.os!=="linux"&&persistent.value,storageConsent:platform.value?.os!=="linux"&&persistent.value,caPath:ca.value.trim()||null,saveHistory:saveHistory.value,quality:quality.value,sender:isExchange.value?sender.value:null,transferPath:(["file","directory","catalog","catalog_batch"].includes(mode.value)||mode.value==="manage"&&role.value==="host")?transferPath.value.trim():null,volume:volume.value,extraDisplays:role.value==="host"&&isView.value&&!portalHost.value?extraDisplays.value:[],resumeFrom:fileReceiver.value?resumeFrom.value.trim()||null:null,checkpointPath:fileReceiver.value?checkpointPath.value.trim()||null:null,sharedIdentity:shareAvailable.value&&sharedIdentity.value,secondaryControl:canSecondary.value&&secondaryControl.value,extended:isDisplay.value&&extended.value,armed:armAvailable.value&&armed.value});
+}
+async function forgetSavedPassword(){
+ if(!native||busy.value||snapshot.value.active||role.value!=="host"||!window.confirm(props.t("passwordForgetConfirm")))return;
+ busy.value=true;error.value="";try{await invoke("routed_password_forget",{confirmed:true});credentialAction.value="temporary";clearPassword();}catch(e){error.value=String(e);}finally{busy.value=false;}
 }
 function confirm(){if(!canConfirm.value)return;submitted.value=true;return command("routed_confirm",{deviceId:peerId.value.trim(),peerKey:peerKey.value.trim(),approved:true});}
 let stopDrop:(()=>void)|undefined;
@@ -253,8 +261,10 @@ onBeforeUnmount(()=>{clearPassword();disposed=true;stopDrop?.();if(timer!==undef
   <div v-if="passwordMode" class="field">
    <p class="muted">{{ t("passwordAccessNotice") }}</p>
    <template v-if="role==='controller'"><label>{{ t("passwordDeviceCode") }}</label><input v-model="connectionCode" maxlength="32" class="key-input" :disabled="busy||snapshot.active" autocomplete="off"/></template>
-   <label>{{ t("passwordConnectionSecret") }}</label>
-   <div class="actions"><input :type="showPassword?'text':'password'" v-model="connectionPassword" maxlength="256" :readonly="busy||snapshot.active" autocomplete="new-password" @input="passwordConfirmed=false"/><button type="button" @click="showPassword=!showPassword">{{ t(showPassword?"passwordHide":"passwordShow") }}</button><button v-if="role==='host'" :disabled="busy||snapshot.active" @click="randomPassword">{{ t("passwordGenerate") }}</button></div>
+   <template v-if="role==='host'"><label>{{ t("passwordStorageMode") }}</label><select v-model="credentialAction" :disabled="busy||snapshot.active"><option value="temporary">{{ t("passwordTemporary") }}</option><option value="save">{{ t("passwordSave") }}</option><option value="reuse">{{ t("passwordReuse") }}</option></select>
+   <button type="button" :disabled="busy||snapshot.active" @click="forgetSavedPassword">{{ t("passwordForget") }}</button></template>
+   <template v-if="!reusePassword"><label>{{ t("passwordConnectionSecret") }}</label>
+   <div class="actions"><input :type="showPassword?'text':'password'" v-model="connectionPassword" maxlength="256" :readonly="busy||snapshot.active" autocomplete="new-password" @input="passwordConfirmed=false"/><button type="button" @click="showPassword=!showPassword">{{ t(showPassword?"passwordHide":"passwordShow") }}</button><button v-if="role==='host'" :disabled="busy||snapshot.active" @click="randomPassword">{{ t("passwordGenerate") }}</button></div></template>
    <p v-if="role==='host'" class="muted">{{ t("passwordHostNotice") }}</p>
    <label class="check-label"><input type="checkbox" v-model="passwordConfirmed" :disabled="busy||snapshot.active"/>{{ t("passwordApproveScope") }}</label>
   </div>
@@ -311,10 +321,10 @@ onBeforeUnmount(()=>{clearPassword();disposed=true;stopDrop?.();if(timer!==undef
   <label v-if="isDisplay" class="check-label"><input type="checkbox" v-model="extended" :disabled="busy||pollUnavailable||snapshot.active"/>{{ t("extendedSession") }}</label>
   <p v-if="isDisplay&&extended" class="muted">{{ t("extendedNotice") }}</p>
   <label class="check-label"><input type="checkbox" v-model="relay" :disabled="busy||pollUnavailable||snapshot.active"/>{{ t("routedRelay") }}</label>
-  <label class="check-label"><input type="checkbox" v-model="persistent" :disabled="busy||pollUnavailable||snapshot.active"/>{{ t("presenceStorageConsent") }}</label>
+  <label class="check-label"><input type="checkbox" v-model="persistent" :disabled="busy||pollUnavailable||snapshot.active"/>{{ t(passwordMode?"passwordStableIdentity":"presenceStorageConsent") }}</label>
   <label v-if="shareAvailable&&!passwordMode" class="check-label"><input type="checkbox" v-model="sharedIdentity" :disabled="busy||pollUnavailable||snapshot.active"/>{{ t("sharedIdentity") }}</label>
   <p v-if="shareAvailable&&sharedIdentity" class="muted">{{ t("sharedIdentityNotice") }}</p>
-  <button v-if="persistent" :disabled="busy||pollUnavailable||snapshot.active||!native" @click="prepareSlotIdentity">{{ t("identityPrepare") }}</button>
+  <button v-if="persistent&&(platform?.os!=='linux'||passwordMode)" :disabled="busy||pollUnavailable||snapshot.active||!native" @click="prepareSlotIdentity">{{ t("identityPrepare") }}</button>
   <template v-if="enrollment&&persistent"><label>{{ t("identityEnrollment") }}</label><input readonly :value="enrollment.device_id" class="key-input"/><label>{{ t("trustPublicKey") }}</label><input readonly :value="enrollment.public_key" class="key-input"/></template>
   <label class="check-label"><input type="checkbox" v-model="saveHistory" :disabled="busy||pollUnavailable||snapshot.active"/>{{ t(["file","directory","catalog","catalog_batch"].includes(mode)?"transferSaveReceipt":"deviceSaveHistory") }}</label>
   <div class="actions"><button class="primary" :disabled="!canPrepare" @click="prepare">{{ t(passwordMode?"passwordConnect":"routedPrepare") }}</button><button :disabled="busy||!snapshot.active||snapshot.stage==='stopping'" @click="command('routed_disconnect')">{{ t("lanDisconnect") }}</button></div>

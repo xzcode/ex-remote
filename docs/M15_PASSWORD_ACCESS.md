@@ -105,3 +105,7 @@ The existing native Android controller may now select ID/password instead of a f
 ## M15.6 native acceptance candidate
 
 Added an isolated Xvfb actual-screen view fixture using the product Linux native sidecar, accountless TLS signaling, random local-only password and the host's derived device code. It exercises direct ICE and forced local TURN. Both peers receive setup through local stdin; there is no independently exchanged peer key or operator-created device record. Existing legacy fixtures remain. The new acceptance tests are required CI gates, not evidence of a pass until completed. Android password labels are corrected for each locale.
+
+## Local credential lifecycle candidate
+
+The desktop host uses the primary stable identity. Windows/macOS use the existing OS vault, Linux a dedicated owned 0700 directory with 0600 atomic files, no symlinks/hard links and file locking. Linux files are not encrypted at rest. The password record is OPAQUE setup plus registration record, versioned and bound to the exact full host fingerprint and configured server ID; it is sensitive even though no plaintext password is stored. Temporary/custom, save-or-replace, reuse, and delete are explicit local actions. A local child receives the versioned verifier through a bounded private pipe, validates identity/server again, and retains exact display geometry/name scope. Saving is not enabling remote access; reuse requires a new visible authorization. Temporary CLI X11 fixtures remain available only with explicit supervisor setup. No release or server rollout yet.

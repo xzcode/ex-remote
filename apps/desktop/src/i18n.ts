@@ -1,4 +1,11 @@
 export const en = {
+  passwordStorageMode:"Local password storage",
+  passwordTemporary:"Temporary password",
+  passwordSave:"Save or replace personal password",
+  passwordReuse:"Use saved personal password",
+  passwordForget:"Delete saved password",
+  passwordForgetConfirm:"Delete the saved password record on this device?",
+  passwordStableIdentity:"Use stable local identity (OS vault on Windows/macOS; private files on Linux)",
   passwordAccessMode:"Device ID + password",
   passwordAccessNotice:"Accountless native password mode on a compatible WSS server; no manual peer-key exchange. View/control only.",
   passwordDeviceCode:"Device code (20 characters)",
@@ -6,7 +13,7 @@ export const en = {
   passwordGenerate:"Generate password",
   passwordShow:"Show",
   passwordHide:"Hide",
-  passwordHostNotice:"One visible waiting session for up to five minutes. The password is cleared when stopped. Stable Windows/macOS host ID requires identity storage; Linux ID is temporary.",
+  passwordHostNotice:"One visible waiting session for up to five minutes. Saving a personal password stores only its sensitive local verification record. Access is never enabled automatically.",
   passwordApproveScope:"I approve the selected screen view/control scope for this password attempt.",
   passwordConnect:"Start password connection",
   updatesInvalidResult:"Release verification did not return a valid result. No success was recorded.",
@@ -260,6 +267,13 @@ export const en = {
 } as const;
 export type TextKey = keyof typeof en;
 export const zh: Record<TextKey, string> = {
+  passwordStorageMode:"本机密码保存方式",
+  passwordTemporary:"临时密码",
+  passwordSave:"保存或更换个人密码",
+  passwordReuse:"使用已保存的个人密码",
+  passwordForget:"删除已保存的密码",
+  passwordForgetConfirm:"确定删除本机保存的密码验证记录？",
+  passwordStableIdentity:"使用固定本机设备 ID（Windows/macOS 系统凭据库；Linux 私有文件）",
   passwordAccessMode:"设备 ID + 密码",
   passwordAccessNotice:"兼容信令服务器上的免账号原生密码模式；无需手动交换公钥，仅限屏幕查看或控制。",
   passwordDeviceCode:"设备 ID（20 字符）",
@@ -267,7 +281,7 @@ export const zh: Record<TextKey, string> = {
   passwordGenerate:"生成随机密码",
   passwordShow:"显示",
   passwordHide:"隐藏",
-  passwordHostNotice:"启用一次可见的密码等待（最多五分钟），停止后清除密码。Windows/macOS 固定 ID 需启用本机身份存储；Linux ID 暂为临时。",
+  passwordHostNotice:"启用一次可见等待（最多五分钟）。个人密码仅保存敏感的本机验证记录，不会自动开启远控。",
   passwordApproveScope:"我确认本次密码连接所选的屏幕查看/控制权限。",
   passwordConnect:"启用 / 连接",
   updatesInvalidResult:"发行核验未返回有效结果，未记录成功。",
