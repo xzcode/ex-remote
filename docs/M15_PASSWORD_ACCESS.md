@@ -101,3 +101,7 @@ A separate supervised desktop password entry point accepts the exact locally rev
 ## Android native controller candidate
 
 The existing native Android controller may now select ID/password instead of a full peer key. The explicitly reviewed target code and password are passed only into the existing bounded native JNI review request; the Java byte buffer is cleared after dispatch/cancellation and the Rust password is zeroizing. Java/VM temporary immutable string copies cannot be guaranteed erased. The existing independent WSS trust, ICE review, signed media, foreground/DTLS/input activation and disconnect gates remain unchanged. No password mode on the old shared Web/iOS WebView path. Android native ABI/runtime CI remains pending.
+
+## M15.6 native acceptance candidate
+
+Added an isolated Xvfb actual-screen view fixture using the product Linux native sidecar, accountless TLS signaling, random local-only password and the host's derived device code. It exercises direct ICE and forced local TURN. Both peers receive setup through local stdin; there is no independently exchanged peer key or operator-created device record. Existing legacy fixtures remain. The new acceptance tests are required CI gates, not evidence of a pass until completed. Android password labels are corrected for each locale.

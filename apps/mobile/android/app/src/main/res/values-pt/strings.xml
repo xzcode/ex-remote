@@ -59,8 +59,8 @@
     <string name="native_controller_ca">Certificados CA privados (PEM opcional, sem chaves privadas)</string>
     <string name="native_controller_public_ca">TLS: raízes públicas de confiança integradas</string>
     <string name="native_controller_private_ca">TLS: usar apenas o conjunto CA privado verificado para esta tentativa. Compare o SHA-256 do PEM; mantenha a verificação do nome e das chaves fixadas.</string>
-    <string name="native_password_mode">デバイスID＋パスワード</string>
-    <string name="native_password_code">デバイスコード（20文字）</string>
-    <string name="native_password_secret">接続パスワード</string>
-    <string name="native_password_review">サーバー、端末コード、権限とICEポリシーを確認してください。パスワードは被制御端末で認証します。</string>
+    <string name="native_password_mode">ID do dispositivo + senha</string>
+    <string name="native_password_code">Código do dispositivo (20 caracteres)</string>
+    <string name="native_password_secret">Senha de conexão</string>
+    <string name="native_password_review">Confirme servidor, código, permissões e política ICE. O dispositivo remoto autentica a senha.</string>
 </resources>
