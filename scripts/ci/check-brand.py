@@ -28,7 +28,9 @@ assert '.app_name("Remote EX")' in read("apps/desktop/src-tauri/src/main.rs")
 assert 'dir.join("trusted-devices.sqlite3")' in read("apps/desktop/src-tauri/src/trust.rs")
 assert "app_local_data_dir()" in read("apps/desktop/src-tauri/src/trust.rs")
 vault = read("crates/security/src/identity_store.rs")
-assert 'join("Remote EX")' in vault and 'keyring::Entry::new("com.xzcode.remoteex", credential)' in vault
+assert 'join("Remote EX")' in vault and 'keyring::Entry::new("com.xzcode.remoteex", name)' in vault
+assert 'with_vault(credential_name(slot)?' in vault and 'with_vault(password_credential_name(slot)?' in vault
+assert '"device-signing-v1"' in vault and '"host-password-record-v1"' in vault
 for key in ("remote-ex.language", "remote-ex.theme"):
     assert read("apps/desktop/src/App.vue").count('"' + key + '"') == 2
 assert "applicationId 'com.remoteex.mobile'" in read("apps/mobile/android/app/build.gradle")
