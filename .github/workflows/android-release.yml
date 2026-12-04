@@ -1,0 +1,153 @@
+name: Sign and publish reviewed Android APK
+on:
+  workflow_dispatch:
+  workflow_run:
+    workflows: ["Mobile controller candidate", "Publish verified preview release"]
+    types: [completed]
+    branches: [master]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: ex-remote-android-release
+  cancel-in-progress: false
+jobs:
+  gate:
+    if: github.ref == 'refs/heads/master' && (github.event_name == 'workflow_dispatch' || (github.event.workflow_run.head_branch == 'master' && github.event.workflow_run.head_repository.full_name == github.repository))
+    runs-on: ubuntu-24.04
+    outputs:
+      ready: ${{ steps.check.outputs.ready }}
+      tag: ${{ steps.check.outputs.tag }}
+      sha: ${{ steps.check.outputs.sha }}
+      run: ${{ steps.check.outputs.run }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      REVIEWED_SHA: ${{ vars.EX_REMOTE_ANDROID_DISTRIBUTION_APPROVED_SHA }}
+    steps:
+      - name: Exact desktop release, Android run and reviewed distribution
+        id: check
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo ready=false >> "$GITHUB_OUTPUT"
+          sha="$(gh api "repos/$REPO/git/ref/heads/master" --jq .object.sha)"
+          [[ "$sha" =~ ^[a-f0-9]{40}$ ]]
+          if [[ "$REVIEWED_SHA" != "$sha" ]]; then echo 'Android distribution review is not approved for this source commit.'; exit 0; fi
+          marker="$(gh api "repos/$REPO/contents/.github/preview-release.json?ref=$sha" --jq .content | base64 -d)"
+          if ! jq -e '.android == true and .prerelease == true' <<< "$marker" >/dev/null; then echo 'No explicit Android preview request.'; exit 0; fi
+          tag="$(jq -r .tag <<< "$marker")"
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-alpha\.[0-9]+$ ]]
+          if ! release="$(gh api "repos/$REPO/releases/tags/$tag" 2>/dev/null)"; then echo 'Desktop release not yet available.'; exit 0; fi
+          jq -e '.draft==false and .prerelease==true' <<< "$release" >/dev/null
+          test "$(gh api "repos/$REPO/git/ref/tags/$tag" --jq .object.sha)" = "$sha"
+          if jq -e --arg n "EX-Remote-$tag-Android-universal.apk" '.assets[] | select(.name==$n)' <<< "$release" >/dev/null; then echo 'APK already published; never replace.'; exit 0; fi
+          row="$(gh api --method GET "repos/$REPO/actions/workflows/mobile-controller-ci.yml/runs" -f head_sha="$sha" -f branch=master -f event=push -F per_page=10 --jq '[.workflow_runs[]] | sort_by(.id) | last // empty')"
+          if [[ -z "$row" ]] || ! jq -e '.status=="completed" and .conclusion=="success"' <<< "$row" >/dev/null; then echo 'Full exact-commit Android/iOS candidate workflow has not passed.'; exit 0; fi
+          run="$(jq -r .id <<< "$row")"
+          [[ "$run" =~ ^[1-9][0-9]*$ ]]
+          printf 'tag=%s\nsha=%s\nrun=%s\nready=true\n' "$tag" "$sha" "$run" >> "$GITHUB_OUTPUT"
+  sign:
+    needs: gate
+    if: needs.gate.outputs.ready == 'true'
+    environment: android-release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      SHA: ${{ needs.gate.outputs.sha }}
+      TAG: ${{ needs.gate.outputs.tag }}
+      RUN: ${{ needs.gate.outputs.run }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.gate.outputs.sha }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v4
+        with:
+          cmdline-tools-version: '12266719'
+          packages: 'build-tools;35.0.0'
+          log-accepted-android-sdk-licenses: 'false'
+      - name: Download exact candidate
+        run: gh run download "$RUN" --repo "$REPO" --name EX-Remote-Android-unsigned-release-candidate --dir unsigned
+      - name: Verify unsigned bytes and sign with operator-controlled persistent key
+        env:
+          EX_ANDROID_KEYSTORE_B64: ${{ secrets.EX_REMOTE_ANDROID_KEYSTORE_BASE64 }}
+          EX_ANDROID_STORE_PASS: ${{ secrets.EX_REMOTE_ANDROID_STORE_PASSWORD }}
+          EX_ANDROID_KEY_PASS: ${{ secrets.EX_REMOTE_ANDROID_KEY_PASSWORD }}
+          EX_ANDROID_KEY_ALIAS: ${{ secrets.EX_REMOTE_ANDROID_KEY_ALIAS }}
+          EXPECTED_CERT: ${{ vars.EX_REMOTE_ANDROID_CERT_SHA256 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SHA"
+          [[ "$EXPECTED_CERT" =~ ^[a-f0-9]{64}$ ]]
+          test -n "$EX_ANDROID_KEYSTORE_B64" && test -n "$EX_ANDROID_STORE_PASS" && test -n "$EX_ANDROID_KEY_PASS" && test -n "$EX_ANDROID_KEY_ALIAS"
+          umask 077
+          key="$(mktemp "$RUNNER_TEMP/rex-key.XXXXXX")"
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$EX_ANDROID_KEYSTORE_B64" | base64 -d > "$key"
+          unset EX_ANDROID_KEYSTORE_B64
+          candidate=unsigned/app-release-unsigned.apk
+          evidence=unsigned/ANDROID_RELEASE_CANDIDATE.json
+          jq -e --arg sha "$SHA" --arg run "$RUN" '.commit==$sha and .run_id==$run and .package=="app-release-unsigned.apk" and .publisher_signing=="unsigned_candidate"' "$evidence" >/dev/null
+          test "$(sha256sum "$candidate" | cut -d' ' -f1)" = "$(jq -r .sha256 "$evidence")"
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          "$tools/zipalign" -c -P 16 4 "$candidate"
+          if "$tools/apksigner" verify "$candidate" >/dev/null 2>&1; then echo 'Expected unsigned candidate'; exit 1; fi
+          mkdir release
+          apk="release/EX-Remote-$TAG-Android-universal.apk"
+          "$tools/apksigner" sign --ks "$key" --ks-key-alias "$EX_ANDROID_KEY_ALIAS" --ks-pass env:EX_ANDROID_STORE_PASS --key-pass env:EX_ANDROID_KEY_PASS --out "$apk" "$candidate"
+          "$tools/zipalign" -c -P 16 4 "$apk"
+          "$tools/apksigner" verify --min-sdk-version 26 --verbose --print-certs "$apk" > "$RUNNER_TEMP/rex-cert.txt"
+          cert="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$RUNNER_TEMP/rex-cert.txt")"
+          test "$cert" = "$EXPECTED_CERT"
+          test "$(grep -c '^Signer #[0-9]* certificate SHA-256 digest:' "$RUNNER_TEMP/rex-cert.txt")" = 1
+          python3 scripts/ci/android-release-evidence.py --apk "$apk" --aapt "$tools/aapt" --commit "$SHA" --run "$RUN" --expected "$evidence"
+          jq -n --arg sha "$SHA" --arg tag "$TAG" --arg run "$RUN" --arg signer "$cert" --arg name "$(basename "$apk")" --arg digest "$(sha256sum "$apk" | cut -d' ' -f1)" '{schema:1,commit:$sha,tag:$tag,mobile_run_id:$run,publisher_certificate_sha256:$signer,apk:$name,sha256:$digest,distribution_review:"operator_approved_exact_commit",physical_device_acceptance:"pending"}' > release/ANDROID_RELEASE_BUILD.json
+          (cd release && sha256sum *.apk ANDROID_RELEASE_BUILD.json > ANDROID_SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: EX-Remote-signed-Android-release
+          path: release/*
+          if-no-files-found: error
+          retention-days: 7
+  publish:
+    needs: [gate, sign]
+    if: needs.gate.outputs.ready == 'true' && needs.sign.result == 'success'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      SHA: ${{ needs.gate.outputs.sha }}
+      TAG: ${{ needs.gate.outputs.tag }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: EX-Remote-signed-Android-release
+          path: release
+      - name: Append verified Android assets without overwriting desktop release
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$REPO/git/ref/heads/master" --jq .object.sha)" = "$SHA"
+          test "$(gh api "repos/$REPO/git/ref/tags/$TAG" --jq .object.sha)" = "$SHA"
+          release="$(gh api "repos/$REPO/releases/tags/$TAG")"
+          jq -e '.draft==false and .prerelease==true' <<< "$release" >/dev/null
+          jq -e --arg sha "$SHA" --arg tag "$TAG" '.commit==$sha and .tag==$tag' release/ANDROID_RELEASE_BUILD.json >/dev/null
+          (cd release && sha256sum -c ANDROID_SHA256SUMS.txt)
+          for asset in "EX-Remote-$TAG-Android-universal.apk" ANDROID_RELEASE_BUILD.json ANDROID_SHA256SUMS.txt; do
+            if jq -e --arg n "$asset" '.assets[]|select(.name==$n)' <<< "$release" >/dev/null; then echo "Existing Android asset refused: $asset"; exit 1; fi
+          done
+          gh release upload "$TAG" "release/EX-Remote-$TAG-Android-universal.apk" release/ANDROID_RELEASE_BUILD.json release/ANDROID_SHA256SUMS.txt --repo "$REPO"
+          gh release view "$TAG" --repo "$REPO" --json assets,url

@@ -17,6 +17,9 @@ on:
       - 'scripts/ci/build-android-native.sh'
       - 'scripts/ci/stage-android-webrtc.sh'
       - 'scripts/ci/android-build-evidence.py'
+      - 'scripts/ci/android-release-evidence.py'
+      - 'crates/rendezvous-client/official-service.json'
+      - 'crates/rendezvous-client/official-service-ca.pem'
       - 'scripts/ci/check-android-native.py'
       - 'scripts/stage-mobile-client.mjs'
       - 'scripts/test-mobile-stage.mjs'
@@ -152,6 +155,24 @@ jobs:
             apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk
             apps/mobile/android/app/build/outputs/apk/debug/ANDROID_BUILD.json
             apps/mobile/android/app/build/outputs/apk/debug/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Build unsigned Android release candidate (not publishable)
+        working-directory: apps/mobile/android
+        run: gradle --no-daemon :app:assembleRelease
+      - name: Verify exact unsigned release candidate
+        run: |
+          apk=apps/mobile/android/app/build/outputs/apk/release/app-release-unsigned.apk
+          python3 scripts/ci/check-android-native.py --directory build/android-native --webrtc build/android-webrtc/webrtc.aar --apk "$apk"
+          "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -P 16 4 "$apk"
+          python3 scripts/ci/android-release-evidence.py --apk "$apk" --aapt "$ANDROID_HOME/build-tools/35.0.0/aapt" --commit "$GITHUB_SHA" --run "$GITHUB_RUN_ID"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: EX-Remote-Android-unsigned-release-candidate
+          path: |
+            apps/mobile/android/app/build/outputs/apk/release/app-release-unsigned.apk
+            apps/mobile/android/app/build/outputs/apk/release/ANDROID_RELEASE_CANDIDATE.json
           if-no-files-found: error
           retention-days: 14
 
