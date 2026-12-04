@@ -90,3 +90,7 @@ and private health both passed after activation. The desktop and Android
 preset remains on the M16 branch, not in the published alpha.4 clients.
 Android release artifacts, distribution approval and persistent publisher
 signing are still separate gates; no Android release asset was uploaded.
+
+## Android upstream NOTICE evidence
+
+The original WebRTC 150.7871.04 Actions archive and unsigned APK were downloaded and verified. All four packaged WebRTC native libraries match the original AAR byte-for-byte by SHA-256. The exact upstream NOTICE and VERSIONS are now included as Android assets and validated during build and release evidence. Full dependency and distribution approval still requires the remaining Rust/WASM, Java, codec and applicable terms review; no signing key or public APK has been issued by this change.

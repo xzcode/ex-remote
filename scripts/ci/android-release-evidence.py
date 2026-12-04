@@ -9,6 +9,13 @@ import zipfile
 from pathlib import Path
 
 ABIS = ("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
+WEBRTC_NOTICE = "f851751c645ded1b53ac12ff643557c5a10f8c8db45637c0ba525e62739d68f3"
+WEBRTC_LIBRARIES = {
+    "armeabi-v7a":"5415e7a02ce83e983329575e7c2e46b8ced6c75baea3c41aa52b5699ccb54eda",
+    "arm64-v8a":"2b561520298d9fec3e216baf58a53fbddf4a46dfd247880cbc3821875ed20200",
+    "x86":"9a532ef72dcda8b4b9874d4f578dbd3a5eb18bce01f9f91bee883bc0962dce3c",
+    "x86_64":"b87bbb6d6c81c50f04538cd809575de633a789cc3555af2c5eb6ec414b148908",
+}
 
 def digest(path):
     with path.open("rb") as f:
@@ -39,6 +46,11 @@ def main():
         expected={f"lib/{abi}/{n}" for abi in ABIS for n in libraries[abi]}
         assert {n for n in names if n.startswith("lib/") and n.endswith(".so")}==expected
         assert json.loads(z.read("assets/view-config.json"))=={"schema":1,"mode":"disabled"}
+        assert hashlib.sha256(z.read("assets/licenses/webrtc/NOTICE")).hexdigest()==WEBRTC_NOTICE
+        versions=z.read("assets/licenses/webrtc/VERSIONS").decode("utf-8").splitlines()
+        assert "WEBRTC_BUILD_VERSION=150.7871.04" in versions
+        assert "WEBRTC_SRC_COMMIT=a545de45259b47dfac5f3635863e47cb601f1bb2" in versions
+        assert {abi:row["libjingle_peerconnection_so.so"] for abi,row in libraries.items()}==WEBRTC_LIBRARIES
         assert not any("fixture" in n for n in names if n.startswith("assets/"))
         # Signing may add META-INF records but must not alter packaged code,
         # native libraries, manifest or other release contents.
@@ -46,10 +58,10 @@ def main():
     row={"schema":1,"product":"EX Remote","commit":args.commit,"run_id":args.run,
          "package":apk.name,"size":apk.stat().st_size,"sha256":digest(apk),
          "min_sdk":26,"target_sdk":35,"abis":list(ABIS),"libraries":libraries,
-         "payload":payload,"publisher_signing":"unsigned_candidate","distribution_review":"pending"}
+         "payload":payload,"webrtc_notice_sha256":WEBRTC_NOTICE,"publisher_signing":"unsigned_candidate","distribution_review":"pending"}
     if args.expected:
         before=json.loads(args.expected.read_text())
-        for key in ("schema","product","commit","run_id","min_sdk","target_sdk","abis","libraries","payload"):
+        for key in ("schema","product","commit","run_id","min_sdk","target_sdk","abis","libraries","payload","webrtc_notice_sha256"):
             assert row[key]==before[key],key
         print("PASS signed APK payload matches reviewed unsigned candidate")
     else:

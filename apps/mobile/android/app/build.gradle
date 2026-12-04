@@ -19,7 +19,7 @@ android {
         }
     }
     sourceSets {
-        main.assets.srcDirs = ['../../../../build/mobile-assets']
+        main.assets.srcDirs = ['src/main/assets', '../../../../build/mobile-assets']
         main.jniLibs.srcDirs = ['../../../../build/android-native']
     }
     packaging {
@@ -37,6 +37,11 @@ android {
 dependencies { implementation files('../../../../build/android-webrtc/webrtc.aar') }
 tasks.named("preBuild").configure {
     doFirst {
+        def notice = file('src/main/assets/licenses/webrtc/NOTICE')
+        def versions = file('src/main/assets/licenses/webrtc/VERSIONS')
+        if (!notice.isFile() || !versions.isFile()) throw new GradleException("Exact upstream WebRTC notices are required")
+        if (java.security.MessageDigest.getInstance("SHA-256").digest(notice.bytes).encodeHex().toString() != 'f851751c645ded1b53ac12ff643557c5a10f8c8db45637c0ba525e62739d68f3') throw new GradleException("WebRTC NOTICE digest mismatch")
+        if (!versions.readLines('UTF-8').contains('WEBRTC_BUILD_VERSION=150.7871.04') || !versions.readLines('UTF-8').contains('WEBRTC_SRC_COMMIT=a545de45259b47dfac5f3635863e47cb601f1bb2')) throw new GradleException("WebRTC version evidence mismatch")
         def sdk = file('../../../../build/android-webrtc/webrtc.aar')
         if (!sdk.isFile()) throw new GradleException("Stage the reviewed native WebRTC SDK first")
         def digest = java.security.MessageDigest.getInstance("SHA-256")
