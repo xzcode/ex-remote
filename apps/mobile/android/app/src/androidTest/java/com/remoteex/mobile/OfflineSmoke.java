@@ -230,6 +230,13 @@ public final class OfflineSmoke extends Instrumentation {
         require(!first.deviceId.equals(next.deviceId),"Native identity not regenerated after explicit deletion");
         vault.delete(true);
         require(vault.read()==null,"Native test slot not empty");
+        boolean denied=false;
+        try{vault.ensureForOfficialReview(false);}catch(IllegalStateException expected){denied=true;}
+        require(denied&&vault.read()==null,"Official identity creation without review");
+        NativeIdentity.PublicInfo automatic=vault.ensureForOfficialReview(true);
+        require(automatic.deviceId.equals(vault.ensureForOfficialReview(true).deviceId),"Official review changed existing local identity");
+        vault.delete(true);
+        require(vault.read()==null,"Native test slot not empty after official identity test");
         progress("native_identity_vault_verified");
         Activity home=launch();
         try {

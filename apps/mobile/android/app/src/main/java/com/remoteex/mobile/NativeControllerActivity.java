@@ -194,16 +194,16 @@ public final class NativeControllerActivity extends Activity {
             details+="\n\n"+trust;
             final boolean[] handed={false};
             reviewDialog=new AlertDialog.Builder(this).setTitle(R.string.native_controller_connect).setMessage(details).setNegativeButton(android.R.string.cancel,null)
-                .setPositiveButton(android.R.string.ok,(d,w)->{if(foreground&&current==null){handed[0]=true;connectionPassword.getText().clear();begin(request,allow,force);}}).create();
+                .setPositiveButton(android.R.string.ok,(d,w)->{if(foreground&&current==null){handed[0]=true;connectionPassword.getText().clear();begin(request,allow,force,official);}}).create();
             reviewDialog.setOnDismissListener(d->{reviewDialog=null;if(!handed[0])Arrays.fill(request,(byte)0);});reviewDialog.show();
             reviewDialog.getButton(AlertDialog.BUTTON_POSITIVE).setTag("native_review_confirm");
         }catch(JSONException|java.security.NoSuchAlgorithmException e){status.setText(R.string.native_controller_invalid);}
     }
-    private void begin(byte[] request,boolean allow,boolean force){
+    private void begin(byte[] request,boolean allow,boolean force,boolean official){
         Attempt a=new Attempt(allow,force);current=a;showAttempt();status.setText(R.string.native_controller_connecting);
         worker.execute(()->{
             boolean ok=false;
-            try{new NativeIdentityVault(this).startSession(a.route,request,true);ok=true;}catch(Exception|LinkageError ignored){}finally{Arrays.fill(request,(byte)0);}
+            try{NativeIdentityVault vault=new NativeIdentityVault(this);if(official)vault.ensureForOfficialReview(true);vault.startSession(a.route,request,true);ok=true;}catch(Exception|LinkageError ignored){}finally{Arrays.fill(request,(byte)0);}
             boolean success=ok;
             main.post(()->{if(!a.active()){a.route.stop();return;}if(!success)a.fail();else a.loop();});
         });

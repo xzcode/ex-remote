@@ -158,6 +158,13 @@ final class NativeIdentityVault {
         });
     }
 
+    // Only after explicit connection review on the official accountless
+    // path. Never auto-replace an unreadable or incomplete identity.
+    NativeIdentity.PublicInfo ensureForOfficialReview(boolean confirmed) throws Exception {
+        if(!confirmed)throw new IllegalStateException("Explicit official connection review required");
+        NativeIdentity.PublicInfo existing=read();
+        return existing!=null?existing:create(true);
+    }
     long startSession(NativeSession session,byte[] reviewedRequest,boolean confirmed) throws Exception {
         if(!confirmed)throw new IllegalStateException("Explicit native session review required");
         Long result=locked(store -> readLocked(store,seed -> session.begin(seed,reviewedRequest)));

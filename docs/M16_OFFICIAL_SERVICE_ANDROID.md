@@ -52,3 +52,5 @@ development candidates; no public APK has been added to that historical release.
 This workflow is intentionally not activated for an existing release.
 The next reviewed alpha preview may request Android distribution once these
 gates, the official service rollout, and new runtime acceptance are ready.
+
+First official Android connection creates the device identity only after the existing explicit review dialog is approved; subsequent sessions reuse it. Unreadable or partially created credentials are never silently replaced. Merely opening the official setup form does not create an identity or register a device.
