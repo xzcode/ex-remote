@@ -12,7 +12,7 @@ default = []
 # Separate CI-only inert browser control host; never select in release builds.
 ci-browser-control = []
 local-screen = ["dep:xcap"]
-native-x11-view = ["local-screen", "dep:fontdb", "dep:ab_glyph", "dep:winit", "dep:softbuffer", "dep:font8x8", "dep:x11rb", "dep:ashpd", "dep:futures-util"]
+native-x11-view = ["local-screen", "remote-ex-security/native-vault", "dep:fontdb", "dep:ab_glyph", "dep:winit", "dep:softbuffer", "dep:font8x8", "dep:x11rb", "dep:ashpd", "dep:futures-util"]
 native-control = ["local-screen", "dep:fontdb", "dep:ab_glyph", "remote-ex-input/native", "remote-ex-security/native-vault", "dep:minifb", "dep:arboard", "dep:winit", "dep:softbuffer", "dep:font8x8", "dep:windows-sys"]
 
 [dependencies]

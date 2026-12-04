@@ -585,14 +585,14 @@ pub async fn run(native_allowed:bool)->MediaResult<()>{
         profile=match profile{Profile::View=>Profile::ExtendedView,Profile::Control=>Profile::ExtendedControl,Profile::AvView=>Profile::ExtendedAvView,Profile::AvControl=>Profile::ExtendedAvControl,_=>return Err("Extended sessions require a native view/control profile".into())};
         if !supervised{return Err("Extended sessions require visible desktop supervision".into());}
     }
-    if password_session&&(!supervised||!matches!(profile,Profile::View|Profile::Control|Profile::ExtendedView|Profile::ExtendedControl)||armed||armed_test||policy_display.is_some()||secondary||shared_controller||defer_test_registration||enroll_before_register||!extra_displays.is_empty()||portal_source.is_some()||host&&cfg!(any(target_os="windows",target_os="macos"))&&!persistent){
+    if password_session&&(!supervised||!matches!(profile,Profile::View|Profile::Control|Profile::ExtendedView|Profile::ExtendedControl)||armed||armed_test||secondary||shared_controller||defer_test_registration||enroll_before_register||!extra_displays.is_empty()||portal_source.is_some()||host&&cfg!(any(target_os="windows",target_os="macos"))&&!persistent){
         return Err("Password access requires an explicitly enabled supervised single-display view/control session".into());
     }
     if armed&&(!supervised||!persistent||!host||!(profile.native_view()||profile.native_control())||profile.av()){return Err("Arming requires persistent identity, explicit visible supervision and a screen-only view/control profile".into());}
-    if policy_display.is_some()&&(!armed||!extra_displays.is_empty()||secondary){return Err("Saved host policy requires one exact approved display".into());}
+    if policy_display.is_some()&&(!(armed||password_session&&host&&persistent)||!extra_displays.is_empty()||secondary){return Err("Saved host policy requires one exact approved display".into());}
     if armed_wait!=300&&(!armed||policy_display.is_none()||!supervised||!persistent){return Err("Long wait requires a locally activated saved host policy".into());}
     if armed_test&&(!supervised||persistent||profile!=Profile::Test){return Err("Armed test requires temporary supervised synthetic host".into());}
-    if cfg!(target_os="linux")&&native_allowed&&(!(profile.native_view()||profile.native_control()||matches!(profile,Profile::Power(false)))||profile.av()||persistent||armed||secondary){return Err("Linux X11 candidate supports temporary supervised screen view/control only".into());}
+    if cfg!(target_os="linux")&&native_allowed&&(!(profile.native_view()||profile.native_control()||matches!(profile,Profile::Power(false)))||profile.av()||persistent&&!password_session||armed||secondary){return Err("Linux X11 supports explicitly supervised screen view/control; persistent identity requires password mode".into());}
     if portal_source.is_some()&&(!cfg!(target_os="linux")||!host||!supervised||!(profile.native_view()||profile.native_control())||profile.av()||persistent||armed||secondary||!extra_displays.is_empty()||display!=Some(0)||profile.native_control()&&portal_source!=Some(remote_ex_desktop_features::platform::PortalSource::Monitor)){
         return Err("Portal source requires a temporary supervised Linux host and one OS-selected source; input requires a monitor".into());
     }
@@ -655,9 +655,9 @@ pub async fn run(native_allowed:bool)->MediaResult<()>{
             out("Type STORE IDENTITY to use the system credential store")?;
             if input()? !="STORE IDENTITY"{return Err("Persistent identity declined".into());}
         }
-        #[cfg(all(feature="native-control",any(target_os="windows",target_os="macos")))]
+        #[cfg(any(all(feature="native-control",any(target_os="windows",target_os="macos")),all(feature="native-x11-view",target_os="linux")))]
         {remote_ex_security::identity_store::native::open_slot(identity_slot.unwrap_or(0))?}
-        #[cfg(not(all(feature="native-control",any(target_os="windows",target_os="macos"))))]
+        #[cfg(not(any(all(feature="native-control",any(target_os="windows",target_os="macos")),all(feature="native-x11-view",target_os="linux"))))]
         {return Err("Persistent identity unavailable".into());}
     }else{DeviceIdentity::generate()};
     out(&format!("KEY {}",hex(&id.public_key())))?;
@@ -671,15 +671,29 @@ pub async fn run(native_allowed:bool)->MediaResult<()>{
         if input()?!="REGISTER DEVICE"||canceled(){return Err("Local enrollment canceled".into());}
     }
     let mut password_input=if password_session{
-        let code=password_line(64)?;let secret=password_line(256)?;
+        let code=password_line(64)?;
         let code=std::str::from_utf8(&code).map_err(|_|"Invalid local device code")?;
-        if secret.len()<12||!std::str::from_utf8(&secret).is_ok_and(|s|!s.chars().any(char::is_control)){return Err("Invalid local connection password".into());}
-        let code=if host{if code!="-"{return Err("Invalid local host setup".into());}String::new()}else{password_access::normalize_code(code)?};
+        let stored=host&&persistent&&code=="-record";
+        let secret=password_line(if stored{4096}else{256})?;
+        if stored{
+            if secret.is_empty()||secret.len()%2!=0||!secret.iter().all(|b|b.is_ascii_digit()||(b'a'..=b'f').contains(b)){return Err("Invalid local credential record".into());}
+        }else if secret.len()<12||!std::str::from_utf8(&secret).is_ok_and(|s|!s.chars().any(char::is_control)){return Err("Invalid local connection password".into());}
+        let code=if host{
+            if code!="-"&&!stored{return Err("Invalid local host setup".into());}code.to_owned()
+        }else{password_access::normalize_code(code)?};
         Some((code,secret))
     }else{None};
     let local_password=if password_session&&host{
-        let (_,secret)=password_input.take().ok_or("Missing host password")?;
-        Some((pin,password_access::LocalPassword::create_local(id.fingerprint(),&secret)?))
+        let (code,secret)=password_input.take().ok_or("Missing host password")?;
+        let record=if code=="-record"{
+            let mut bytes=Zeroizing::new(Vec::with_capacity(secret.len()/2));
+            for pair in secret.chunks_exact(2){
+                let nibble=|b:u8|if b.is_ascii_digit(){b-b'0'}else{b-b'a'+10};
+                bytes.push((nibble(pair[0])<<4)|nibble(pair[1]));
+            }
+            password_access::LocalPassword::decode_local(id.fingerprint(),pin,&bytes)?
+        }else{password_access::LocalPassword::create_local(id.fingerprint(),&secret)?};
+        Some((pin,record))
     }else{None};
     let mut conn=if password_session{
         let roots=match ca{Some(path)=>roots(&path)?,None=>remote_ex_rendezvous_client::tls_roots::public()};
