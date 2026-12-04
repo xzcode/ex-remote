@@ -307,6 +307,7 @@ fn host(mut wire: SecureWire, identity: DeviceIdentity, expected: PublicKey, arg
     // No new pixels are captured after closing the gate. Keep the connection
     // alive for the controller's final decode/finish, then stop the pipeline.
     if !finished&&recv(&mut wire, Some(session))? != (Message::Finished { session }) { return Err("Expected end of view".into()); }
+    if !synthetic{send(&mut wire,Message::Finished{session})?;}
     drop(peer);
     out(&format!("PASS HOST VIEW: view-only, sent_frames={count}"))
 }
@@ -367,6 +368,7 @@ fn controller(mut wire: SecureWire, identity: DeviceIdentity, expected: PublicKe
         }
     }
     send(&mut wire, Message::Finished { session })?;
+    if !synthetic&&recv(&mut wire,Some(session))?!= (Message::Finished{session}){return Err("Host did not confirm view closure".into());}
     if frames < 5 { return Err("Insufficient decoded frames".into()); }
     out(&format!("PASS CONTROLLER VIEW: verified DTLS, decoded_frames={frames}"))
 }
