@@ -1,0 +1,91 @@
+# M15 — Accountless ID + password / 免账号 ID + 密码连接
+
+## Product requirement (owner direction 2026-12-04)
+
+The default public service must allow ordinary users to connect without an
+account, an operator-created device record, an IP whitelist or a manual
+exchange of full peer public keys. Both applications still own stable
+cryptographic device identities. The controller enters the target device ID
+and the password set on the controlled device. A locally enabled password
+access policy supplies advance approval for the configured scope; the
+controller need not obtain a fresh human click for every such session.
+No bypass of OS Screen Recording, Accessibility, desktop portal, lock-screen
+or similar platform permission checks. A visible local enabled/connected
+state, Stop, password rotation and disabling access are mandatory.
+
+The M14 management account database is for administrators/operators, not
+an end-user sign-in requirement. Existing enrolled/pinned mode remains a
+private deployment option. A public password service is not an anonymous
+open relay and must not trust server-supplied peer identity as authority.
+
+## Implementation design
+
+- M15.1: stable local device identity and user-facing device code. Keep the
+  full SHA-256 fingerprint on wire initially; a friendly grouped ID/alias
+  must have an explicit collision-safe resolution scheme. Never truncate a
+  peer pin silently or claim a short numeric ID is proof of identity.
+- M15.2: host-local password record, password-authenticated key exchange
+  (OPAQUE), and one-shot route-bound proof. The controlled device is the
+  OPAQUE server; the rendezvous/management server never receives the
+  plaintext password or local password record. Password creation/rotation
+  occurs locally. Use a long random temporary password or a user-defined
+  personal password; both are separate from the operator's dashboard
+  password. No default/reused password; no automatic password-mode enable.
+- M15.3: explicit public accountless signaling mode, real TLS trust, signed
+  device proof, source/target rate limits, bounded online presence and abuse
+  controls. Preserve the existing enrolled mode, do not remove TLS or
+  automatically fall back to it. Host-local attempt budgets must survive
+  controller reconnects and changing device IDs. TURN quotas and public
+  relay abuse protections are independent of client authentication.
+- M15.4: typed native password route negotiation. An authenticated password
+  channel is distinct from the old independently pinned/manual mode. Bind
+  the selected full host identity, controller signing identity, server ID,
+  session/nonces, precise permission scope and actual Noise handshake to
+  the PAKE transcript. Both endpoints must complete authentication; consume
+  its derived key to authenticate/bind media negotiation. No SDP/ICE grant,
+  capture, input activation or TURN allocation before the applicable gates.
+  Keep the existing signed SDP/DTLS and input-release checks; fail closed
+  on old peer/downgrade, changed binding, wrong password, timeout or local
+  cancellation. Initial scope only desktop view/control, not file, clipboard,
+  power, incoming phone control, or automatic OS elevation.
+- M15.5: desktop host enable/disable and password setup/rotation, ID/password
+  connection dialog, visible status, local revoke, OS credential protection,
+  same-device ID after restart, no password in URLs, logs, command line,
+  histories, process environments or browser storage. Implement platform
+  storage on supported OSs before persistent password access is offered.
+- M15.6: native cross-platform builds, browser/mobile compatibility as separate
+  subsequent gates, two actual independently hosted devices, wrong-password/
+  replay/rate-limit/rotation/cancellation and direct/forced TURN acceptance,
+  and deployment of an explicitly reviewed public configuration.
+
+## M15 initial offline authentication candidate
+
+New separate Rust workspace crate `remote-ex-password-auth`. Uses pinned
+`opaque-ke=4.0.1` with Ristretto255/3DH, SHA-512 and Argon2; see
+https://docs.rs/opaque-ke/4.0.1/opaque_ke/ and RFC 9807:
+https://www.rfc-editor.org/rfc/rfc9807.html. Upstream documents a historical
+2021 independent audit of an earlier version; that is NOT an audit of
+4.0.1 or this product composition. The alternative SPAKE2 crate 0.4.0
+explicitly warns of timing and audit limitations; do not select it blindly
+for a long-lived password service.
+
+The candidate creates an OPAQUE setup and password record entirely inside
+the local controlled-device process, then exercises serialized bounded
+request/response/finalization and explicit host-finished confirmation. The
+route context includes selected host fingerprint, both signing keys,
+server ID, route session/nonces, scope/profile, relay mode and actual Noise
+handshake hash. A separate HKDF-derived key is returned only after the
+appropriate side finishes. No plain password comparison on the rendezvous
+server. A local sliding-window attempt-budget helper is also provided.
+The new crate is currently an offline candidate: it has no network listener,
+desktop bridge, persistent verifier storage, password-mode signaling owner,
+or media control path. It is not yet wired to RouteCipher or a public
+admission setting. CI must execute correct/wrong password, context mismatch,
+replay/rotation, missing confirmation and rate-limiting tests.
+
+Do not switch the deployed Tokyo node to unrestricted public registration
+or remove its enrollment requirement until the native password flow and
+abuse controls pass. The presently deployed version remains M14 d61904a,
+with public TURN already validated and the public WSS profile staged.
+This source branch starts from the tested M14 branch; merge the newer brand
+changes deliberately, not by replacing master or existing release tags.

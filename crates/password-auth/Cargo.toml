@@ -1,0 +1,14 @@
+[package]
+name = "remote-ex-password-auth"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+remote-ex-security = { path = "../security" }
+opaque-ke = { version = "=4.0.1", features = ["argon2", "ristretto255"] }
+sha2.workspace = true
+rand_core.workspace = true
+zeroize = "1"
+hkdf = "0.12"
+hmac = "0.12"
