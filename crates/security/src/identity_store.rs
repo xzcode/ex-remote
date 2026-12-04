@@ -107,7 +107,7 @@ pub mod native {
 pub mod native {
     use super::*;
     use fs2::FileExt;
-    use rustix::fs::{open,Mode,OFlags};
+    use rustix::fs::{open as open_file,Mode,OFlags};
     use std::{fs::{self,File,DirBuilder},io::{Read,Write},os::unix::fs::{DirBuilderExt,MetadataExt},path::{Path,PathBuf}};
     fn uid()->u32{rustix::process::geteuid().as_raw()}
     fn private_dir(dir:&Path)->Result<(),String>{
@@ -124,7 +124,7 @@ pub mod native {
         Ok(())
     }
     fn read_record(path:&Path,limit:usize)->Result<Option<Zeroizing<Vec<u8>>>,String>{
-        let fd=match open(path,OFlags::RDONLY|OFlags::NOFOLLOW|OFlags::CLOEXEC|OFlags::NONBLOCK,Mode::empty()){
+        let fd=match open_file(path,OFlags::RDONLY|OFlags::NOFOLLOW|OFlags::CLOEXEC|OFlags::NONBLOCK,Mode::empty()){
             Ok(fd)=>fd,Err(rustix::io::Errno::NOENT)=>return Ok(None),Err(_)=>return Err("Cannot open private EX Remote credential".into()),
         };
         let file=File::from(fd);checked_file(&file,limit as u64)?;
@@ -151,7 +151,7 @@ pub mod native {
     }
     fn with_lock<T>(dir:&Path,f:impl FnOnce()->Result<T,String>)->Result<T,String>{
         private_dir(dir)?;
-        let fd=open(dir.join("credentials.lock"),OFlags::RDWR|OFlags::CREATE|OFlags::NOFOLLOW|OFlags::CLOEXEC|OFlags::NONBLOCK,Mode::RUSR|Mode::WUSR)
+        let fd=open_file(dir.join("credentials.lock"),OFlags::RDWR|OFlags::CREATE|OFlags::NOFOLLOW|OFlags::CLOEXEC|OFlags::NONBLOCK,Mode::RUSR|Mode::WUSR)
             .map_err(|_|"Cannot open private credential lock")?;
         let lock=File::from(fd);checked_file(&lock,0)?;
         lock.try_lock_exclusive().map_err(|_|"Another EX Remote instance is accessing local credentials")?;
