@@ -221,7 +221,18 @@ async fn host(conn:&mut Connection,id:&DeviceIdentity,expected:PublicKey,relay_o
     let (session,sid,nonce,expected,approved,mut cipher)=if let Some((server,password))=password{
         out(&format!("LISTENING ARMED {armed_wait}"))?;
         let mut budget=password_access::LocalAttemptBudget::default();
-        let route=password_access::accept_host(conn,id,server,profile.code(),relay_only,&password,&mut budget,Duration::from_secs(armed_wait),canceled).await?;
+        let route=match password_access::accept_host(conn,id,server,profile.code(),relay_only,&password,&mut budget,Duration::from_secs(armed_wait),canceled).await{
+            Ok(route)=>route,
+            Err(e) if !canceled()=>{
+                // No media or input gate exists yet. The visible supervisor
+                // may rearm only after a clean exit and a local cooldown.
+                out(if e=="Armed host window expired"{"PASSWORD_WAIT_REFRESH"}else{"PASSWORD_WAIT_REJECTED"})?;
+                return Ok(());
+            },
+            Err(e)=>return Err(e),
+        };
+        if canceled(){return Err("Local access revoked".into());}
+        out("PASSWORD_AUTHENTICATED")?;
         let b=route.binding;
         (hex(&b.session),b.session,b.controller_nonce,b.controller,route.approved,route.cipher)
     }else{
@@ -376,6 +387,8 @@ async fn controller(mut owned:Connection,id:&DeviceIdentity,expected:PublicKey,r
     let grant=profile.grant();
     let (session,sid,nonce,expected,approved,mut cipher)=if let Some((server,code,secret))=password{
         let route=password_access::connect_controller(conn,id,server,profile.code(),relay_only,&code,&secret).await?;
+        if canceled(){return Err("Local connection canceled".into());}
+        out("PASSWORD_AUTHENTICATED")?;
         let b=route.binding;
         (hex(&b.session),b.session,hex(&b.host_nonce),b.host,route.approved,route.cipher)
     }else{
@@ -590,7 +603,7 @@ pub async fn run(native_allowed:bool)->MediaResult<()>{
     }
     if armed&&(!supervised||!persistent||!host||!(profile.native_view()||profile.native_control())||profile.av()){return Err("Arming requires persistent identity, explicit visible supervision and a screen-only view/control profile".into());}
     if policy_display.is_some()&&(!(armed||password_session&&host&&persistent)||!extra_displays.is_empty()||secondary){return Err("Saved host policy requires one exact approved display".into());}
-    if armed_wait!=300&&(!armed||policy_display.is_none()||!supervised||!persistent){return Err("Long wait requires a locally activated saved host policy".into());}
+    if armed_wait!=300&&(!(armed||password_session&&host)||policy_display.is_none()||!supervised||!persistent){return Err("Long wait requires a locally activated saved host policy".into());}
     if armed_test&&(!supervised||persistent||profile!=Profile::Test){return Err("Armed test requires temporary supervised synthetic host".into());}
     if cfg!(target_os="linux")&&native_allowed&&(!(profile.native_view()||profile.native_control()||matches!(profile,Profile::Power(false)))||profile.av()||persistent&&!password_session||armed||secondary){return Err("Linux X11 supports explicitly supervised screen view/control; persistent identity requires password mode".into());}
     if portal_source.is_some()&&(!cfg!(target_os="linux")||!host||!supervised||!(profile.native_view()||profile.native_control())||profile.av()||persistent||armed||secondary||!extra_displays.is_empty()||display!=Some(0)||profile.native_control()&&portal_source!=Some(remote_ex_desktop_features::platform::PortalSource::Monitor)){

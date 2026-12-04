@@ -69,6 +69,8 @@ pub struct Snapshot {
     secondary_control:bool,
     armed:bool,
     password_access:bool,
+    password_authenticated:bool,
+    password_retry:u8,
     armed_wait:u64,
     saved_policy:bool,
     service_running:bool,
@@ -88,7 +90,7 @@ pub struct Snapshot {
 }
 impl Default for Snapshot {
     fn default() -> Self {
-        Self { stage: Stage::Idle, active: false, local_key: None, detail: None, profile: Profile::Diagnostic, input_released: false, device_id: None, peer_id: None, decoded_fps: None, decoded_bps: None, transfer_done:None, transfer_total:None, transfer_verified:false, transfer_paused:false, checkpoint_saved:None, directory_entries:None, clipboard_sent:None, clipboard_received:None, catalog:Vec::new(), catalog_ready:false,catalog_selected:None,manage_review:None,manage_token:None,manage_submitted:false,manage_approved:false,manage_applied:None,power_review:None,power_approved:false,power_receipt:None,power_accepted:None,power_os_submitted:false,privacy_available:false,privacy_paused:false,privacy_pending:None,secondary_control:false,armed:false,password_access:false,armed_wait:300,saved_policy:false,service_running:false,service_limit:0,service_completed:0,service_expires_at:None,server_scope:None,extended:false,stream_quality:None,stream_decoded:None,resume_offset:None, audio_volume:None, network_bps:None, rtt_ms:None, loss_pct:None, route_type:None }
+        Self { stage: Stage::Idle, active: false, local_key: None, detail: None, profile: Profile::Diagnostic, input_released: false, device_id: None, peer_id: None, decoded_fps: None, decoded_bps: None, transfer_done:None, transfer_total:None, transfer_verified:false, transfer_paused:false, checkpoint_saved:None, directory_entries:None, clipboard_sent:None, clipboard_received:None, catalog:Vec::new(), catalog_ready:false,catalog_selected:None,manage_review:None,manage_token:None,manage_submitted:false,manage_approved:false,manage_applied:None,power_review:None,power_approved:false,power_receipt:None,power_accepted:None,power_os_submitted:false,privacy_available:false,privacy_paused:false,privacy_pending:None,secondary_control:false,armed:false,password_access:false,password_authenticated:false,password_retry:0,armed_wait:300,saved_policy:false,service_running:false,service_limit:0,service_completed:0,service_expires_at:None,server_scope:None,extended:false,stream_quality:None,stream_decoded:None,resume_offset:None, audio_volume:None, network_bps:None, rtt_ms:None, loss_pct:None, route_type:None }
     }
 }
 
@@ -325,6 +327,16 @@ fn handle_output(shared: &Mutex<Snapshot>, output: Output, pass: &mut bool, fail
                 let expected=snapshot.local_key.as_ref().and_then(|k|remote_ex_signaling::decode_hex::<32>(k).ok()).map(|k|remote_ex_signaling::hex(&remote_ex_security::fingerprint(&k)));
                 if snapshot.profile.routed()&&expected.as_deref()==Some(id){snapshot.device_id=Some(id.into());if snapshot.password_access&&snapshot.stage==Stage::AwaitingApproval{snapshot.stage=Stage::Connecting;}}
                 else{*failure=Some("Unexpected routed registration identity".into());}
+            } else if text=="PASSWORD_AUTHENTICATED" {
+                let mut s=locked(shared);
+                if s.password_access&&!s.password_authenticated&&s.password_retry==0&&matches!(s.stage,Stage::Connecting|Stage::Listening){
+                    s.password_authenticated=true;
+                }else{*failure=Some("Unexpected password authentication marker".into());}
+            } else if matches!(text.as_str(),"PASSWORD_WAIT_REFRESH"|"PASSWORD_WAIT_REJECTED") {
+                let mut s=locked(shared);
+                if s.password_access&&s.armed&&!s.password_authenticated&&s.password_retry==0&&s.stage==Stage::Listening{
+                    s.password_retry=if text=="PASSWORD_WAIT_REFRESH"{2}else{1};
+                }else{*failure=Some("Unexpected password wait marker".into());}
             } else if text.starts_with("LISTENING ") {
                 let current = locked(shared).stage;
                 if current == Stage::Connecting { stage(shared, Stage::Listening, None); }
@@ -459,7 +471,13 @@ impl AutoApproval{
 fn may_rearm(limit:u8,completed:u8,passed:bool,released:bool,stopped:bool,valid:bool)->bool{
     limit>1&&completed<limit&&passed&&released&&!stopped&&valid
 }
-struct PasswordLaunch{code:String,secret:zeroize::Zeroizing<String>}
+#[derive(Clone)]
+struct PasswordLaunch{code:String,secret:zeroize::Zeroizing<String>,repeat:bool}
+fn may_rearm_password(s:&Snapshot,stopped:bool)->bool{
+    !stopped&&s.password_access&&s.armed&&
+        (s.stage==Stage::Passed&&s.password_authenticated&&s.input_released||
+         s.stage==Stage::Failed&&!s.password_authenticated&&matches!(s.password_retry,1|2))
+}
 fn supervise(
     mut child: ChildGuard, commands: &Receiver<WorkerCommand>, shared: Arc<Mutex<Snapshot>>,
     profile: Profile, host: bool, stop: Arc<AtomicBool>, automatic:Option<AutoApproval>, password:Option<PasswordLaunch>,
@@ -636,13 +654,22 @@ fn supervise(
                         Err(mpsc::RecvTimeoutError::Timeout) => {}
                     }
                 }
-                let released = locked(&shared).input_released;
-                let unconfirmed = profile.requires_release() && approved && !released;
+                let (released,password_access,password_authenticated,password_retry)={
+                    let s=locked(&shared);(s.input_released,s.password_access,s.password_authenticated,s.password_retry)
+                };
+                // Retry markers are useful only if the exact child exited
+                // cleanly before authentication with no local failure/stop.
+                if !(status.success()&&!pass&&failure.is_none()&&stopping.is_none()&&!overflow.load(Ordering::Acquire)&&!stop.load(Ordering::Acquire)&&!password_authenticated){
+                    locked(&shared).password_retry=0;
+                }
+                let unconfirmed = profile.requires_release() && approved && (!password_access||password_authenticated) && !released;
                 if unconfirmed {
                     let reason = failure.or(stop_error).unwrap_or_else(|| "Control session ended".into());
                     stage(&shared, Stage::Failed, Some(format!("{reason}; input release not confirmed.")));
                 } else if stopping.is_some() {
                     stage(&shared, if stop_error.is_some() { Stage::Failed } else { Stage::Canceled }, stop_error);
+                } else if status.success()&&password_retry!=0&&locked(&shared).password_retry!=0 {
+                    stage(&shared,Stage::Failed,Some("Password connection was refused or the waiting window expired".into()));
                 } else if status.success() && pass && failure.is_none() && !overflow.load(Ordering::Acquire) {
                     if profile==Profile::RoutedPower&&host{
                         let reviewed={let s=locked(&shared);if s.power_approved&&s.power_receipt.is_some()&&s.power_receipt==power_delivered&&s.power_review==power_delivered{s.power_receipt.clone()}else{None}};
@@ -835,6 +862,7 @@ impl SessionManager {
         if armed{command.arg("--armed-host");}
         if password.is_some(){
             command.arg("--password-session");
+            if password.as_ref().is_some_and(|p|p.repeat){if !host{return Err("Only the local host can enable repeated password access".into());}command.arg("--armed-wait").arg("900");}
             if host{
                 let d=crate::capture::enumerate()?.into_iter().find(|d|Some(d.id)==display_id).ok_or("Selected display unavailable")?;
                 if profile==Profile::RoutedControl&&!d.primary{return Err("Password control requires the primary display".into());}
@@ -857,7 +885,7 @@ impl SessionManager {
         }
         let child = command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped())
             .spawn().map_err(|e| format!("Cannot start native media diagnostic: {e}"))?;
-        *locked(&self.shared) = Snapshot { stage: Stage::Starting, active: true, local_key: None, detail: None, profile, input_released: false, device_id: None, peer_id: None, decoded_fps: None, decoded_bps: None, transfer_done:None, transfer_total:None, transfer_verified:false, transfer_paused:false, checkpoint_saved:None, directory_entries:None, clipboard_sent:None, clipboard_received:None, catalog:Vec::new(), catalog_ready:false,catalog_selected:None,manage_review:None,manage_token:None,manage_submitted:false,manage_approved:false,manage_applied:None,power_review:None,power_approved:false,power_receipt:None,power_accepted:None,power_os_submitted:false,privacy_available,privacy_paused:false,privacy_pending:None,secondary_control:secondary,armed,password_access:password.is_some(),armed_wait:automatic.as_ref().map_or(300,|a|a.wait_seconds),saved_policy:automatic.is_some(),service_running:automatic.as_ref().is_some_and(|a|a.limit>1),service_limit:automatic.as_ref().map_or(0,|a|a.limit),service_completed:0,service_expires_at:automatic.as_ref().filter(|a|a.limit>1).map(|a|a.wall_deadline),server_scope,extended,stream_quality:None,stream_decoded:None,resume_offset:None, audio_volume:None, network_bps:None, rtt_ms:None, loss_pct:None, route_type:None };
+        *locked(&self.shared) = Snapshot { stage: Stage::Starting, active: true, local_key: None, detail: None, profile, input_released: false, device_id: None, peer_id: None, decoded_fps: None, decoded_bps: None, transfer_done:None, transfer_total:None, transfer_verified:false, transfer_paused:false, checkpoint_saved:None, directory_entries:None, clipboard_sent:None, clipboard_received:None, catalog:Vec::new(), catalog_ready:false,catalog_selected:None,manage_review:None,manage_token:None,manage_submitted:false,manage_approved:false,manage_applied:None,power_review:None,power_approved:false,power_receipt:None,power_accepted:None,power_os_submitted:false,privacy_available,privacy_paused:false,privacy_pending:None,secondary_control:secondary,armed,password_access:password.is_some(),password_authenticated:false,password_retry:0,armed_wait:if password.as_ref().is_some_and(|p|p.repeat){900}else{automatic.as_ref().map_or(300,|a|a.wait_seconds)},saved_policy:automatic.is_some(),service_running:automatic.as_ref().is_some_and(|a|a.limit>1)||password.as_ref().is_some_and(|p|p.repeat),service_limit:automatic.as_ref().map_or(0,|a|a.limit),service_completed:0,service_expires_at:automatic.as_ref().filter(|a|a.limit>1).map(|a|a.wall_deadline),server_scope,extended,stream_quality:None,stream_decoded:None,resume_offset:None, audio_volume:None, network_bps:None, rtt_ms:None, loss_pct:None, route_type:None };
         let (tx, rx) = mpsc::sync_channel(4);
         let shared = self.shared.clone();
         let stop = Arc::new(AtomicBool::new(false));
@@ -867,9 +895,11 @@ impl SessionManager {
             let mut child=child;
             let mut completed=0u8;
             let mut password=password;
+            let repeat_password=password.as_ref().is_some_and(|p|p.repeat);
             loop{
                 let started=Instant::now();
-                supervise(ChildGuard(child), &rx, shared.clone(), profile, host, worker_stop.clone(),automatic.clone(),password.take());
+                let attempt=if repeat_password{password.clone()}else{password.take()};
+                supervise(ChildGuard(child), &rx, shared.clone(), profile, host, worker_stop.clone(),automatic.clone(),attempt);
                 let snap=locked(&shared).clone();
                 if let Some((path,server))=&history{
                     let mode=match profile{Profile::RoutedTest=>Some("test"),Profile::RoutedView|Profile::RoutedAvView=>Some("view"),Profile::RoutedControl|Profile::RoutedAvControl=>Some("control"),_=>None};
@@ -894,6 +924,26 @@ impl SessionManager {
                 }
                 if snap.stage==Stage::Passed{completed=completed.saturating_add(1);}
                 locked(&shared).service_completed=completed;
+                if repeat_password{
+                    if !may_rearm_password(&snap,worker_stop.load(Ordering::Acquire)){break;}
+                    let mut next=initial.clone();next.service_completed=completed;*locked(&shared)=next;
+                    // A single retained, locally scoped verifier. Failed
+                    // attempts must not reset the guessing budget by using a
+                    // different controller identity or reconnecting.
+                    let rounds=if snap.password_retry==1{240}else{20};
+                    let mut gap=remote_ex_desktop_features::platform::LifecycleWatch::default();
+                    for _ in 0..rounds{
+                        if worker_stop.load(Ordering::Acquire){break;}
+                        thread::sleep(Duration::from_millis(50));
+                        if let Err(e)=gap.check(){worker_stop.store(true,Ordering::Release);stage(&shared,Stage::Failed,Some(e));break;}
+                    }
+                    if worker_stop.load(Ordering::Acquire){
+                        if locked(&shared).stage!=Stage::Failed{stage(&shared,Stage::Canceled,None);}
+                        break;
+                    }
+                    if let Err(e)=sidecar_path(profile){stage(&shared,Stage::Failed,Some(e));break;}
+                    match command.spawn(){Ok(c)=>{child=c;continue;},Err(e)=>{stage(&shared,Stage::Failed,Some(format!("Cannot resume visible password access: {e}")));break;}}
+                }
                 let Some(policy)=automatic.as_ref()else{break;};
                 if !may_rearm(policy.limit,completed,snap.stage==Stage::Passed,snap.input_released,worker_stop.load(Ordering::Acquire),policy.valid()){break;}
                 // Never retry a failure, cancellation or an unconfirmed input
@@ -1173,12 +1223,14 @@ pub fn routed_prepare(window:WebviewWindow,manager:State<'_,SessionManager>,mana
 /// Explicit local password access. Only screen view/control, no saved grants
 /// or implicit arming. The supervisor transfers the secret on its own pipe.
 #[tauri::command]
-pub fn routed_password_prepare(window:WebviewWindow,manager:State<'_,SessionManager>,managers:State<'_,RoutedManagers>,slot:Option<u8>,role:String,url:String,server_id:String,mode:String,display_id:Option<u32>,relay_only:bool,persistent:bool,storage_consent:bool,ca_path:Option<String>,quality:Option<String>,extended:Option<bool>,device_code:Option<String>,password:String,confirmed:bool,credential_action:Option<String>)->Result<Snapshot,String>{
+pub fn routed_password_prepare(window:WebviewWindow,manager:State<'_,SessionManager>,managers:State<'_,RoutedManagers>,slot:Option<u8>,role:String,url:String,server_id:String,mode:String,display_id:Option<u32>,relay_only:bool,persistent:bool,storage_consent:bool,ca_path:Option<String>,quality:Option<String>,extended:Option<bool>,device_code:Option<String>,password:String,confirmed:bool,credential_action:Option<String>,repeat:Option<bool>)->Result<Snapshot,String>{
     require_main(&window)?;
     let password=zeroize::Zeroizing::new(password);
     if !confirmed{return Err("Explicit password access approval is required".into());}
     let profile=match mode.as_str(){"view"=>Profile::RoutedView,"control"=>Profile::RoutedControl,_=>return Err("Password access supports screen view/control only".into())};
     let host=match role.as_str(){"host"=>true,"controller"=>false,_=>return Err("Unknown password role".into())};
+    let repeat=repeat.unwrap_or(false);
+    if repeat&&!host{return Err("Only the local host can enable repeated password access".into());}
     let action=credential_action.as_deref().unwrap_or("temporary");
     if !matches!(action,"temporary"|"save"|"reuse")||!host&&action!="temporary"{return Err("Invalid local password storage action".into());}
     if action=="reuse"{
@@ -1203,12 +1255,12 @@ pub fn routed_password_prepare(window:WebviewWindow,manager:State<'_,SessionMana
                 LocalPassword::create_local(id.fingerprint(),password.as_bytes())?.encode_local(pin)?
             };
             if action=="save"{vault::save_password_record(0,&record)?;}
-            PasswordLaunch{code:"-record".into(),secret:zeroize::Zeroizing::new(remote_ex_signaling::hex(&record))}
+            PasswordLaunch{code:"-record".into(),secret:zeroize::Zeroizing::new(remote_ex_signaling::hex(&record)),repeat}
         }
         #[cfg(not(any(target_os="windows",target_os="macos",target_os="linux")))]
         {return Err("Local password record storage unavailable".into());}
     }else{
-        PasswordLaunch{code:remote_ex_rendezvous_client::password_access::normalize_code(device_code.as_deref().ok_or("Enter device code")?)?,secret:password}
+        PasswordLaunch{code:remote_ex_rendezvous_client::password_access::normalize_code(device_code.as_deref().ok_or("Enter device code")?)?,secret:password,repeat:false}
     };
     let result=slots.sessions[i].prepare_routed(&role,url.trim(),server_id.trim(),profile,display_id,relay_only,persistent,storage_consent,ca_path,None,quality.as_deref().unwrap_or("compat"),None,75,Vec::new(),i as u8,None,None,false,false,extended.unwrap_or(false),false,None,None,None,Some(launch))?;
     slots.exclusive[i]=true;slots.identity_slot[i]=persistent.then_some(i as u8);slots.shared[i]=false;Ok(result)
@@ -1351,7 +1403,7 @@ mod tests {
     fn control_requires_distinct_consent_and_release_marker() {
         assert_eq!(Profile::Control.consent(true), "ALLOW SCREEN AND INPUT");
         assert_eq!(Profile::Control.consent(false), "ALLOW REMOTE INPUT");
-        let shared = Mutex::new(Snapshot { stage: Stage::Connected, active: true, local_key: None, detail: None, profile: Profile::Control, input_released: false, device_id: None, peer_id: None, decoded_fps: None, decoded_bps: None, transfer_done:None, transfer_total:None, transfer_verified:false, transfer_paused:false, checkpoint_saved:None, directory_entries:None, clipboard_sent:None, clipboard_received:None, catalog:Vec::new(), catalog_ready:false,catalog_selected:None,manage_review:None,manage_token:None,manage_submitted:false,manage_approved:false,manage_applied:None,power_review:None,power_approved:false,power_receipt:None,power_accepted:None,power_os_submitted:false,privacy_available:false,privacy_paused:false,privacy_pending:None,secondary_control:false,armed:false,password_access:false,armed_wait:300,saved_policy:false,service_running:false,service_limit:0,service_completed:0,service_expires_at:None,server_scope:None,extended:false,stream_quality:None,stream_decoded:None,resume_offset:None, audio_volume:None, network_bps:None, rtt_ms:None, loss_pct:None, route_type:None });
+        let shared = Mutex::new(Snapshot { stage: Stage::Connected, active: true, local_key: None, detail: None, profile: Profile::Control, input_released: false, device_id: None, peer_id: None, decoded_fps: None, decoded_bps: None, transfer_done:None, transfer_total:None, transfer_verified:false, transfer_paused:false, checkpoint_saved:None, directory_entries:None, clipboard_sent:None, clipboard_received:None, catalog:Vec::new(), catalog_ready:false,catalog_selected:None,manage_review:None,manage_token:None,manage_submitted:false,manage_approved:false,manage_applied:None,power_review:None,power_approved:false,power_receipt:None,power_accepted:None,power_os_submitted:false,privacy_available:false,privacy_paused:false,privacy_pending:None,secondary_control:false,armed:false,password_access:false,password_authenticated:false,password_retry:0,armed_wait:300,saved_policy:false,service_running:false,service_limit:0,service_completed:0,service_expires_at:None,server_scope:None,extended:false,stream_quality:None,stream_decoded:None,resume_offset:None, audio_volume:None, network_bps:None, rtt_ms:None, loss_pct:None, route_type:None });
         let (mut pass, mut failure) = (false, None);
         stage(&shared, Stage::Stopping, None);
         assert!(locked(&shared).active);
@@ -1361,12 +1413,28 @@ mod tests {
     }
     #[test]
     fn status_requires_valid_local_key_and_terminal_state() {
-        let shared = Mutex::new(Snapshot { stage: Stage::Starting, active: true, local_key: None, detail: None, profile: Profile::Diagnostic, input_released: false, device_id: None, peer_id: None, decoded_fps: None, decoded_bps: None, transfer_done:None, transfer_total:None, transfer_verified:false, transfer_paused:false, checkpoint_saved:None, directory_entries:None, clipboard_sent:None, clipboard_received:None, catalog:Vec::new(), catalog_ready:false,catalog_selected:None,manage_review:None,manage_token:None,manage_submitted:false,manage_approved:false,manage_applied:None,power_review:None,power_approved:false,power_receipt:None,power_accepted:None,power_os_submitted:false,privacy_available:false,privacy_paused:false,privacy_pending:None,secondary_control:false,armed:false,password_access:false,armed_wait:300,saved_policy:false,service_running:false,service_limit:0,service_completed:0,service_expires_at:None,server_scope:None,extended:false,stream_quality:None,stream_decoded:None,resume_offset:None, audio_volume:None, network_bps:None, rtt_ms:None, loss_pct:None, route_type:None });
+        let shared = Mutex::new(Snapshot { stage: Stage::Starting, active: true, local_key: None, detail: None, profile: Profile::Diagnostic, input_released: false, device_id: None, peer_id: None, decoded_fps: None, decoded_bps: None, transfer_done:None, transfer_total:None, transfer_verified:false, transfer_paused:false, checkpoint_saved:None, directory_entries:None, clipboard_sent:None, clipboard_received:None, catalog:Vec::new(), catalog_ready:false,catalog_selected:None,manage_review:None,manage_token:None,manage_submitted:false,manage_approved:false,manage_applied:None,power_review:None,power_approved:false,power_receipt:None,power_accepted:None,power_os_submitted:false,privacy_available:false,privacy_paused:false,privacy_pending:None,secondary_control:false,armed:false,password_access:false,password_authenticated:false,password_retry:0,armed_wait:300,saved_policy:false,service_running:false,service_limit:0,service_completed:0,service_expires_at:None,server_scope:None,extended:false,stream_quality:None,stream_decoded:None,resume_offset:None, audio_volume:None, network_bps:None, rtt_ms:None, loss_pct:None, route_type:None });
         let (mut pass, mut fail) = (false, None);
         handle_output(&shared, Output::Stdout(format!("KEY {}", "ab".repeat(32))), &mut pass, &mut fail);
         assert_eq!(locked(&shared).stage, Stage::AwaitingApproval);
         stage(&shared, Stage::Canceled, None);
         assert!(!locked(&shared).active);
         assert!(locked(&shared).local_key.is_none());
+    }
+}
+
+#[cfg(test)]
+mod password_rearm_tests{
+    use super::*;
+    #[test]
+    fn repeated_password_access_requires_verified_release_or_clean_pre_auth_exit(){
+        let mut s=Snapshot{password_access:true,armed:true,stage:Stage::Passed,password_authenticated:true,input_released:true,..Snapshot::default()};
+        assert!(may_rearm_password(&s,false));assert!(!may_rearm_password(&s,true));
+        s.input_released=false;assert!(!may_rearm_password(&s,false));
+        s.stage=Stage::Failed;s.password_retry=1;assert!(!may_rearm_password(&s,false));
+        s.password_authenticated=false;assert!(may_rearm_password(&s,false));
+        s.password_retry=2;assert!(may_rearm_password(&s,false));
+        s.password_retry=0;assert!(!may_rearm_password(&s,false));
+        s.password_retry=1;s.stage=Stage::Canceled;assert!(!may_rearm_password(&s,false));
     }
 }
