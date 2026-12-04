@@ -63,4 +63,6 @@
     <string name="native_password_code">Code de l’appareil (20 caractères)</string>
     <string name="native_password_secret">Mot de passe de connexion</string>
     <string name="native_password_review">Confirmez le serveur, le code, les autorisations et la politique ICE. L’appareil distant authentifie le mot de passe.</string>
+    <string name="native_custom_server">Serveur personnalisé (avancé)</string>
+    <string name="native_official_trust">TLS : certificat Tokyo et identifiant serveur intégrés. Vérification du nom/IP maintenue.</string>
 </resources>

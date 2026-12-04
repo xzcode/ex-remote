@@ -63,4 +63,6 @@
     <string name="native_password_code">장치 코드(20자)</string>
     <string name="native_password_secret">연결 비밀번호</string>
     <string name="native_password_review">서버, 장치 코드, 권한 및 ICE 정책을 확인하세요. 원격 장치에서 비밀번호를 인증합니다.</string>
+    <string name="native_custom_server">사용자 서버(고급)</string>
+    <string name="native_official_trust">TLS: 내장 도쿄 노드 인증서와 서버 ID. 호스트 이름/IP 검증 유지.</string>
 </resources>

@@ -63,4 +63,6 @@
     <string name="native_password_code">Código do dispositivo (20 caracteres)</string>
     <string name="native_password_secret">Senha de conexão</string>
     <string name="native_password_review">Confirme servidor, código, permissões e política ICE. O dispositivo remoto autentica a senha.</string>
+    <string name="native_custom_server">Servidor próprio (avançado)</string>
+    <string name="native_official_trust">TLS: certificado Tóquio e ID integrados. Validação de nome/IP mantida.</string>
 </resources>

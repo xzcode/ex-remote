@@ -63,4 +63,6 @@
     <string name="native_password_code">Gerätecode (20 Zeichen)</string>
     <string name="native_password_secret">Verbindungspasswort</string>
     <string name="native_password_review">Server, Gerätecode, Berechtigungen und ICE-Richtlinie bestätigen. Das Zielgerät prüft das Passwort.</string>
+    <string name="native_custom_server">Eigener Server (erweitert)</string>
+    <string name="native_official_trust">TLS: integriertes Tokio-Zertifikat und Server-ID. Hostname/IP wird weiter geprüft.</string>
 </resources>

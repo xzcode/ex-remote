@@ -63,4 +63,6 @@
     <string name="native_password_code">设备 ID（20 字符）</string>
     <string name="native_password_secret">连接密码</string>
     <string name="native_password_review">请确认服务器、设备 ID、权限及 ICE 策略。密码由被控设备进行认证。</string>
+    <string name="native_custom_server">自建服务器（高级设置）</string>
+    <string name="native_official_trust">TLS：内置 EX Remote 东京节点证书及服务器 ID，仍验证主机名或 IP。</string>
 </resources>

@@ -63,4 +63,6 @@
     <string name="native_password_code">デバイスコード（20文字）</string>
     <string name="native_password_secret">接続パスワード</string>
     <string name="native_password_review">サーバー、端末コード、権限とICEポリシーを確認してください。パスワードは被制御端末で認証します。</string>
+    <string name="native_custom_server">カスタムサーバー（詳細）</string>
+    <string name="native_official_trust">TLS：内蔵東京ノード証明書とサーバーID。ホスト名/IP検証を維持。</string>
 </resources>

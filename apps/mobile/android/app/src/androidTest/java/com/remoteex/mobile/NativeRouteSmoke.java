@@ -96,6 +96,10 @@ final class NativeRouteSmoke {
         Activity a=test.startActivitySync(intent);
         try{
             ui(()->{
+                require(!view(a,"native_custom_server",CheckBox.class).isChecked(),"Official profile is not selected by default");
+                require(BuildConfig.OFFICIAL_URL.contentEquals(view(a,"native_controller_endpoint",EditText.class).getText()),"Missing built-in official endpoint");
+                require(view(a,"native_password_code",EditText.class).isShown(),"Official device code field unavailable");
+                view(a,"native_custom_server",CheckBox.class).setChecked(true);
                 view(a,"native_controller_endpoint",EditText.class).setText(endpoint);
                 view(a,"native_controller_server",EditText.class).setText(server);
                 view(a,"native_controller_host",EditText.class).setText(host);

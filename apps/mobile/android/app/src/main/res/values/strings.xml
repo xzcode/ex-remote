@@ -63,4 +63,6 @@
     <string name="native_password_code">Device code (20 characters)</string>
     <string name="native_password_secret">Connection password</string>
     <string name="native_password_review">Confirm the exact server, device code, scope and ICE policy. The password is authenticated on the controlled device.</string>
+    <string name="native_custom_server">Custom server (advanced)</string>
+    <string name="native_official_trust">TLS: built-in EX Remote Tokyo certificate and server ID. Hostname/IP validation remains required.</string>
 </resources>
