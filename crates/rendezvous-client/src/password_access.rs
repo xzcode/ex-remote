@@ -26,7 +26,7 @@ fn scope(profile:u8)->Result<u8>{
 pub async fn accept_host(conn:&mut Connection,id:&DeviceIdentity,server:[u8;32],profile:u8,relay_only:bool,password:&HostPassword,budget:&mut AttemptBudget,wait:Duration,canceled:impl Fn()->bool)->Result<AuthenticatedPasswordRoute>{
     let grant=scope(profile)?;
     if canceled(){return Err("Password access disabled".into());}
-    let event=conn.wait_armed_incoming(wait,canceled).await?;
+    let event=conn.wait_armed_incoming(wait,&canceled).await?;
     let Server::Incoming{session,controller,controller_key,requested,controller_nonce}=event else{return Err("Expected password connection request".into());};
     let peer=decode_hex::<32>(&controller_key).map_err(|_|"Invalid controller identity")?;
     if peer==id.public_key()||!valid_public_key(&peer)||hex(&fingerprint(&peer))!=controller||requested!=grant||budget.charge(Instant::now()).is_err(){
@@ -41,6 +41,7 @@ pub async fn accept_host(conn:&mut Connection,id:&DeviceIdentity,server:[u8;32],
     // This is a provisional signaling grant, not local media authority.
     conn.send(Client::Decision{session:session.clone(),grant:Some(grant),host_nonce:Some(hex(&hn))}).await?;
     let cipher=RouteCipher::establish_password_host(conn,&binding,id,server,password).await?;
+    if canceled(){return Err("Password access disabled".into());}
     let approved=pending.approve_local(grant).map_err(|_|"Password pairing expired")?;
     Ok(AuthenticatedPasswordRoute{binding,cipher,approved})
 }

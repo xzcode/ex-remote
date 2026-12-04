@@ -140,6 +140,6 @@ pub(super) async fn run()->MediaResult<()>{
     if input()?!=consent||canceled(){return Err("Inert test consent denied".into());}
     std::thread::spawn(||{let mut b=[0u8;1];let _=io::stdin().lock().read(&mut b);CANCEL.store(true,Ordering::Release);});
     let resume=exchange::ResumeOptions::default();
-    let result=host(&mut conn,&id,expected,false,profile,None,Vec::new(),"compat",None,75,&resume,false,false,300,None,None).await;
+    let result=host(&mut conn,&id,expected,false,profile,None,Vec::new(),"compat",None,75,&resume,false,false,300,None,None,None).await;
     let close=conn.close().await;result?;close
 }

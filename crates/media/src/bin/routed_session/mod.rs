@@ -6,7 +6,8 @@ use remote_ex_core::{Permissions, SessionGate};
 use remote_ex_input::{Backend, Dispatcher, DisplayArea, InputResult};
 use remote_ex_media::{ControlChannel, Description, DescriptionKind, Event, IceCandidate, MediaResult, Peer, Source, VideoConfig};
 use remote_ex_protocol::{InputEnvelope, Key, PointerMove, VERSION, input_envelope::Event as InputEvent};
-use remote_ex_rendezvous_client::{Connection, Endpoint, secure_route::RouteCipher};
+use remote_ex_rendezvous_client::{Connection, Endpoint, secure_route::RouteCipher,password_access};
+use zeroize::Zeroizing;
 use remote_ex_rendezvous_protocol::{Client, Server, Signal, IceItem};
 use remote_ex_security::{DeviceIdentity, PublicKey, Role, VerifiedSession, fingerprint, pairing::{OutgoingPairing, PendingPairing}, session::{VIEW, INPUT}, route_binding::RouteBinding};
 use remote_ex_signaling::{decode_hex, hex};
@@ -98,6 +99,15 @@ const ACK:&[u8]=b"remote-ex-routed-test/released/v1";
 fn error<T:std::fmt::Debug>(e:T)->String{format!("{e:?}")}
 fn out(s:&str)->MediaResult<()>{println!("{s}");io::stdout().flush().map_err(error)}
 fn input()->MediaResult<String>{let mut s=String::new();io::stdin().read_line(&mut s).map_err(error)?;Ok(s.trim().into())}
+// Passwords arrive only through a local supervisor pipe. No stdout/argv/env.
+fn password_line(limit:usize)->MediaResult<Zeroizing<Vec<u8>>>{
+    use std::io::BufRead;
+    let mut data=Zeroizing::new(Vec::new());
+    let n=io::stdin().lock().take((limit+3)as u64).read_until(b'\n',&mut data).map_err(|_|"Cannot read local password setup")?;
+    if n==0||data.last()!=Some(&b'\n'){return Err("Incomplete local password setup".into());}
+    data.pop();if data.last()==Some(&b'\r'){data.pop();}
+    if data.len()>limit{return Err("Local password setup too long".into());}Ok(data)
+}
 fn valid_sdp(s:&str,av:bool)->bool{
     let kinds:Vec<_>=s.lines().filter_map(|l|l.strip_prefix("m=")).filter_map(|l|l.split_ascii_whitespace().next()).collect();
     if av{kinds==["video","audio","application"]}else{kinds==["video","application"]}
@@ -206,8 +216,15 @@ async fn wait_data_limit(peer:&Peer,channel:&ControlChannel,conn:&mut Connection
 }
 async fn finish(conn:&mut Connection,session:&str)->MediaResult<()>{conn.finish_route(session).await}
 
-async fn host(conn:&mut Connection,id:&DeviceIdentity,expected:PublicKey,relay_only:bool,profile:Profile,display:Option<u32>,extra_displays:Vec<u32>,quality:&str,exchange_path:Option<&std::path::Path>,volume:u8,resume:&exchange::ResumeOptions,secondary:bool,armed:bool,armed_wait:u64,policy_display:Option<(u32,u32,String)>,portal_source:Option<remote_ex_desktop_features::platform::PortalSource>)->MediaResult<()>{
+async fn host(conn:&mut Connection,id:&DeviceIdentity,expected:PublicKey,relay_only:bool,profile:Profile,display:Option<u32>,extra_displays:Vec<u32>,quality:&str,exchange_path:Option<&std::path::Path>,volume:u8,resume:&exchange::ResumeOptions,secondary:bool,armed:bool,armed_wait:u64,policy_display:Option<(u32,u32,String)>,portal_source:Option<remote_ex_desktop_features::platform::PortalSource>,password:Option<([u8;32],password_access::LocalPassword)>)->MediaResult<()>{
     let grant=profile.grant();
+    let (session,sid,nonce,expected,approved,mut cipher)=if let Some((server,password))=password{
+        out(&format!("LISTENING ARMED {armed_wait}"))?;
+        let mut budget=password_access::LocalAttemptBudget::default();
+        let route=password_access::accept_host(conn,id,server,profile.code(),relay_only,&password,&mut budget,Duration::from_secs(armed_wait),canceled).await?;
+        let b=route.binding;
+        (hex(&b.session),b.session,b.controller_nonce,b.controller,route.approved,route.cipher)
+    }else{
     let event=if armed{out(&format!("LISTENING ARMED {armed_wait}"))?;conn.wait_armed_incoming(Duration::from_secs(armed_wait),canceled).await?}else{recv(conn).await?};
     if canceled(){return Err("Local consent revoked".into());}
     let Server::Incoming{session,controller,controller_key,requested,controller_nonce}=event
@@ -224,7 +241,10 @@ async fn host(conn:&mut Connection,id:&DeviceIdentity,expected:PublicKey,relay_o
     let approved=pending.approve_local(grant).map_err(error)?;
     conn.send(Client::Decision{session:session.clone(),grant:Some(grant),host_nonce:Some(host_nonce)}).await?;
     let binding=RouteBinding{session:sid,controller:expected,host:id.public_key(),controller_nonce:nonce,host_nonce:hn,requested:grant,granted:grant,profile:profile.code(),relay_only};
-    let mut cipher=RouteCipher::establish(conn,&binding,id,Role::Host).await?;
+    let cipher=RouteCipher::establish(conn,&binding,id,Role::Host).await?;
+    (session,sid,nonce,expected,approved,cipher)
+    };
+    if canceled(){return Err("Local access revoked".into());}
 
     let config=negotiate_quality(conn,&mut cipher,quality).await?;
     if profile.extended(){conn.request_extended_lease(&session).await?;}
@@ -351,9 +371,14 @@ async fn host(conn:&mut Connection,id:&DeviceIdentity,expected:PublicKey,relay_o
     finish(conn,&session).await?;
     out(&format!("PASS ROUTED HOST: sent_frames={frames}, input_released=true"))
 }
-async fn controller(mut owned:Connection,id:&DeviceIdentity,expected:PublicKey,relay_only:bool,profile:Profile,quality:&str,exchange_path:Option<&std::path::Path>,volume:u8,resume:&exchange::ResumeOptions,power_action:Option<PowerAction>)->MediaResult<()>{
+async fn controller(mut owned:Connection,id:&DeviceIdentity,expected:PublicKey,relay_only:bool,profile:Profile,quality:&str,exchange_path:Option<&std::path::Path>,volume:u8,resume:&exchange::ResumeOptions,power_action:Option<PowerAction>,password:Option<([u8;32],String,Zeroizing<Vec<u8>>) >)->MediaResult<()>{
     let conn=&mut owned;
     let grant=profile.grant();
+    let (session,sid,nonce,expected,approved,mut cipher)=if let Some((server,code,secret))=password{
+        let route=password_access::connect_controller(conn,id,server,profile.code(),relay_only,&code,&secret).await?;
+        let b=route.binding;
+        (hex(&b.session),b.session,hex(&b.host_nonce),b.host,route.approved,route.cipher)
+    }else{
     let target=hex(&fingerprint(&expected));
     let request=OutgoingPairing::new(id,expected,grant).map_err(error)?;
     let cn=request.nonce();
@@ -369,7 +394,10 @@ async fn controller(mut owned:Connection,id:&DeviceIdentity,expected:PublicKey,r
     }
     let approved=pending.approve_local(granted).map_err(error)?;
     let binding=RouteBinding{session:sid,controller:id.public_key(),host:expected,controller_nonce:cn,host_nonce:decode_hex::<32>(&nonce).map_err(error)?,requested:grant,granted,profile:profile.code(),relay_only};
-    let mut cipher=RouteCipher::establish(conn,&binding,id,Role::Controller).await?;
+    let cipher=RouteCipher::establish(conn,&binding,id,Role::Controller).await?;
+    (session,sid,nonce,expected,approved,cipher)
+    };
+    if canceled(){return Err("Local connection canceled".into());}
     let config=negotiate_quality(conn,&mut cipher,quality).await?;
     if profile.extended(){conn.request_extended_lease(&session).await?;}
     let ice_config=conn.request_ice(&session).await?;
@@ -496,12 +524,13 @@ pub async fn run(native_allowed:bool)->MediaResult<()>{
     let url=a.next().ok_or("Missing WSS URL")?;
     let pin=decode_hex::<32>(&a.next().ok_or("Missing server ID")?).map_err(error)?;
     let endpoint=Endpoint::secure(&url,pin)?;
-    let mut ca=None;let mut relay_only=false;let mut profile=Profile::Test;let mut display=None;let mut supervised=false;let mut persistent=false;let mut defer_test_registration=false;let mut enroll_before_register=false;let mut quality="compat".to_owned();let mut exchange_path=None;let mut volume=75u8;let mut extra_displays=Vec::new();let mut identity_slot=None;let mut resume=exchange::ResumeOptions::default();let mut shared_controller=false;let mut secondary=false;let mut extended=false;let mut armed=false;let mut armed_test=false;let mut armed_wait=300u64;let mut policy_display=None;let mut portal_source=None;let mut power_action=None;
+    let mut ca=None;let mut relay_only=false;let mut profile=Profile::Test;let mut display=None;let mut supervised=false;let mut persistent=false;let mut defer_test_registration=false;let mut enroll_before_register=false;let mut quality="compat".to_owned();let mut exchange_path=None;let mut volume=75u8;let mut extra_displays=Vec::new();let mut identity_slot=None;let mut resume=exchange::ResumeOptions::default();let mut shared_controller=false;let mut secondary=false;let mut extended=false;let mut armed=false;let mut armed_test=false;let mut armed_wait=300u64;let mut policy_display=None;let mut portal_source=None;let mut power_action=None;let mut password_session=false;
     while let Some(arg)=a.next(){match arg.as_str(){
         "--ca" if ca.is_none()=>ca=Some(a.next().ok_or("Missing CA path")?),
         "--relay-only" if !relay_only=>relay_only=true,
         "--quality"=>{quality=a.next().ok_or("Missing quality preset")?;remote_ex_desktop_features::quality::preset(&quality)?;},
         "--desktop-session" if !supervised=>supervised=true,
+        "--password-session" if !password_session&&native_allowed=>password_session=true,
         "--defer-test-registration" if !native_allowed&&!defer_test_registration=>defer_test_registration=true,
         "--enroll-before-register" if native_allowed&&host&&!enroll_before_register=>enroll_before_register=true,
         "--persistent" if !persistent=>persistent=true,
@@ -555,6 +584,9 @@ pub async fn run(native_allowed:bool)->MediaResult<()>{
     if extended{
         profile=match profile{Profile::View=>Profile::ExtendedView,Profile::Control=>Profile::ExtendedControl,Profile::AvView=>Profile::ExtendedAvView,Profile::AvControl=>Profile::ExtendedAvControl,_=>return Err("Extended sessions require a native view/control profile".into())};
         if !supervised{return Err("Extended sessions require visible desktop supervision".into());}
+    }
+    if password_session&&(!supervised||!matches!(profile,Profile::View|Profile::Control|Profile::ExtendedView|Profile::ExtendedControl)||armed||armed_test||policy_display.is_some()||secondary||shared_controller||defer_test_registration||enroll_before_register||!extra_displays.is_empty()||portal_source.is_some()||host&&cfg!(any(target_os="windows",target_os="macos"))&&!persistent){
+        return Err("Password access requires an explicitly enabled supervised single-display view/control session".into());
     }
     if armed&&(!supervised||!persistent||!host||!(profile.native_view()||profile.native_control())||profile.av()){return Err("Arming requires persistent identity, explicit visible supervision and a screen-only view/control profile".into());}
     if policy_display.is_some()&&(!armed||!extra_displays.is_empty()||secondary){return Err("Saved host policy requires one exact approved display".into());}
@@ -638,13 +670,28 @@ pub async fn run(native_allowed:bool)->MediaResult<()>{
         out(&format!("ENROLL {}",hex(&id.fingerprint())))?;
         if input()?!="REGISTER DEVICE"||canceled(){return Err("Local enrollment canceled".into());}
     }
-    let mut conn=match (shared_controller,ca){
+    let mut password_input=if password_session{
+        let code=password_line(64)?;let secret=password_line(256)?;
+        let code=std::str::from_utf8(&code).map_err(|_|"Invalid local device code")?;
+        if secret.len()<12||!std::str::from_utf8(&secret).is_ok_and(|s|!s.chars().any(char::is_control)){return Err("Invalid local connection password".into());}
+        let code=if host{if code!="-"{return Err("Invalid local host setup".into());}String::new()}else{password_access::normalize_code(code)?};
+        Some((code,secret))
+    }else{None};
+    let local_password=if password_session&&host{
+        let (_,secret)=password_input.take().ok_or("Missing host password")?;
+        Some((pin,password_access::LocalPassword::create_local(id.fingerprint(),&secret)?))
+    }else{None};
+    let mut conn=if password_session{
+        let roots=match ca{Some(path)=>roots(&path)?,None=>remote_ex_rendezvous_client::tls_roots::public()};
+        Connection::register_password(endpoint,&id,roots,!host).await?
+    }else{match (shared_controller,ca){
         (true,Some(path))=>Connection::register_controller_with_roots(endpoint,&id,roots(&path)?).await?,
         (true,None)=>Connection::register_controller(endpoint,&id).await?,
         (false,Some(path))=>Connection::register_with_roots(endpoint,&id,roots(&path)?).await?,
         (false,None)=>Connection::register(endpoint,&id).await?,
-    };
+    }};
     out(&format!("ONLINE {}",conn.device_id()))?;
+    let expected=if password_session{[0;32]}else{
     out("PEER_KEY (independently verify the peer's entire public key)")?;
     let expected=decode_hex::<32>(&input()?).map_err(error)?;
     if expected==[0;32]||expected==id.public_key(){return Err("Invalid peer key".into());}
@@ -654,6 +701,7 @@ pub async fn run(native_allowed:bool)->MediaResult<()>{
     let consent=if armed||armed_test{format!("{consent} ARMED FOR UP TO {armed_wait} SECONDS")}else{consent};
     out(&format!("CONSENT (type {consent}; one-shot)"))?;
     if input()? !=consent||canceled(){return Err("Local consent denied".into());}
+    expected};
     audio::VOLUME.store(volume,Ordering::Release);
     #[cfg(any(all(feature="native-control",any(target_os="windows",target_os="macos")),all(feature="native-x11-view",target_os="linux")))]
     if host&&(profile.native_view()||profile.native_control()){native::start_session_watch()?;}
@@ -715,7 +763,7 @@ pub async fn run(native_allowed:bool)->MediaResult<()>{
         });
     }
     if host{
-        let result=self::host(&mut conn,&id,expected,relay_only,profile,display,extra_displays,&quality,exchange_path.as_deref(),volume,&resume,secondary,armed||armed_test,armed_wait,policy_display,portal_source).await;
+        let result=self::host(&mut conn,&id,expected,relay_only,profile,display,extra_displays,&quality,exchange_path.as_deref(),volume,&resume,secondary,armed||armed_test,armed_wait,policy_display,portal_source,local_password).await;
         let close=conn.close().await;result?;close
-    }else{controller(conn,&id,expected,relay_only,profile,&quality,exchange_path.as_deref(),volume,&resume,power_action).await}
+    }else{controller(conn,&id,expected,relay_only,profile,&quality,exchange_path.as_deref(),volume,&resume,power_action,password_input.map(|(code,secret)|(pin,code,secret))).await}
 }
