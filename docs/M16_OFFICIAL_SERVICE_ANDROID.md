@@ -94,3 +94,5 @@ signing are still separate gates; no Android release asset was uploaded.
 ## Android upstream NOTICE evidence
 
 The original WebRTC 150.7871.04 Actions archive and unsigned APK were downloaded and verified. All four packaged WebRTC native libraries match the original AAR byte-for-byte by SHA-256. The exact upstream NOTICE and VERSIONS are now included as Android assets and validated during build and release evidence. Full dependency and distribution approval still requires the remaining Rust/WASM, Java, codec and applicable terms review; no signing key or public APK has been issued by this change.
+
+The Android build additionally exercises the exact release signing/verification path with a fresh disposable CI-only key, checking signer fingerprint, alignment and unchanged APK payload. That key and signed smoke APK are deleted at the end of the step, never uploaded. This tests the mechanism without treating the test key as a publisher credential. The protected release environment still needs the owner's persistent signing configuration and distribution approval.

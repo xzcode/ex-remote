@@ -177,6 +177,27 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      - name: Exercise release signing with an isolated disposable CI-only key
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          work="$(mktemp -d "$RUNNER_TEMP/rex-sign-smoke.XXXXXXXX")"
+          trap 'rm -rf -- "$work"' EXIT
+          keytool -genkeypair -keystore "$work/ci-only.p12" -storetype PKCS12 -alias ci-only -storepass ci-only-disposable -keypass ci-only-disposable -keyalg RSA -keysize 2048 -validity 2 -dname 'CN=EX Remote Disposable CI Test' -noprompt
+          keytool -exportcert -keystore "$work/ci-only.p12" -storepass ci-only-disposable -alias ci-only -file "$work/cert.der"
+          expected="$(sha256sum "$work/cert.der" | cut -d' ' -f1)"
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          candidate=apps/mobile/android/app/build/outputs/apk/release/app-release-unsigned.apk
+          evidence=apps/mobile/android/app/build/outputs/apk/release/ANDROID_RELEASE_CANDIDATE.json
+          test "$(sha256sum "$candidate" | cut -d' ' -f1)" = "$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["sha256"])' "$evidence")"
+          "$tools/apksigner" sign --ks "$work/ci-only.p12" --ks-key-alias ci-only --ks-pass pass:ci-only-disposable --key-pass pass:ci-only-disposable --out "$work/ci-signed.apk" "$candidate"
+          "$tools/zipalign" -c -P 16 4 "$work/ci-signed.apk"
+          "$tools/apksigner" verify --min-sdk-version 26 --verbose --print-certs "$work/ci-signed.apk" > "$work/cert.txt"
+          test "$(grep -c '^Signer #[0-9]* certificate SHA-256 digest:' "$work/cert.txt")" = 1
+          test "$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$work/cert.txt")" = "$expected"
+          python3 scripts/ci/android-release-evidence.py --apk "$work/ci-signed.apk" --aapt "$tools/aapt" --commit "$GITHUB_SHA" --run "$GITHUB_RUN_ID" --expected "$evidence"
+          echo 'PASS non-debug APK signing and payload preservation; CI key and signed smoke APK are disposable, never distributed'
       - name: Build separate Android runtime test APK
         working-directory: apps/mobile/android
         run: gradle --no-daemon :app:assembleDebugAndroidTest
