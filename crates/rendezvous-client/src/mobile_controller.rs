@@ -65,6 +65,34 @@ impl ReviewedController{
         Ok(AuthenticatedControllerRoute{conn,cipher,approved,binding})
     }
 }
+/// Separate one-shot password review. The native owner provides only the
+/// selected code/password and exact local scope; no peer pin is silently
+/// trusted. A successful password-authenticated route is required.
+pub struct ReviewedPasswordController{
+    endpoint:Endpoint,server:Fingerprint,local:PublicKey,code:String,
+    password:zeroize::Zeroizing<String>,profile:MobileProfile,relay_only:bool,reviewed:Instant,
+}
+impl ReviewedPasswordController{
+    pub fn new(url:&str,server:Fingerprint,identity:&DeviceIdentity,code:&str,password:zeroize::Zeroizing<String>,profile:MobileProfile,relay_only:bool,confirmed:bool)->Result<Self>{
+        if !confirmed||url.len()>512||!(12..=256).contains(&password.len())||password.chars().any(char::is_control)||!matches!(profile,MobileProfile::View|MobileProfile::Control){
+            return Err("Invalid native password review".into());
+        }
+        let endpoint=Endpoint::secure(url,server)?;
+        if endpoint.url.as_str()!=url{return Err("Use exact canonical WSS endpoint".into());}
+        let code=crate::password_access::normalize_code(code)?;
+        if code==crate::password_access::device_code(identity){return Err("Cannot connect to the local device".into());}
+        Ok(Self{endpoint,server,local:identity.public_key(),code,password,profile,relay_only,reviewed:Instant::now()})
+    }
+    pub async fn connect_with_roots(self,identity:&DeviceIdentity,roots:rustls::RootCertStore)->Result<AuthenticatedControllerRoute>{
+        if identity.public_key()!=self.local||self.reviewed.elapsed()>=Duration::from_secs(120){return Err("Controller identity or review changed; review again".into());}
+        let limit=Duration::from_secs(100).min(Duration::from_secs(120).saturating_sub(self.reviewed.elapsed()));
+        tokio::time::timeout(limit,async{
+            let mut conn=Connection::register_password(self.endpoint,identity,roots,true).await?;
+            let route=crate::password_access::connect_controller(&mut conn,identity,self.server,self.profile.code(),self.relay_only,&self.code,self.password.as_bytes()).await?;
+            Ok(AuthenticatedControllerRoute{conn,cipher:route.cipher,approved:route.approved,binding:route.binding})
+        }).await.map_err(|_|"Native controller authentication timed out".to_owned())?
+    }
+}
 /// Carries one mutually authenticated route to the future native media owner.
 /// No screen/input permission is derived merely from this type.
 pub struct AuthenticatedControllerRoute{

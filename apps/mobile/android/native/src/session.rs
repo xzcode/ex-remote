@@ -4,7 +4,7 @@ use std::{sync::{Mutex,Arc,atomic::{AtomicBool,AtomicI64,Ordering}},time::{Durat
 use serde::{Deserialize,Serialize};
 use remote_ex_security::{DeviceIdentity,identity_store::decode_seed};
 use remote_ex_signaling::decode_hex;
-use remote_ex_rendezvous_client::{mobile_controller::{ReviewedController,MobileProfile},mobile_media::{OfferState,IceReview},tls_roots};
+use remote_ex_rendezvous_client::{mobile_controller::{ReviewedController,ReviewedPasswordController,MobileProfile},mobile_media::{OfferState,IceReview},tls_roots};
 use remote_ex_rendezvous_protocol::IceItem;
 use tokio::sync::mpsc;
 use zeroize::Zeroizing;
@@ -15,7 +15,9 @@ const MAX_CA:usize=16*1024;
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Review{url:String,server:String,host:String,control:bool,ice:IceReview,confirmed:bool,
-    #[serde(default)] ca_pem:Option<String>}
+    #[serde(default)] ca_pem:Option<String>,
+    #[serde(default)] password:Option<String>}
+enum ReviewedRoute{Pinned(ReviewedController),Password(ReviewedPasswordController)}
 fn reviewed_roots(pem:Option<&str>)->Result<rustls::RootCertStore>{
     match pem{
         None=>Ok(tls_roots::public()),
@@ -70,9 +72,9 @@ fn failure_code(error:&str)->&'static str{
         _=>"rejected",
     }
 }
-async fn run(review:ReviewedController,identity:DeviceIdentity,ice:IceReview,roots:rustls::RootCertStore,rx:&mut mpsc::Receiver<Command>,tx:&mpsc::Sender<Vec<u8>>,stage:&mut &'static str)->Result<()>{
+async fn run(review:ReviewedRoute,identity:DeviceIdentity,ice:IceReview,roots:rustls::RootCertStore,rx:&mut mpsc::Receiver<Command>,tx:&mpsc::Sender<Vec<u8>>,stage:&mut &'static str)->Result<()>{
     *stage="authenticate";
-    let route=review.connect_with_roots(&identity,roots).await?;
+    let route=match review{ReviewedRoute::Pinned(r)=>r.connect_with_roots(&identity,roots).await?,ReviewedRoute::Password(r)=>r.connect_with_roots(&identity,roots).await?};
     *stage="host_offer";
     let (offer,cfg)=OfferState::open(route,&ice).await?;
     emit(tx,Event::Offer{session:&offer.session(),sdp:offer.offer(),config:&cfg})?;
@@ -110,13 +112,18 @@ async fn run(review:ReviewedController,identity:DeviceIdentity,ice:IceReview,roo
 fn start(seed:&[u8],data:&[u8])->Result<i64>{
     if data.is_empty()||data.len()>MAX_REVIEW{return Err("Invalid native review size".into());}
     let identity=decode_seed(seed)?;
-    let spec:Review=serde_json::from_slice(data).map_err(|_|"Invalid native review")?;
+    let mut spec:Review=serde_json::from_slice(data).map_err(|_|"Invalid native review")?;
+    let password=spec.password.take().map(Zeroizing::new);
     spec.ice.validate()?;
     let roots=reviewed_roots(spec.ca_pem.as_deref())?;
     let server=decode_hex::<32>(&spec.server).map_err(|_|"Invalid server pin")?;
-    let host=decode_hex::<32>(&spec.host).map_err(|_|"Invalid host pin")?;
     let profile=if spec.control{MobileProfile::Control}else{MobileProfile::View};
-    let review=ReviewedController::new(&spec.url,server,&identity,host,profile,spec.ice.relay_only,spec.confirmed)?;
+    let review=if let Some(password)=password{
+        ReviewedRoute::Password(ReviewedPasswordController::new(&spec.url,server,&identity,&spec.host,password,profile,spec.ice.relay_only,spec.confirmed)?)
+    }else{
+        let host=decode_hex::<32>(&spec.host).map_err(|_|"Invalid host pin")?;
+        ReviewedRoute::Pinned(ReviewedController::new(&spec.url,server,&identity,host,profile,spec.ice.relay_only,spec.confirmed)?)
+    };
     let mut slot=SESSION.lock().map_err(|_|"Native owner unavailable")?;
     if slot.as_ref().is_some_and(|s|!s.finished.load(Ordering::Acquire)){return Err("Another native controller is running".into());}
     let id=NEXT.fetch_add(1,Ordering::Relaxed);

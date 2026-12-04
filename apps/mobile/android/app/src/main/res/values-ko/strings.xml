@@ -59,4 +59,8 @@
     <string name="native_controller_ca">사설 CA 인증서 (선택 PEM, 개인 키 제외)</string>
     <string name="native_controller_public_ca">TLS: 기본 공개 신뢰 루트</string>
     <string name="native_controller_private_ca">TLS: 이번 시도에는 독립적으로 확인한 사설 CA만 사용합니다. PEM SHA-256을 비교하세요. 호스트명과 고정 키 검증은 필수입니다.</string>
+    <string name="native_password_mode">ID do dispositivo + senha</string>
+    <string name="native_password_code">Código do dispositivo (20 caracteres)</string>
+    <string name="native_password_secret">Senha de conexão</string>
+    <string name="native_password_review">Confirme servidor, código, permissões e política ICE. O dispositivo remoto autentica a senha.</string>
 </resources>

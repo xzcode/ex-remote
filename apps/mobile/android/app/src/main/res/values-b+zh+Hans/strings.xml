@@ -59,4 +59,8 @@
     <string name="native_controller_ca">私有 CA 证书（可选 PEM，不含私钥）</string>
     <string name="native_controller_public_ca">TLS：内置公共信任根</string>
     <string name="native_controller_private_ca">TLS：本次仅信任独立核对的私有 CA 证书。请核对 PEM 文本的 SHA-256；仍须验证主机名和固定公钥。</string>
+    <string name="native_password_mode">设备 ID + 密码</string>
+    <string name="native_password_code">设备 ID（20 字符）</string>
+    <string name="native_password_secret">连接密码</string>
+    <string name="native_password_review">请确认服务器、设备 ID、权限及 ICE 策略。密码由被控设备进行认证。</string>
 </resources>

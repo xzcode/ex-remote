@@ -59,4 +59,8 @@
     <string name="native_controller_ca">Private CA-Zertifikate (optionales PEM, keine privaten Schlüssel)</string>
     <string name="native_controller_public_ca">TLS: integrierte öffentliche Vertrauensanker</string>
     <string name="native_controller_private_ca">TLS: Nur das unabhängig geprüfte private CA-Bündel für diesen Versuch verwenden. PEM-SHA-256 vergleichen; Hostname und Pins bleiben erforderlich.</string>
+    <string name="native_password_mode">Geräte-ID + Passwort</string>
+    <string name="native_password_code">Gerätecode (20 Zeichen)</string>
+    <string name="native_password_secret">Verbindungspasswort</string>
+    <string name="native_password_review">Server, Gerätecode, Berechtigungen und ICE-Richtlinie bestätigen. Das Zielgerät prüft das Passwort.</string>
 </resources>

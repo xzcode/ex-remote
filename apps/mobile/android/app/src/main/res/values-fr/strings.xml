@@ -59,4 +59,8 @@
     <string name="native_controller_ca">Certificats CA privés (PEM facultatif, sans clés privées)</string>
     <string name="native_controller_public_ca">TLS : racines de confiance publiques intégrées</string>
     <string name="native_controller_private_ca">TLS : utiliser uniquement le lot CA privé vérifié indépendamment pour cette tentative. Comparez le SHA-256 du PEM ; nom d’hôte et clés épinglées restent requis.</string>
+    <string name="native_password_mode">Identificador + contraseña</string>
+    <string name="native_password_code">Código del dispositivo (20 caracteres)</string>
+    <string name="native_password_secret">Contraseña de conexión</string>
+    <string name="native_password_review">Confirme el servidor, código, permisos y política ICE. El dispositivo remoto autentica la contraseña.</string>
 </resources>

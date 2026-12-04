@@ -59,4 +59,8 @@
     <string name="native_controller_ca">Private CA certificates (optional PEM; no private keys)</string>
     <string name="native_controller_public_ca">TLS: built-in public trust roots</string>
     <string name="native_controller_private_ca">TLS: use only the independently reviewed private CA bundle for this attempt. Compare its exact PEM SHA-256; hostname verification and pins remain required.</string>
+    <string name="native_password_mode">Device ID + password</string>
+    <string name="native_password_code">Device code (20 characters)</string>
+    <string name="native_password_secret">Connection password</string>
+    <string name="native_password_review">Confirm the exact server, device code, scope and ICE policy. The password is authenticated on the controlled device.</string>
 </resources>

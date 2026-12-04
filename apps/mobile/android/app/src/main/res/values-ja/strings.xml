@@ -59,4 +59,8 @@
     <string name="native_controller_ca">プライベート CA 証明書（任意の PEM、秘密鍵不可）</string>
     <string name="native_controller_public_ca">TLS：組み込みの公開信頼ルート</string>
     <string name="native_controller_private_ca">TLS：今回のみ独立確認したプライベート CA を使用します。PEM の SHA-256 を照合してください。ホスト名とピンの検証は必須です。</string>
+    <string name="native_password_mode">장치 ID + 비밀번호</string>
+    <string name="native_password_code">장치 코드(20자)</string>
+    <string name="native_password_secret">연결 비밀번호</string>
+    <string name="native_password_review">서버, 장치 코드, 권한 및 ICE 정책을 확인하세요. 원격 장치에서 비밀번호를 인증합니다.</string>
 </resources>

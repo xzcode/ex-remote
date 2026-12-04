@@ -34,8 +34,8 @@ public final class NativeControllerActivity extends Activity {
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
     private LinearLayout root,form,toolbar,keys;
     private ScrollView keyDock;
-    private EditText endpoint,server,host,stun,turn,ca;
-    private CheckBox control,relay;
+    private EditText endpoint,server,host,stun,turn,ca,deviceCode,connectionPassword;
+    private CheckBox control,relay,passwordMode;
     private TextView status;
     private Button connect,stop,input,next,keyboard,rightClick,scrollUp,scrollDown;
     private NativeVideoView renderer;
@@ -62,7 +62,20 @@ public final class NativeControllerActivity extends Activity {
         TextView note=new TextView(this);note.setText(R.string.native_controller_notice);note.setPadding(0,dp(8),0,dp(12));add(form,note);
         endpoint=field(form,R.string.native_controller_endpoint,true,512);
         server=field(form,R.string.native_controller_server,false,64);
-        host=field(form,R.string.native_controller_host,false,64);
+        passwordMode=new CheckBox(this);passwordMode.setText(R.string.native_password_mode);passwordMode.setTag("native_password_mode");add(form,passwordMode);
+        LinearLayout pinnedFields=new LinearLayout(this);pinnedFields.setOrientation(LinearLayout.VERTICAL);add(form,pinnedFields);
+        host=field(pinnedFields,R.string.native_controller_host,false,64);
+        LinearLayout passwordFields=new LinearLayout(this);passwordFields.setOrientation(LinearLayout.VERTICAL);add(form,passwordFields);
+        deviceCode=field(passwordFields,R.string.native_password_code,false,32);
+        connectionPassword=field(passwordFields,R.string.native_password_secret,false,256);
+        connectionPassword.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        connectionPassword.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+        passwordFields.setVisibility(View.GONE);
+        passwordMode.setOnCheckedChangeListener((b,checked)->{
+            pinnedFields.setVisibility(checked?View.GONE:View.VISIBLE);
+            passwordFields.setVisibility(checked?View.VISIBLE:View.GONE);
+            connectionPassword.getText().clear();
+        });
         stun=field(form,R.string.native_controller_stun,true,512);
         turn=field(form,R.string.native_controller_turn,true,512);
         ca=field(form,R.string.native_controller_ca,false,16384);
@@ -134,27 +147,36 @@ public final class NativeControllerActivity extends Activity {
     private void review(){
         if(!foreground||current!=null||reviewDialog!=null)return;
         String url=value(endpoint),s=value(server),h=value(host),st=value(stun),tu=value(turn),pem=value(ca);
-        if(!url.startsWith("wss://")||!url.endsWith("/v1/ws")||!s.matches("[0-9a-f]{64}")||!h.matches("[0-9a-f]{64}")||relay.isChecked()&&tu.isEmpty()){
+        final boolean passwordAccess=passwordMode.isChecked();
+        if(passwordAccess)h=value(deviceCode).replace(" ","").replace("-","").toLowerCase(Locale.ROOT);
+        String secret=passwordAccess?connectionPassword.getText().toString():null;
+        byte[] secretCheck=secret==null?new byte[0]:secret.getBytes(StandardCharsets.UTF_8);
+        boolean validSecret=!passwordAccess||(secretCheck.length>=12&&secretCheck.length<=256&&!secret.chars().anyMatch(Character::isISOControl));
+        Arrays.fill(secretCheck,(byte)0);
+        if(!url.startsWith("wss://")||!url.endsWith("/v1/ws")||!s.matches("[0-9a-f]{64}")||
+            !(passwordAccess?h.matches("[0-9a-f]{20}"):h.matches("[0-9a-f]{64}"))||!validSecret||relay.isChecked()&&tu.isEmpty()){
             status.setText(R.string.native_controller_invalid);return;
         }
         final boolean allow=control.isChecked(),force=relay.isChecked();
         try{
             JSONObject ice=new JSONObject().put("stun",nullable(st)).put("turn",nullable(tu)).put("relay_only",force);
             JSONObject req=new JSONObject().put("url",url).put("server",s).put("host",h).put("control",allow).put("ice",ice).put("confirmed",true).put("ca_pem",nullable(pem));
+            if(passwordAccess)req.put("password",secret);
             byte[] request=req.toString().getBytes(StandardCharsets.UTF_8);
             if(request.length>24576||pem.getBytes(StandardCharsets.UTF_8).length>16384||
                 !pem.isEmpty()&&(!pem.startsWith("-----BEGIN CERTIFICATE-----")||!pem.endsWith("-----END CERTIFICATE-----")||pem.contains("PRIVATE KEY"))){
-                status.setText(R.string.native_controller_invalid);return;
+                Arrays.fill(request,(byte)0);status.setText(R.string.native_controller_invalid);return;
             }
             String trust=pem.isEmpty()?getString(R.string.native_controller_public_ca):
                 getString(R.string.native_controller_private_ca)+"\nSHA-256: "+sha256(pem);
 
             String scope=getString(allow?R.string.native_controller_control:R.string.native_controller_view);
-            String details=getString(R.string.native_controller_review)+"\n\n"+url+"\n"+getString(R.string.native_controller_server)+": "+s+"\n"+getString(R.string.native_controller_host)+": "+h+"\n"+scope+"\n"+getString(R.string.native_controller_stun)+": "+st+"\n"+getString(R.string.native_controller_turn)+": "+tu+"\n"+(force?getString(R.string.native_controller_relay):"");
+            String details=getString(passwordAccess?R.string.native_password_review:R.string.native_controller_review)+"\n\n"+url+"\n"+getString(R.string.native_controller_server)+": "+s+"\n"+getString(passwordAccess?R.string.native_password_code:R.string.native_controller_host)+": "+h+"\n"+scope+"\n"+getString(R.string.native_controller_stun)+": "+st+"\n"+getString(R.string.native_controller_turn)+": "+tu+"\n"+(force?getString(R.string.native_controller_relay):"");
             details+="\n\n"+trust;
+            final boolean[] handed={false};
             reviewDialog=new AlertDialog.Builder(this).setTitle(R.string.native_controller_connect).setMessage(details).setNegativeButton(android.R.string.cancel,null)
-                .setPositiveButton(android.R.string.ok,(d,w)->{if(foreground&&current==null)begin(request,allow,force);}).create();
-            reviewDialog.setOnDismissListener(d->reviewDialog=null);reviewDialog.show();
+                .setPositiveButton(android.R.string.ok,(d,w)->{if(foreground&&current==null){handed[0]=true;connectionPassword.getText().clear();begin(request,allow,force);}}).create();
+            reviewDialog.setOnDismissListener(d->{reviewDialog=null;if(!handed[0])Arrays.fill(request,(byte)0);});reviewDialog.show();
             reviewDialog.getButton(AlertDialog.BUTTON_POSITIVE).setTag("native_review_confirm");
         }catch(JSONException|java.security.NoSuchAlgorithmException e){status.setText(R.string.native_controller_invalid);}
     }
@@ -162,14 +184,14 @@ public final class NativeControllerActivity extends Activity {
         Attempt a=new Attempt(allow,force);current=a;showAttempt();status.setText(R.string.native_controller_connecting);
         worker.execute(()->{
             boolean ok=false;
-            try{new NativeIdentityVault(this).startSession(a.route,request,true);ok=true;}catch(Exception|LinkageError ignored){}
+            try{new NativeIdentityVault(this).startSession(a.route,request,true);ok=true;}catch(Exception|LinkageError ignored){}finally{Arrays.fill(request,(byte)0);}
             boolean success=ok;
             main.post(()->{if(!a.active()){a.route.stop();return;}if(!success)a.fail();else a.loop();});
         });
     }
     @Override protected void onResume(){super.onResume();foreground=true;if(current==null)connect.setEnabled(true);}
     @Override protected void onPause(){
-        foreground=false;if(reviewDialog!=null)reviewDialog.dismiss();if(current!=null)current.end(R.string.native_controller_disconnected,true);
+        foreground=false;connectionPassword.getText().clear();if(reviewDialog!=null)reviewDialog.dismiss();if(current!=null)current.end(R.string.native_controller_disconnected,true);
         connect.setEnabled(false);super.onPause();
     }
     @Override protected void onDestroy(){destroyed=true;if(current!=null)current.end(R.string.native_controller_disconnected,true);worker.shutdown();super.onDestroy();}
