@@ -176,7 +176,11 @@ function metrics(m){
     displayCount=m.count;$("view-route").textContent=t("Transport: ")+(m.route==="relay-both"||m.route==="relay"?t("TURN relay"):m.route==="direct"?t("Direct"):t("Verifying"));$("view-frames").textContent=String(m.frames);
     $("view-resolution").textContent=m.width&&m.height?m.width+" × "+m.height:"—";
     $("view-time").textContent=m.seconds+" s";
-    sessionRemaining.textContent=$("view-time").textContent;
+    // A stable compact clock avoids resizing the input surface at a minute
+    // or hour boundary. The detailed metric keeps the exact elapsed seconds.
+    const elapsed=Math.max(0,Math.floor(m.seconds));
+    const hours=Math.floor(elapsed/3600),minutes=Math.floor(elapsed/60)%60,seconds=elapsed%60;
+    sessionRemaining.textContent=[hours,minutes,seconds].map(n=>String(n).padStart(2,"0")).join(":");
     sessionRoute.textContent=m.route==="relay-both"||m.route==="relay"?"TURN":m.route==="direct"?"P2P":"—";
     $("view-layout").textContent=m.layout===m.count?t("All {count} approved displays",{count:m.count}):t("Display {index} of {count}",{index:m.layout+1,count:m.count});
     if(m.quality)$("quality-status").textContent=t("Host quality: ")+t(QUALITY_MODES[m.quality.mode])+" / "+t(QUALITY_MODES[m.quality.tier])+(m.qualityPending!==null?t(" — applying"):"")+(active?.control&&m.quality.tier!==1?t(" — input disabled at reduced resolution"):"");

@@ -49,7 +49,7 @@ try{
             assert(inside(g.frame,width,height)&&inside(g.tools,width,height),label+" surface outside viewport");
             assert(g.frame.w>=width*.42&&g.frame.h>=height*.25,label+" picture too small "+JSON.stringify(g));
             assert(g.stop.h>=44&&g.toggle.h>=44,label+" touch targets too small");
-            // Mode text and remaining-time updates may not move the input
+            // Mode text and elapsed-time updates may not move the input
             // surface, including the longer translations on small displays.
             for(const [mode,key] of [["disabled","Input disabled"],["input","Input active"],["zoom","Local zoom"]]){
                 await page.evaluate(async({language,mode,key})=>{
@@ -57,7 +57,7 @@ try{
                     const state=document.querySelector("#session-input-state");
                     state.dataset.mode=mode;state.textContent=localeText(language,key);
                     document.querySelector("#session-route").textContent="P2P";
-                    document.querySelector("#session-remaining").textContent="299 s";
+                    document.querySelector("#session-remaining").textContent=mode==="input"?"10:00:00":"00:04:59";
                 },{language,mode,key});
                 const updated=await measure();
                 assert(inside(updated.summary,width,height)&&inside(updated.stop,width,height),label+" mode summary clipped");

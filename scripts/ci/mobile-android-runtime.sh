@@ -127,11 +127,11 @@ mark emulator-start
 # than the legacy image's 120-second ADB deadline. Allocate a bounded
 # resource budget and distinguish ADB availability from Android boot.
 if [[ "$expectation" = supported ]]; then
-    # 36.1 failed with the same guest graphics assertion under both
-    # SwiftShader and swangle. Retain swangle and vary only the optional
-    # Vulkan feature, using the documented emulator troubleshooting option.
-    # This affects the disposable emulator, not app or WebView security.
-    gpu=swangle
+    # 36.1 repeatedly restarted surfaceflinger with the DMA color-buffer
+    # assertion before installing the app, under both SwiftShader and swangle.
+    # Test the emulator software graphics backend with its normal fallback
+    # selection, without Vulkan. No app/OS security options are disabled.
+    gpu=software
     boot_budget=420
     emulator_resources=(-memory 4096 -cores 4 -partition-size "$data_mb" -feature -Vulkan)
 elif [[ "$expectation" = native || "$expectation" = native32 ]]; then
@@ -227,11 +227,275 @@ while ((SECONDS<framework_end)); do
 done
 if ((stable_count<required_stable)); then echo "Android framework readiness deadline exceeded"; exit 1; fi
 mark prepare-device
-actual_sdk="$(adb_run 15s shell getprop ro.build.version.sdk | tr -d '\r')"
+# A transient ADB transport reset after framework readiness previously
+# returned 255 on getprop. Retry only bounded read-only probes against the
+# exact owned serial, with boot, emulator identity and stable PID rechecked.
+read_property() {
+    local property="$1" pattern="$2" output rc
+    for attempt in 1 2 3 4; do
+        if [[ "$(adb_run 5s get-state 2>/dev/null | tr -d '\r' || true)" = device ]] &&
+            [[ "$(adb_run 5s shell getprop ro.kernel.qemu 2>/dev/null | tr -d '\r' || true)" = 1 ]] &&
+            [[ "$(adb_run 5s shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" = 1 ]] &&
+            [[ "$(adb_run 5s shell pidof system_server 2>/dev/null | tr -d '\r' || true)" = "$stable_pid" ]]; then
+            if output="$(adb_run 15s shell getprop "$property" 2>&1 | tr -d '\r')"; then
+                if [[ "$output" =~ $pattern ]]; then printf '%s\n' "$output"; return 0; fi
+                rc=65
+            else rc=$?; fi
+        else rc=75; fi
+        printf 'REMOTE EX ANDROID PROPERTY %s attempt=%s rc=%s\n' "$property" "$attempt" "$rc" >&2
+        sleep 3
+    done
+    return "$rc"
+}
+actual_sdk="$(read_property ro.build.version.sdk '^[0-9]+
+prepare() {
+    local label="$1"; shift
+    local rc=1 output
+    for attempt in 1 2 3; do
+        if output="$(adb_run 12s shell "$@" 2>&1)"; then return 0; else rc=$?; fi
+        printf 'REMOTE EX ANDROID PREPARE %s attempt=%s rc=%s\n' "$label" "$attempt" "$rc"
+        printf '%s\n' "$output" | tail -n 4
+        sleep 4
+    done
+    return "$rc"
+}
+prepare wake input keyevent KEYCODE_WAKEUP
+prepare unlock wm dismiss-keyguard
+prepare window-animation settings put global window_animation_scale 0
+prepare transition-animation settings put global transition_animation_scale 0
+prepare animator settings put global animator_duration_scale 0
+adb_run 15s shell dumpsys webviewupdate | grep -E "Current WebView package|Preferred WebView package|Minimum WebView version" || true
+# Boot completed is not sufficient for PackageInstaller: require the
+# package service and actual writable internal storage to be ready.
+mark package-storage-ready
+apk_bytes=$(( $(stat -c %s "$app") + $(stat -c %s "$testapk") ))
+needed_kib=$(( (apk_bytes*8+1023)/1024 + 512*1024 ))
+storage_end=$((SECONDS+60))
+storage_ok=0
+while ((SECONDS<storage_end)); do
+    storage="$(adb_run 10s shell df -k /data/local/tmp 2>/dev/null | tr -d '\r' || true)"
+    free_kib="$(printf '%s\n' "$storage" | python3 scripts/ci/android-storage-kib.py 2>/dev/null || true)"
+    if [[ "$free_kib" =~ ^[0-9]+$ ]]; then
+        printf 'REMOTE EX ANDROID DATA AVAILABLE: %s KiB (required %s)\n' "$free_kib" "$needed_kib"
+        if ((free_kib>=needed_kib)) && adb_run 8s shell pm path android 2>/dev/null | grep -q '^package:'; then
+            storage_ok=1
+            break
+        fi
+    else
+        printf '%s\n' 'REMOTE EX ANDROID DATA: waiting for a valid internal-storage row'
+    fi
+    sleep 3
+done
+if [[ "$storage_ok" != 1 ]]; then
+    adb_run 10s shell df -k /data/local/tmp || true
+    echo "Package service or internal storage is not ready"
+    exit 1
+fi
+# Modern lane uses normal staged adb installation instead of streaming.
+# Both paths still invoke PackageManager and ordinary APK verification.
+install_candidate() {
+    if [[ "$expectation" = supported ]]; then
+        adb_run 90s install --no-streaming "$1"
+    else
+        adb_run 60s install "$1"
+    fi
+}
+mark install-client
+install_candidate "$app"
+mark install-test
+install_candidate "$testapk"
+adb_run 10s shell df -k /data
+mark instrumentation
+set +e
+adb_run 360s shell am instrument -w -r -e expectation "$expectation" com.remoteex.mobile.test/com.remoteex.mobile.OfflineSmoke | tee "$result"
+status=$?
+set -e
+adb_run 10s logcat -d -s RemoteEXOfflineSmoke:I '*:S' | tail -n 18 || true
+test "$status" = 0
+if [[ "$expectation" = native || "$expectation" = native32 ]]; then
+    grep -Fq 'PASS EX REMOTE ANDROID NATIVE IDENTITY:' "$result"
+elif [[ "$expectation" = supported ]]; then
+    grep -Fq 'PASS REMOTE EX ANDROID OFFLINE RUNTIME:' "$result"
+else
+    grep -Eq 'PASS REMOTE EX ANDROID (OFFLINE RUNTIME|LEGACY REFUSAL):' "$result"
+fi
+grep -Eq '^INSTRUMENTATION_CODE: -1[[:space:]]*$' "$result"
+if grep -Fq 'FAIL REMOTE EX ANDROID OFFLINE RUNTIME:' "$result"; then exit 1; fi
+if [[ "${REMOTE_EX_ANDROID_ROUTE_FIXTURE:-0}" = 1 ]]; then
+    test "$api:$expectation" = 26:native
+    mark native-routed-integration
+    bounded 155s node scripts/ci/test-android-routed.mjs "$serial"
+    adb_run 10s logcat -d -s RemoteEXOfflineSmoke:I '*:S' | tail -n 22 || true
+fi
+mark verified
+)"
 printf 'Android SDK: %s\n' "$actual_sdk"
 if [[ "$expectation" = native || "$expectation" = native32 ]]; then test "$actual_sdk" = "$api"; fi
-if [[ "$expectation" = native32 ]]; then test "$(adb_run 15s shell getprop ro.product.cpu.abi | tr -d '\r')" = x86; fi
-adb_run 15s shell getprop ro.build.version.release
+if [[ "$expectation" = native32 ]]; then test "$(read_property ro.product.cpu.abi '^x86
+prepare() {
+    local label="$1"; shift
+    local rc=1 output
+    for attempt in 1 2 3; do
+        if output="$(adb_run 12s shell "$@" 2>&1)"; then return 0; else rc=$?; fi
+        printf 'REMOTE EX ANDROID PREPARE %s attempt=%s rc=%s\n' "$label" "$attempt" "$rc"
+        printf '%s\n' "$output" | tail -n 4
+        sleep 4
+    done
+    return "$rc"
+}
+prepare wake input keyevent KEYCODE_WAKEUP
+prepare unlock wm dismiss-keyguard
+prepare window-animation settings put global window_animation_scale 0
+prepare transition-animation settings put global transition_animation_scale 0
+prepare animator settings put global animator_duration_scale 0
+adb_run 15s shell dumpsys webviewupdate | grep -E "Current WebView package|Preferred WebView package|Minimum WebView version" || true
+# Boot completed is not sufficient for PackageInstaller: require the
+# package service and actual writable internal storage to be ready.
+mark package-storage-ready
+apk_bytes=$(( $(stat -c %s "$app") + $(stat -c %s "$testapk") ))
+needed_kib=$(( (apk_bytes*8+1023)/1024 + 512*1024 ))
+storage_end=$((SECONDS+60))
+storage_ok=0
+while ((SECONDS<storage_end)); do
+    storage="$(adb_run 10s shell df -k /data/local/tmp 2>/dev/null | tr -d '\r' || true)"
+    free_kib="$(printf '%s\n' "$storage" | python3 scripts/ci/android-storage-kib.py 2>/dev/null || true)"
+    if [[ "$free_kib" =~ ^[0-9]+$ ]]; then
+        printf 'REMOTE EX ANDROID DATA AVAILABLE: %s KiB (required %s)\n' "$free_kib" "$needed_kib"
+        if ((free_kib>=needed_kib)) && adb_run 8s shell pm path android 2>/dev/null | grep -q '^package:'; then
+            storage_ok=1
+            break
+        fi
+    else
+        printf '%s\n' 'REMOTE EX ANDROID DATA: waiting for a valid internal-storage row'
+    fi
+    sleep 3
+done
+if [[ "$storage_ok" != 1 ]]; then
+    adb_run 10s shell df -k /data/local/tmp || true
+    echo "Package service or internal storage is not ready"
+    exit 1
+fi
+# Modern lane uses normal staged adb installation instead of streaming.
+# Both paths still invoke PackageManager and ordinary APK verification.
+install_candidate() {
+    if [[ "$expectation" = supported ]]; then
+        adb_run 90s install --no-streaming "$1"
+    else
+        adb_run 60s install "$1"
+    fi
+}
+mark install-client
+install_candidate "$app"
+mark install-test
+install_candidate "$testapk"
+adb_run 10s shell df -k /data
+mark instrumentation
+set +e
+adb_run 360s shell am instrument -w -r -e expectation "$expectation" com.remoteex.mobile.test/com.remoteex.mobile.OfflineSmoke | tee "$result"
+status=$?
+set -e
+adb_run 10s logcat -d -s RemoteEXOfflineSmoke:I '*:S' | tail -n 18 || true
+test "$status" = 0
+if [[ "$expectation" = native || "$expectation" = native32 ]]; then
+    grep -Fq 'PASS EX REMOTE ANDROID NATIVE IDENTITY:' "$result"
+elif [[ "$expectation" = supported ]]; then
+    grep -Fq 'PASS REMOTE EX ANDROID OFFLINE RUNTIME:' "$result"
+else
+    grep -Eq 'PASS REMOTE EX ANDROID (OFFLINE RUNTIME|LEGACY REFUSAL):' "$result"
+fi
+grep -Eq '^INSTRUMENTATION_CODE: -1[[:space:]]*$' "$result"
+if grep -Fq 'FAIL REMOTE EX ANDROID OFFLINE RUNTIME:' "$result"; then exit 1; fi
+if [[ "${REMOTE_EX_ANDROID_ROUTE_FIXTURE:-0}" = 1 ]]; then
+    test "$api:$expectation" = 26:native
+    mark native-routed-integration
+    bounded 155s node scripts/ci/test-android-routed.mjs "$serial"
+    adb_run 10s logcat -d -s RemoteEXOfflineSmoke:I '*:S' | tail -n 22 || true
+fi
+mark verified
+)" = x86; fi
+release="$(read_property ro.build.version.release '^[0-9][0-9.A-Za-z_-]*
+prepare() {
+    local label="$1"; shift
+    local rc=1 output
+    for attempt in 1 2 3; do
+        if output="$(adb_run 12s shell "$@" 2>&1)"; then return 0; else rc=$?; fi
+        printf 'REMOTE EX ANDROID PREPARE %s attempt=%s rc=%s\n' "$label" "$attempt" "$rc"
+        printf '%s\n' "$output" | tail -n 4
+        sleep 4
+    done
+    return "$rc"
+}
+prepare wake input keyevent KEYCODE_WAKEUP
+prepare unlock wm dismiss-keyguard
+prepare window-animation settings put global window_animation_scale 0
+prepare transition-animation settings put global transition_animation_scale 0
+prepare animator settings put global animator_duration_scale 0
+adb_run 15s shell dumpsys webviewupdate | grep -E "Current WebView package|Preferred WebView package|Minimum WebView version" || true
+# Boot completed is not sufficient for PackageInstaller: require the
+# package service and actual writable internal storage to be ready.
+mark package-storage-ready
+apk_bytes=$(( $(stat -c %s "$app") + $(stat -c %s "$testapk") ))
+needed_kib=$(( (apk_bytes*8+1023)/1024 + 512*1024 ))
+storage_end=$((SECONDS+60))
+storage_ok=0
+while ((SECONDS<storage_end)); do
+    storage="$(adb_run 10s shell df -k /data/local/tmp 2>/dev/null | tr -d '\r' || true)"
+    free_kib="$(printf '%s\n' "$storage" | python3 scripts/ci/android-storage-kib.py 2>/dev/null || true)"
+    if [[ "$free_kib" =~ ^[0-9]+$ ]]; then
+        printf 'REMOTE EX ANDROID DATA AVAILABLE: %s KiB (required %s)\n' "$free_kib" "$needed_kib"
+        if ((free_kib>=needed_kib)) && adb_run 8s shell pm path android 2>/dev/null | grep -q '^package:'; then
+            storage_ok=1
+            break
+        fi
+    else
+        printf '%s\n' 'REMOTE EX ANDROID DATA: waiting for a valid internal-storage row'
+    fi
+    sleep 3
+done
+if [[ "$storage_ok" != 1 ]]; then
+    adb_run 10s shell df -k /data/local/tmp || true
+    echo "Package service or internal storage is not ready"
+    exit 1
+fi
+# Modern lane uses normal staged adb installation instead of streaming.
+# Both paths still invoke PackageManager and ordinary APK verification.
+install_candidate() {
+    if [[ "$expectation" = supported ]]; then
+        adb_run 90s install --no-streaming "$1"
+    else
+        adb_run 60s install "$1"
+    fi
+}
+mark install-client
+install_candidate "$app"
+mark install-test
+install_candidate "$testapk"
+adb_run 10s shell df -k /data
+mark instrumentation
+set +e
+adb_run 360s shell am instrument -w -r -e expectation "$expectation" com.remoteex.mobile.test/com.remoteex.mobile.OfflineSmoke | tee "$result"
+status=$?
+set -e
+adb_run 10s logcat -d -s RemoteEXOfflineSmoke:I '*:S' | tail -n 18 || true
+test "$status" = 0
+if [[ "$expectation" = native || "$expectation" = native32 ]]; then
+    grep -Fq 'PASS EX REMOTE ANDROID NATIVE IDENTITY:' "$result"
+elif [[ "$expectation" = supported ]]; then
+    grep -Fq 'PASS REMOTE EX ANDROID OFFLINE RUNTIME:' "$result"
+else
+    grep -Eq 'PASS REMOTE EX ANDROID (OFFLINE RUNTIME|LEGACY REFUSAL):' "$result"
+fi
+grep -Eq '^INSTRUMENTATION_CODE: -1[[:space:]]*$' "$result"
+if grep -Fq 'FAIL REMOTE EX ANDROID OFFLINE RUNTIME:' "$result"; then exit 1; fi
+if [[ "${REMOTE_EX_ANDROID_ROUTE_FIXTURE:-0}" = 1 ]]; then
+    test "$api:$expectation" = 26:native
+    mark native-routed-integration
+    bounded 155s node scripts/ci/test-android-routed.mjs "$serial"
+    adb_run 10s logcat -d -s RemoteEXOfflineSmoke:I '*:S' | tail -n 22 || true
+fi
+mark verified
+)"
+printf 'Android release: %s\n' "$release"
 # Retry only idempotent preparation on this disposable emulator, not tests.
 prepare() {
     local label="$1"; shift
