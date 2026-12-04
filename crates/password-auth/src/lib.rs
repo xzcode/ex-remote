@@ -72,9 +72,9 @@ impl AuthContext {
         ServerLoginParameters { context: Some(&self.digest), identifiers: self.identifiers() }
     }
 }
-/// Local-only host password record, in-memory prototype. Constructing a new
-/// record rotates the OPAQUE setup as well. Persistence/vault integration is
-/// intentionally separate. Never send either field to the signaling server.
+/// Local-only host password record. Constructing a new record rotates
+/// the OPAQUE setup as well. Export is only for a trusted local vault;
+/// never transmit the record or setup to the signaling service.
 pub struct HostPassword {
     host: [u8; 32],
     setup: ServerSetup<Suite>,
@@ -94,6 +94,29 @@ impl HostPassword {
             }, ..Default::default() }))?;
         let record = ServerRegistration::<Suite>::finish(finish.message);
         Ok(Self { host, setup, record })
+    }
+    /// Local versioned record, bound to this host identity and configured
+    /// server. Contains sensitive OPAQUE setup/private material, not the
+    /// original password. Store only in the native credential store.
+    pub fn encode_local(&self,server:[u8;32])->Result<Zeroizing<Vec<u8>>>{
+        if server==[0;32]{return Err("Invalid saved password server");}
+        let setup=Zeroizing::new(self.setup.serialize().to_vec());
+        let record=Zeroizing::new(self.record.serialize().to_vec());
+        if setup.is_empty()||record.is_empty()||setup.len()>1024||record.len()>1024||setup.len()+record.len()+76>2048{return Err("Invalid local password record");}
+        let mut out=Zeroizing::new(Vec::new());
+        out.extend_from_slice(b"EXRPW1\0");out.extend_from_slice(&self.host);out.extend_from_slice(&server);
+        out.extend_from_slice(&(setup.len()as u16).to_be_bytes());out.extend_from_slice(&(record.len()as u16).to_be_bytes());
+        out.extend_from_slice(&setup);out.extend_from_slice(&record);Ok(out)
+    }
+    pub fn decode_local(host:[u8;32],server:[u8;32],bytes:&[u8])->Result<Self>{
+        if host==[0;32]||server==[0;32]||!(75..=2048).contains(&bytes.len())||!bytes.starts_with(b"EXRPW1\0")||
+            bytes[7..39]!=host||bytes[39..71]!=server{return Err("Saved password identity or server mismatch");}
+        let a=u16::from_be_bytes([bytes[71],bytes[72]])as usize;
+        let b=u16::from_be_bytes([bytes[73],bytes[74]])as usize;
+        if a==0||b==0||a>1024||b>1024||bytes.len()!=75+a+b{return Err("Invalid local password record");}
+        let setup=invalid(ServerSetup::<Suite>::deserialize(&bytes[75..75+a]))?;
+        let record=invalid(ServerRegistration::<Suite>::deserialize(&bytes[75+a..]))?;
+        Ok(Self{host,setup,record})
     }
     pub fn respond(&self, ctx: AuthContext, request: &[u8]) -> Result<(HostPending, Vec<u8>)> {
         if self.host != ctx.host { return Err("Password authentication failed"); }
@@ -228,6 +251,21 @@ mod tests {
             assert_eq!(*a,*c); a
         };
         assert_ne!(*run(),*run());
+    }
+    #[test]
+    fn local_record_restore_is_bound_to_host_and_server(){
+        let b=binding();let host=fingerprint(&b.host);let server=[4;32];
+        let saved=HostPassword::create_local(host,PASSWORD).unwrap().encode_local(server).unwrap();
+        assert!(!saved.windows(PASSWORD.len()).any(|v|v==PASSWORD));
+        assert!(HostPassword::decode_local([9;32],server,&saved).is_err());
+        assert!(HostPassword::decode_local(host,[9;32],&saved).is_err());
+        assert!(HostPassword::decode_local(host,server,&saved[..saved.len()-1]).is_err());
+        let restored=HostPassword::decode_local(host,server,&saved).unwrap();
+        let (client,req)=ControllerPending::start(context(&b),PASSWORD).unwrap();
+        let (pending,resp)=restored.respond(context(&b),&req).unwrap();
+        let (waiting,fin)=client.finish(&resp).unwrap();
+        let (proof,tag)=pending.finish(&fin).unwrap();
+        assert_eq!(*proof.into_route_key(&context(&b)).unwrap(),*waiting.verify(&tag).unwrap().into_route_key(&context(&b)).unwrap());
     }
     #[test]
     fn wrong_password_tampered_context_and_wrong_host_fail() {

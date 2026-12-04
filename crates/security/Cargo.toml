@@ -13,7 +13,7 @@ zeroize = "1"
 
 [features]
 default = []
-native-vault = ["dep:keyring", "dep:fs2", "dep:dirs"]
+native-vault = ["dep:keyring", "dep:fs2", "dep:dirs", "dep:rustix", "dep:tempfile"]
 
 [target.'cfg(target_os = "windows")'.dependencies]
 keyring = { version = "=3.6.3", optional = true, features = ["windows-native"] }
@@ -24,3 +24,9 @@ dirs = { version = "6", optional = true }
 keyring = { version = "=3.6.3", optional = true, features = ["apple-native"] }
 fs2 = { version = "0.4", optional = true }
 dirs = { version = "6", optional = true }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+fs2 = { version = "0.4", optional = true }
+dirs = { version = "6", optional = true }
+rustix = { version = "1", features = ["fs", "process"], optional = true }
+tempfile = { version = "3", optional = true }
