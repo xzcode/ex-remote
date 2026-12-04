@@ -40,4 +40,6 @@ jobs:
       - name: Rust toolchain
         run: rustup update stable && rustup default stable
       - name: Core tests
-        run: cargo test --workspace
+        run: |
+          cargo test --workspace
+          cargo test -p remote-ex-security --features native-vault
