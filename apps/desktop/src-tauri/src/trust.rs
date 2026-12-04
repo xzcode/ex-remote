@@ -226,7 +226,7 @@ pub(crate) fn record_history(path:&Path,server:&str,id:&str,mode:&str,outcome:&s
     let db=open(path)?;
     if !matches!(mode,"test"|"view"|"control")||!matches!(outcome,"passed"|"failed"|"canceled"){return Err("Invalid history state".into());}
     let time=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_err(|_|"Invalid clock")?.as_secs() as i64;
-    db.execute("INSERT INTO session_history(server_id,device_id,mode,ended_at,outcome,duration_sec) VALUES(?1,?2,?3,?4,?5,?6)",params![scope(server)?,scope(id)?,mode,time,outcome,duration.min(3600) as i64]).map_err(|_|"Cannot record history")?;
+    db.execute("INSERT INTO session_history(server_id,device_id,mode,ended_at,outcome,duration_sec) VALUES(?1,?2,?3,?4,?5,?6)",params![scope(server)?,scope(id)?,mode,time,outcome,duration.min(i64::MAX as u64) as i64]).map_err(|_|"Cannot record history")?;
     db.execute("DELETE FROM session_history WHERE id IN (SELECT id FROM session_history ORDER BY id DESC LIMIT -1 OFFSET 200)",[]).map_err(|_|"Cannot limit history")?;Ok(())
 }
 #[tauri::command]

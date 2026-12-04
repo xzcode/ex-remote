@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
-import {sessionPolicy,leaseConfirmed,qualityStatus,qualityRequest,supportedFrame,mayEnableInput,remainingSeconds} from "./session-policy.js";
-for(const [control,extended,profile,grant,seconds] of [[false,false,1,1,30],[true,false,2,3,30],[false,true,22,1,300],[true,true,23,3,300]]){
-    assert.deepEqual(sessionPolicy(control,extended),{profile,grant,seconds,extended});
+import {sessionPolicy,leaseConfirmed,qualityStatus,qualityRequest,supportedFrame,mayEnableInput,elapsedSeconds} from "./session-policy.js";
+for(const [control,extended,profile,grant] of [[false,false,1,1],[true,false,2,3],[false,true,22,1],[true,true,23,3]]){
+    assert.deepEqual(sessionPolicy(control,extended),{profile,grant,extended});
 }
 assert.throws(()=>sessionPolicy(true,1));
 const lease={type:"lease_granted",session:"01".repeat(16),seconds:420};
@@ -13,5 +13,5 @@ assert.deepEqual([...qualityRequest(1)],[0xd2,1]);assert.throws(()=>qualityReque
 assert(supportedFrame(720,404,true));assert(!supportedFrame(720,404,false));assert(!supportedFrame(1280,720,true));
 const full=qualityStatus(Uint8Array.of(0xd3,1,1)),low=qualityStatus(Uint8Array.of(0xd3,3,3));
 assert(mayEnableInput(true,"viewing",false,1,960,540,full));assert(!mayEnableInput(false,"viewing",false,1,960,540,full));assert(!mayEnableInput(true,"viewing",false,1,960,540,low));assert(!mayEnableInput(true,"viewing",false,1,480,270,full));
-assert.equal(remainingSeconds(300,61000),239);assert.equal(remainingSeconds(30,30001),0);
-console.log("PASS signed session policy, exact lease, runtime tier bounds, full-resolution input gate and session deadline");
+assert.equal(elapsedSeconds(61000),61);assert.equal(elapsedSeconds(3600000),3600);assert.throws(()=>elapsedSeconds(-1));
+console.log("PASS signed session policy, exact lease, runtime tier bounds, full-resolution input gate and elapsed session clock");

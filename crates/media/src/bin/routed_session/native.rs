@@ -109,7 +109,7 @@ async fn serve<B:Backend>(peer:&Peer,channel:&ControlChannel,conn:&mut Connectio
         }
     };
     peer.push_rgba(initial.pixels)?;
-    let mut audio_capture=if av{Some(audio::Capture::with_limit(false,extended)?)}else{None};
+    let mut audio_capture=if av{Some(audio::Capture::with_limit(false,true)?)}else{None};
     channel.send(READY_ACK)?;
     out(if input{"CONNECTED ROUTED CONTROL"}else{"CONNECTED ROUTED VIEW"})?;
     if !input{channel.send(&[VIEW_LAYOUT_ACK,initial.layout as u8,capture.count as u8])?;}

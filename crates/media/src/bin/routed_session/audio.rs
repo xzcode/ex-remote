@@ -79,7 +79,7 @@ impl MacCapture{
         let mut child=Command::new(helper).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(|_|"Cannot start macOS system audio helper")?;
         let Some(mut consent)=child.stdin.take()else{let _=child.kill();let _=child.wait();return Err("Missing local audio consent pipe".into());};
         let Some(mut output)=child.stdout.take()else{let _=child.kill();let _=child.wait();return Err("Missing audio pipe".into());};
-        let command:&[u8]=if extended{b"CAPTURE SYSTEM AUDIO EXTENDED\n"}else{b"CAPTURE SYSTEM AUDIO\n"};
+        let command:&[u8]=if extended{b"CAPTURE SYSTEM AUDIO LIVE\n"}else{b"CAPTURE SYSTEM AUDIO\n"};
         if consent.write_all(command).and_then(|_|consent.flush()).is_err(){
             let _=child.kill();let _=child.wait();return Err("Could not deliver audio consent".into());
         }

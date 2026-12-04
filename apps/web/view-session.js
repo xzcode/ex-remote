@@ -4,7 +4,7 @@ import {loadControllerWasm} from "./wasm-loader.js";
 import {readIdentity} from "./identity.js";
 import {directPolicy,normalizePolicy,iceMode,rtcIce,candidateRoute} from "./ice-policy.js";
 import {InputEncoder,SurfaceInput,VirtualKeyboardInput} from "./input.js";
-import {sessionPolicy,leaseConfirmed,qualityStatus,qualityRequest,supportedFrame,mayEnableInput,remainingSeconds} from "./session-policy.js";
+import {sessionPolicy,leaseConfirmed,qualityStatus,qualityRequest,supportedFrame,mayEnableInput,elapsedSeconds} from "./session-policy.js";
 import {text,concat,hex,sha,random,unhex,equal,sdpFingerprint,dtlsFingerprint} from "./crypto.js";
 const MAX=96*1024,READY=text("remote-ex-routed-test/ready/v1"),READY_ACK=text("remote-ex-routed-test/ready-ack/v1");
 const STOP=text("remote-ex-routed-test/stop/v1"),ACK=text("remote-ex-routed-test/released/v1"),HEARTBEAT=text("remote-ex-routed/heartbeat/v1"),NEXT=text("remote-ex-view/next/v1");
@@ -129,7 +129,7 @@ export class ViewSession{
             const signature=await sign(identity,concat(text("Remote EX/register-controller-only/v1\0"),key(ch.server,32),key(ch.nonce,32)));
             socket.send({type:"register_controller",public_key:hex(identity.pub),signature:hex(signature)});
             need(message(await socket.receive(),"registered",["device_id"]).device_id===identity.id,"Registration identity mismatch");
-            this.state("approval",(this.control?"Waiting for explicit host screen and input approval":"Waiting for host read-only approval")+(this.scope.extended?" — up to 5 minutes":""));
+            this.state("approval",(this.control?"Waiting for explicit host screen and input approval":"Waiting for host read-only approval"));
             const cn=random(32);
             socket.send({type:"request",target,requested:this.grant,controller_nonce:hex(cn)});
             const requested=message(await socket.receive(),"requested",["session","target"]);
@@ -201,7 +201,7 @@ export class ViewSession{
             await this.wait(()=>!!this.received,1000,"Approved video track missing");
             this.video.muted=true;this.video.playsInline=true;this.video.srcObject=this.received;
             await this.video.play();this.guard();this.video.hidden=false;
-            clearTimeout(deadline);deadline=setTimeout(()=>this.cancel("Session limit reached"),(this.scope.seconds+5)*1000);
+            clearTimeout(deadline);
             this.state("viewing",this.control?"Connected — input disabled until explicitly enabled":"Connected — read only");
             let lastHeartbeat=performance.now(),lastPing=performance.now(),ping=0,lastStats=0,lastFrame=performance.now(),lastDecoded=0,started=performance.now();
             while(!this.stopRequested){
@@ -232,10 +232,9 @@ export class ViewSession{
                     if(this.input?.active&&!this.inputReady())this.releaseInput();
                     if(this.qualityPending!==null&&now-this.qualityAt>8000)throw Error("Runtime quality acknowledgement timed out");
                     if(this.policy.relayOnly&&this.route!=="relay-both")throw Error("Forced relay route changed");
-                    this.onMetrics({frames:decoded,width:this.video.videoWidth,height:this.video.videoHeight,count:this.count,layout:this.layout,route:this.route,quality:this.quality,qualityPending:this.qualityPending,seconds:remainingSeconds(this.scope.seconds,now-started)});
+                    this.onMetrics({frames:decoded,width:this.video.videoWidth,height:this.video.videoHeight,count:this.count,layout:this.layout,route:this.route,quality:this.quality,qualityPending:this.qualityPending,seconds:elapsedSeconds(now-started)});
                 }
                 if(now-lastFrame>2500)throw Error("Approved video stalled");
-                if(now-started>=this.scope.seconds*1000){this.stopRequested=true;break;}
                 await sleep(30);
             }
             this.releaseInput();this.blank();this.state("closing","Disconnecting");

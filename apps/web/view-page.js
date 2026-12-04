@@ -109,7 +109,7 @@ function controls(){
     $("quality-wrap").hidden=$("quality-status").hidden=!long;
     qualityApply.disabled=!locked||!active.scope.extended||active.phase!=="viewing"||active.qualityPending!==null||active.stopRequested;
     qualityMode.disabled=qualityApply.disabled;
-    $("consent-label").textContent=t("I verified the identities and request one {scope} session (up to {duration}). Separate host approval is required.",{scope:t(show?"screen AND input":"read-only"),duration:t(long?"five minutes":"30 seconds")});
+    $("consent-label").textContent=t("I verified the identities and request one {scope} session. Separate host approval is required.",{scope:t(show?"screen AND input":"read-only")});
     updateTools();
 }
 function refreshBook(selected=""){
@@ -213,7 +213,7 @@ connect.addEventListener("click",async event=>{
     finally{if(active===s){
         if(keepHistory&&decoded&&enteredAt!==null){
             try{
-                const duration=Math.max(0,Math.min(s.scope.seconds,Math.round(((finishedAt??performance.now())-enteredAt)/1000)));
+                const duration=Math.max(0,Math.round(((finishedAt??performance.now())-enteredAt)/1000));
                 const record={endpoint:s.url,serverId:s.serverId,hostKey:s.hostKey,endedAt:Date.now(),duration,mode:s.control?"control":"view",outcome,route:lastRoute};
                 localStorage.setItem(HISTORY_KEY,writeHistory(appendHistory(readHistory(localStorage.getItem(HISTORY_KEY)),record)));
                 historyStatus.textContent=t("Session saved locally.");

@@ -53,7 +53,7 @@ function historyEntry(v){
     if(!v||typeof v!=="object"||Array.isArray(v)||Object.keys(v).sort().join(",")!=="duration,endedAt,endpoint,hostKey,mode,outcome,route,serverId")throw Error("Invalid history fields");
     if(!exactKey(v.serverId)||!exactKey(v.hostKey)||
         !Number.isSafeInteger(v.endedAt)||v.endedAt<=0||v.endedAt>8640000000000000||
-        !Number.isInteger(v.duration)||v.duration<0||v.duration>300||
+        !Number.isSafeInteger(v.duration)||v.duration<0||
         !["view","control"].includes(v.mode)||!["ended","interrupted"].includes(v.outcome)||
         !["direct","relay","unknown"].includes(v.route))throw Error("Invalid history record");
     return {endpoint:checkedEndpoint(v.endpoint),serverId:v.serverId,hostKey:v.hostKey,endedAt:v.endedAt,duration:v.duration,mode:v.mode,outcome:v.outcome,route:v.route};

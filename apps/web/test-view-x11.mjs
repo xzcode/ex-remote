@@ -154,7 +154,7 @@ try{
     assert(await page.locator("#view-next").isDisabled()); // exactly one approved display
     if(extended){
         const start=Date.now();
-        assert(Number((await page.locator("#view-time").textContent()).split(" ")[0])>240);
+        assert(Number((await page.locator("#view-time").textContent()).split(" ")[0])>=0);
         await page.locator("#quality-mode").selectOption("3");await page.locator("#quality-apply").click();
         await page.waitForFunction(()=>document.querySelector("#quality-status").textContent.includes("Low / Low")&&document.querySelector("#view-resolution").textContent==="480 × 270",{},{timeout:15000});
         await page.locator("#quality-mode").selectOption("1");
@@ -162,7 +162,7 @@ try{
         await page.waitForFunction(()=>document.querySelector("#quality-status").textContent.includes("Full / Full")&&document.querySelector("#view-resolution").textContent==="960 × 540",{},{timeout:15000});
         await page.waitForTimeout(Math.max(0,35000-(Date.now()-start)));
         assert.equal(await page.locator("#view-status").getAttribute("data-state"),"viewing");
-        assert(Number((await page.locator("#view-time").textContent()).split(" ")[0])>200);
+        assert(Number((await page.locator("#view-time").textContent()).split(" ")[0])>=30);
     }
     await page.locator("#view-disconnect").click();
     await page.waitForFunction(()=>["stopped","error"].includes(document.querySelector("#view-status").dataset.state),{},{timeout:12000});

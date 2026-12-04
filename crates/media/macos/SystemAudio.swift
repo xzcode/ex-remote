@@ -1,7 +1,7 @@
 // Audio-only, bounded ScreenCaptureKit helper. The trusted native owner
 // starts it only after verifying the peer and local audio grant. No network,
 // files, microphone or screen frames are emitted. stdout is S16LE mono PCM.
-// Parent EOF or the independent deadline ends capture even if the owner dies.
+// Parent EOF ends capture even if the owner dies; setup has a deadline.
 import Foundation
 import ScreenCaptureKit
 import CoreMedia
@@ -46,9 +46,9 @@ final class Output: NSObject, SCStreamOutput, SCStreamDelegate {
     static func main() async {
         guard #available(macOS 13.0, *), isatty(STDIN_FILENO) == 0, isatty(STDOUT_FILENO) == 0 else { Darwin.exit(1) }
         // Fixed short initial line; no arbitrary helper command.
-        // Bound lifetime from launch, including permission or framework stalls.
-        let launch = DispatchTime.now()
-        DispatchQueue.global().asyncAfter(deadline: launch + .seconds(305)) { Darwin.exit(0) }
+        // Bound permission/startup, not a successfully authorized live capture.
+        let startupTimeout = DispatchWorkItem { Darwin.exit(8) }
+        DispatchQueue.global().asyncAfter(deadline: .now() + .seconds(35), execute: startupTimeout)
         var line = [UInt8]()
         for _ in 0..<32 {
             var byte: UInt8 = 0
@@ -56,10 +56,10 @@ final class Output: NSObject, SCStreamOutput, SCStreamDelegate {
             if byte == 10 { break }
             line.append(byte)
         }
+        let live = line == Array("CAPTURE SYSTEM AUDIO LIVE".utf8)
         let extended = line == Array("CAPTURE SYSTEM AUDIO EXTENDED".utf8)
-        guard extended || line == Array("CAPTURE SYSTEM AUDIO".utf8) else { Darwin.exit(1) }
+        guard live || extended || line == Array("CAPTURE SYSTEM AUDIO".utf8) else { Darwin.exit(1) }
         let duration: UInt64 = extended ? 300 : 30
-        DispatchQueue.global().asyncAfter(deadline: launch + .seconds(Int(duration + 5))) { Darwin.exit(0) }
         DispatchQueue.global().async {
             var b: UInt8 = 0
             _ = Darwin.read(STDIN_FILENO, &b, 1)
@@ -84,6 +84,11 @@ final class Output: NSObject, SCStreamOutput, SCStreamDelegate {
             let stream = SCStream(filter: filter, configuration: config, delegate: output)
             try stream.addStreamOutput(output, type: .audio, sampleHandlerQueue: DispatchQueue(label: "remote-ex.system-audio"))
             try await stream.startCapture()
+            startupTimeout.cancel()
+            if live {
+                // The retained parent consent pipe is the lifetime owner.
+                while true { try await Task.sleep(nanoseconds: 60_000_000_000) }
+            }
             try await Task.sleep(nanoseconds: duration * 1_000_000_000)
             try await stream.stopCapture()
         } catch { Darwin.exit(7) }

@@ -1,6 +1,6 @@
 //! Bounded one-attempt native Android owner. No raw signing, JS bridge,
 //! automatic enrollment, host role, background session or reconnect.
-use std::{sync::{Mutex,Arc,atomic::{AtomicBool,AtomicI64,Ordering}},time::{Duration,Instant}};
+use std::{sync::{Mutex,Arc,atomic::{AtomicBool,AtomicI64,Ordering}},time::Duration};
 use serde::{Deserialize,Serialize};
 use remote_ex_security::{DeviceIdentity,identity_store::decode_seed};
 use remote_ex_signaling::decode_hex;

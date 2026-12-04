@@ -1,11 +1,11 @@
-// Existing native signed profiles: short view/control (1/2), extended (22/23).
-// The lease is a routing limit, never a permission grant or automatic renewal.
+// Signed view/control profiles 1/2 and adaptive-quality profiles 22/23.
+// Extended setup negotiation is separate from renewable live-route liveness.
 export const EXTENDED_LEASE_SECONDS=420;
 export const QUALITY_MODES=["Auto","Full","Balanced","Low"];
 const SIZES=[[960,540],[720,404],[480,270]];
 export function sessionPolicy(control,extended){
     if(typeof control!=="boolean"||typeof extended!=="boolean")throw Error("Invalid session policy");
-    return Object.freeze({profile:extended?(control?23:22):(control?2:1),grant:control?3:1,seconds:extended?300:30,extended});
+    return Object.freeze({profile:extended?(control?23:22):(control?2:1),grant:control?3:1,extended});
 }
 export function leaseConfirmed(value,session){
     return !!value&&typeof value==="object"&&!Array.isArray(value)&&Object.keys(value).sort().join(",")==="seconds,session,type"&&value.type==="lease_granted"&&value.session===session&&value.seconds===EXTENDED_LEASE_SECONDS;
@@ -24,7 +24,7 @@ export function supportedFrame(width,height,extended){
 export function mayEnableInput(control,phase,stopping,frames,width,height,quality){
     return control===true&&phase==="viewing"&&!stopping&&Number.isFinite(frames)&&frames>0&&width===960&&height===540&&(!quality||quality.tier===1);
 }
-export function remainingSeconds(limit,elapsed){
-    if(![30,300].includes(limit)||!Number.isFinite(elapsed)||elapsed<0)throw Error("Invalid session clock");
-    return Math.max(0,Math.ceil((limit*1000-elapsed)/1000));
+export function elapsedSeconds(elapsed){
+    if(!Number.isFinite(elapsed)||elapsed<0)throw Error("Invalid session clock");
+    return Math.floor(elapsed/1000);
 }
