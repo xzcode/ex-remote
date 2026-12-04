@@ -61,6 +61,7 @@ fn main() {
             lan::lan_prepare,
             lan::routed_prepare,
             lan::routed_password_prepare,
+            lan::routed_password_forget,
             lan::routed_confirm,
             lan::routed_status,
             lan::routed_identity_info,

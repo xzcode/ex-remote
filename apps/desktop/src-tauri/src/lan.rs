@@ -729,8 +729,8 @@ impl SessionManager {
         let pin=remote_ex_signaling::decode_hex::<32>(server_id).map_err(|_|"Invalid expected server ID")?;
         let _=remote_ex_rendezvous_client::Endpoint::secure(url,pin)?;
         let host=match role{"host"=>true,"controller"=>false,_=>return Err("Unknown routed role".into())};
-        if password.is_some()&&(!matches!(profile,Profile::RoutedView|Profile::RoutedControl)||armed||automatic.is_some()||secondary||shared_identity||portal_source.is_some()||!extra_displays.is_empty()||host&&cfg!(any(target_os="windows",target_os="macos"))&&!persistent){
-            return Err("Password access requires a visible single-display session and persistent host identity on Windows/macOS".into());
+        if password.is_some()&&(!matches!(profile,Profile::RoutedView|Profile::RoutedControl)||armed||automatic.is_some()||secondary||shared_identity||portal_source.is_some()||!extra_displays.is_empty()||host&&!persistent){
+            return Err("Password access requires a visible single-display session and explicitly stored host identity".into());
         }
         if armed&&(!host||!persistent||!matches!(profile,Profile::RoutedView|Profile::RoutedControl)){return Err("Armed host requires persistent identity and screen-only host mode".into());}
         if profile==Profile::RoutedPower{
@@ -742,7 +742,7 @@ impl SessionManager {
         #[cfg(target_os="linux")]
         {
             use remote_ex_desktop_features::platform::{LinuxSession,linux_session};
-            if !matches!(profile,Profile::RoutedTest|Profile::RoutedView|Profile::RoutedControl|Profile::RoutedPower)||persistent||armed||secondary{return Err("Linux supports temporary supervised screen sessions only".into());}
+            if !matches!(profile,Profile::RoutedTest|Profile::RoutedView|Profile::RoutedControl|Profile::RoutedPower)||persistent&&password.is_none()||armed||secondary{return Err("Linux requires a supervised screen session; persistent identity is available for password access".into());}
             if profile!=Profile::RoutedTest{
                 match linux_session(){
                     LinuxSession::X11 if portal_source.is_none()=>{},
@@ -833,7 +833,14 @@ impl SessionManager {
         command.arg("--desktop-session");
         let history=history_path.map(|path|(path,remote_ex_signaling::hex(&pin)));
         if armed{command.arg("--armed-host");}
-        if password.is_some(){command.arg("--password-session");}
+        if password.is_some(){
+            command.arg("--password-session");
+            if host{
+                let d=crate::capture::enumerate()?.into_iter().find(|d|Some(d.id)==display_id).ok_or("Selected display unavailable")?;
+                if profile==Profile::RoutedControl&&!d.primary{return Err("Password control requires the primary display".into());}
+                command.arg("--policy-display").arg(d.width.to_string()).arg(d.height.to_string()).arg(d.name);
+            }
+        }
         let privacy_available=host&&profile==Profile::RoutedView&&portal_source.is_none();
         if let Some(source)=portal_source{command.arg("--portal-source").arg(source.as_str());}
         if let Some(a)=&automatic{command.arg("--policy-display").arg(a.display_width.to_string()).arg(a.display_height.to_string()).arg(&a.display_name);if a.wait_seconds==900{command.arg("--armed-wait").arg("900");}}
@@ -995,14 +1002,14 @@ pub async fn routed_identity_info(window:WebviewWindow,managers:State<'_,RoutedM
     let i=slot_index(slot)?;
     let identity=if shared_identity.unwrap_or(false){0}else{i as u8};
     {if locked(&managers.slots).sessions[i].busy(){return Err("Finish this session before preparing its identity".into());}}
-    #[cfg(any(target_os="windows",target_os="macos"))]
+    #[cfg(any(target_os="windows",target_os="macos",target_os="linux"))]
     {
         tauri::async_runtime::spawn_blocking(move||{
             let id=remote_ex_security::identity_store::native::open_slot(identity)?;
             Ok(SlotIdentityInfo{device_id:remote_ex_signaling::hex(&id.fingerprint()),public_key:remote_ex_signaling::hex(&id.public_key())})
         }).await.map_err(|_|"Identity task failed")?
     }
-    #[cfg(not(any(target_os="windows",target_os="macos")))]
+    #[cfg(not(any(target_os="windows",target_os="macos",target_os="linux")))]
     {let _=i;Err("Native identity storage unavailable".into())}
 }
 #[tauri::command]
@@ -1166,22 +1173,56 @@ pub fn routed_prepare(window:WebviewWindow,manager:State<'_,SessionManager>,mana
 /// Explicit local password access. Only screen view/control, no saved grants
 /// or implicit arming. The supervisor transfers the secret on its own pipe.
 #[tauri::command]
-pub fn routed_password_prepare(window:WebviewWindow,manager:State<'_,SessionManager>,managers:State<'_,RoutedManagers>,slot:Option<u8>,role:String,url:String,server_id:String,mode:String,display_id:Option<u32>,relay_only:bool,persistent:bool,storage_consent:bool,ca_path:Option<String>,quality:Option<String>,extended:Option<bool>,device_code:Option<String>,password:String,confirmed:bool)->Result<Snapshot,String>{
+pub fn routed_password_prepare(window:WebviewWindow,manager:State<'_,SessionManager>,managers:State<'_,RoutedManagers>,slot:Option<u8>,role:String,url:String,server_id:String,mode:String,display_id:Option<u32>,relay_only:bool,persistent:bool,storage_consent:bool,ca_path:Option<String>,quality:Option<String>,extended:Option<bool>,device_code:Option<String>,password:String,confirmed:bool,credential_action:Option<String>)->Result<Snapshot,String>{
     require_main(&window)?;
     let password=zeroize::Zeroizing::new(password);
-    if !confirmed||!(12..=256).contains(&password.len())||password.chars().any(char::is_control){return Err("Explicit password access approval and a 12–256 byte password are required".into());}
+    if !confirmed{return Err("Explicit password access approval is required".into());}
     let profile=match mode.as_str(){"view"=>Profile::RoutedView,"control"=>Profile::RoutedControl,_=>return Err("Password access supports screen view/control only".into())};
     let host=match role.as_str(){"host"=>true,"controller"=>false,_=>return Err("Unknown password role".into())};
-    let code=if host{
-        if device_code.is_some(){return Err("Host does not specify another device".into());}"-".into()
-    }else{remote_ex_rendezvous_client::password_access::normalize_code(device_code.as_deref().ok_or("Enter device code")?)?};
+    let action=credential_action.as_deref().unwrap_or("temporary");
+    if !matches!(action,"temporary"|"save"|"reuse")||!host&&action!="temporary"{return Err("Invalid local password storage action".into());}
+    if action=="reuse"{
+        if !password.is_empty(){return Err("Saved password activation must not include a password".into());}
+    }else if !(12..=256).contains(&password.len())||password.chars().any(char::is_control){return Err("Use a 12–256 byte connection password".into());}
     let i=slot_index(slot)?;
     let mut slots=locked(&managers.slots);
     if manager.busy()||slots.sessions.iter().any(SessionManager::busy){return Err("Finish other sessions before password access".into());}
-    if host&&persistent&&i!=0{return Err("Use the primary device slot for a stable host ID".into());}
-    let launch=PasswordLaunch{code,secret:password};
+    if persistent&&!storage_consent||host&&(!persistent||i!=0||device_code.is_some()){return Err("Use primary device slot and explicitly approve stable local identity storage".into());}
+    let pin=remote_ex_signaling::decode_hex::<32>(server_id.trim()).map_err(|_|"Invalid server identity")?;
+    let _=remote_ex_rendezvous_client::Endpoint::secure(url.trim(),pin)?;
+    let launch=if host{
+        #[cfg(any(target_os="windows",target_os="macos",target_os="linux"))]
+        {
+            use remote_ex_security::identity_store::native as vault;
+            use remote_ex_rendezvous_client::password_access::LocalPassword;
+            let id=vault::open_slot(0)?;
+            let record=if action=="reuse"{
+                let saved=vault::load_password_record(0)?.ok_or("No saved connection password; set one first")?;
+                LocalPassword::decode_local(id.fingerprint(),pin,&saved)?.encode_local(pin)?
+            }else{
+                LocalPassword::create_local(id.fingerprint(),password.as_bytes())?.encode_local(pin)?
+            };
+            if action=="save"{vault::save_password_record(0,&record)?;}
+            PasswordLaunch{code:"-record".into(),secret:zeroize::Zeroizing::new(remote_ex_signaling::hex(&record))}
+        }
+        #[cfg(not(any(target_os="windows",target_os="macos",target_os="linux")))]
+        {return Err("Local password record storage unavailable".into());}
+    }else{
+        PasswordLaunch{code:remote_ex_rendezvous_client::password_access::normalize_code(device_code.as_deref().ok_or("Enter device code")?)?,secret:password}
+    };
     let result=slots.sessions[i].prepare_routed(&role,url.trim(),server_id.trim(),profile,display_id,relay_only,persistent,storage_consent,ca_path,None,quality.as_deref().unwrap_or("compat"),None,75,Vec::new(),i as u8,None,None,false,false,extended.unwrap_or(false),false,None,None,None,Some(launch))?;
     slots.exclusive[i]=true;slots.identity_slot[i]=persistent.then_some(i as u8);slots.shared[i]=false;Ok(result)
+}
+#[tauri::command]
+pub fn routed_password_forget(window:WebviewWindow,manager:State<'_,SessionManager>,managers:State<'_,RoutedManagers>,confirmed:bool)->Result<(),String>{
+    require_main(&window)?;
+    if !confirmed{return Err("Confirm deleting the saved local password record".into());}
+    let slots=locked(&managers.slots);
+    if manager.busy()||slots.sessions.iter().any(SessionManager::busy){return Err("Disable password access and finish sessions before removing the saved password".into());}
+    #[cfg(any(target_os="windows",target_os="macos",target_os="linux"))]
+    {remote_ex_security::identity_store::native::delete_password_record(0)}
+    #[cfg(not(any(target_os="windows",target_os="macos",target_os="linux")))]
+    {Err("Local credential storage unavailable".into())}
 }
 /// Locally activating a persisted, independently scoped policy arms exactly
 /// one visible session or a bounded visible service in slot zero. No automatic login activation.
