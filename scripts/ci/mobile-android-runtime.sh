@@ -127,12 +127,13 @@ mark emulator-start
 # than the legacy image's 120-second ADB deadline. Allocate a bounded
 # resource budget and distinguish ADB availability from Android boot.
 if [[ "$expectation" = supported ]]; then
-    # The software backend still failed in guest surfaceflinger before
-    # app installation. Keep the exact supported WebView lane and report
-    # real framework failures without substituting a different API.
-    gpu=software
+    # SwiftShader, swangle and software with Vulkan disabled all failed
+    # in guest surfaceflinger before installing the APK. Test the
+    # documented Mesa lavapipe software backend with Vulkan available.
+    # This retains the same supported WebView image and real test gates.
+    gpu=lavapipe
     boot_budget=420
-    emulator_resources=(-memory 4096 -cores 4 -partition-size "$data_mb" -feature -Vulkan)
+    emulator_resources=(-memory 4096 -cores 4 -partition-size "$data_mb")
 elif [[ "$expectation" = native || "$expectation" = native32 ]]; then
     gpu=swiftshader_indirect
     boot_budget=300

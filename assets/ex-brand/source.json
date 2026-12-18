@@ -1,74 +1,79 @@
 {
   "brand_version": "2.0",
-  "revision": "2.4",
+  "revision": "2.6",
   "repository": "xzcode/ex-brand",
-  "commit": "d323d9f81769b0c82ec561887cd49130a57c15c4",
+  "commit": "d952fdee947a3188ac4432f0fe52615eff665700",
   "product": "remote-ex",
-  "native_sha256": "d36f148cbece24384c816ca6367efd9f3456d7a32e07fe07c7148e7cbef000a1",
-  "quality": "Verified approved raster source, transparent platform exports; larger sizes interpolated.",
+  "native_sha256": "4094cd1c2f912c622916068f338bd141655950ea052a59114573b856d606ca30",
+  "quality": "Owner-approved 1254px original; transparent crop of ~813px; platform sizes resampled.",
   "current_asset_id": "ex-remote",
-  "source_sha256": "5d4acca4bdbcf0d845d09c3d006aa578b790c29f410169638c29ad721ae41231",
+  "source_sha256": "b023a445b76e0e2ef51ffd0df67d587cb774fecbf7afa405cd4ada6366074a6c",
   "files": {
     "assets/ex-brand/icon.png": {
-      "sha256": "d36f148cbece24384c816ca6367efd9f3456d7a32e07fe07c7148e7cbef000a1",
-      "source": "design/v2.0/rollout/v2.4/icons/ex-remote/native.png"
+      "sha256": "4094cd1c2f912c622916068f338bd141655950ea052a59114573b856d606ca30",
+      "source": "design/v2.0/products/ex-remote/v2.6/desktop/512.png"
     },
     "apps/desktop/public/ex-brand.png": {
-      "sha256": "d36f148cbece24384c816ca6367efd9f3456d7a32e07fe07c7148e7cbef000a1",
-      "source": "design/v2.0/rollout/v2.4/icons/ex-remote/native.png"
-    },
-    "apps/desktop/src-tauri/icons/128x128.png": {
-      "sha256": "17018c646470da766aff9711a1ab95427d7ff1810e55bc7d84abc670a575a750",
-      "source": "design/v2.0/rollout/v2.4/icons/ex-remote/128.png"
-    },
-    "apps/desktop/src-tauri/icons/128x128@2x.png": {
-      "sha256": "3be07f1e9ca98853e507a4610d2878cb6cada748cdf07ffeae564fd9a4f7706d",
-      "source": "design/v2.0/rollout/v2.4/icons/ex-remote/256.png"
-    },
-    "apps/desktop/src-tauri/icons/32x32.png": {
-      "sha256": "868eb3772b5c755955a793c72221b87625d9cb6e91e5e69a88fb6a28289a6aae",
-      "source": "design/v2.0/rollout/v2.4/icons/ex-remote/32.png"
-    },
-    "apps/desktop/src-tauri/icons/icon.icns": {
-      "sha256": "fc9c111ca76e319dfb36a1320c7c81951a838e134c1993d8065d701a385df211",
-      "source": "design/v2.0/rollout/v2.4/icons/ex-remote/icon.icns"
-    },
-    "apps/desktop/src-tauri/icons/icon.ico": {
-      "sha256": "7475c84b6934d1cebb8144b81eb1782b03f1473a0fee8a2f537cee5641d6247b",
-      "source": "design/v2.0/rollout/v2.4/icons/ex-remote/icon.ico"
-    },
-    "apps/desktop/src-tauri/icons/icon.png": {
-      "sha256": "868eb3772b5c755955a793c72221b87625d9cb6e91e5e69a88fb6a28289a6aae",
-      "source": "design/v2.0/rollout/v2.4/icons/ex-remote/32.png"
+      "sha256": "4094cd1c2f912c622916068f338bd141655950ea052a59114573b856d606ca30",
+      "source": "design/v2.0/products/ex-remote/v2.6/desktop/512.png"
     },
     "apps/web/public/ex-brand.png": {
-      "sha256": "d36f148cbece24384c816ca6367efd9f3456d7a32e07fe07c7148e7cbef000a1",
-      "source": "design/v2.0/rollout/v2.4/icons/ex-remote/native.png"
+      "sha256": "4094cd1c2f912c622916068f338bd141655950ea052a59114573b856d606ca30",
+      "source": "design/v2.0/products/ex-remote/v2.6/desktop/512.png"
     },
-    "apps/mobile/android/app/src/main/res/mipmap-mdpi/ex_brand_launcher.png": {
-      "sha256": "506dafcde28284c6eebc2a31fced93d9ffd3f78acc97d543076906ef74de9d4b",
-      "source": "derived from ex-remote/source.png; 48px transparent"
+    "apps/desktop/src-tauri/icons/32x32.png": {
+      "sha256": "088017199ab193e2c3a8e01318b5044419ee28932450c475c206a3b7eb247a76",
+      "source": "design/v2.0/products/ex-remote/v2.6/desktop/32.png"
     },
-    "apps/mobile/android/app/src/main/res/mipmap-hdpi/ex_brand_launcher.png": {
-      "sha256": "ce672734330a42c161c10141873546a33c6b92adce04c8117b9affd39750f6de",
-      "source": "derived from ex-remote/source.png; 72px transparent"
+    "apps/desktop/src-tauri/icons/128x128.png": {
+      "sha256": "8e842b840fb6beae793e9dde072dec9ccfc49a3148291a32d3b359ba69a5333e",
+      "source": "design/v2.0/products/ex-remote/v2.6/desktop/128.png"
     },
-    "apps/mobile/android/app/src/main/res/mipmap-xhdpi/ex_brand_launcher.png": {
-      "sha256": "85cd3e37c50c4bd75ed2124c48323db9339015464d65412fca77dca88ed4a69a",
-      "source": "derived from ex-remote/source.png; 96px transparent"
+    "apps/desktop/src-tauri/icons/128x128@2x.png": {
+      "sha256": "ff62da8c889ba41bc715591c6e90796270f378eb0a6656505f623c2d668b7163",
+      "source": "design/v2.0/products/ex-remote/v2.6/desktop/256.png"
     },
-    "apps/mobile/android/app/src/main/res/mipmap-xxhdpi/ex_brand_launcher.png": {
-      "sha256": "3c7465f80b90a2bb81d393f2cb0da648e760fd469d8f21c7459870c55486251e",
-      "source": "derived from ex-remote/source.png; 144px transparent"
+    "apps/desktop/src-tauri/icons/icon.png": {
+      "sha256": "4094cd1c2f912c622916068f338bd141655950ea052a59114573b856d606ca30",
+      "source": "design/v2.0/products/ex-remote/v2.6/desktop/512.png"
     },
-    "apps/mobile/android/app/src/main/res/mipmap-xxxhdpi/ex_brand_launcher.png": {
-      "sha256": "c34d1d2d82b49336c4e31c5703b3423e786f7a58a518ee5a383875d19ece1031",
-      "source": "derived from ex-remote/source.png; 192px transparent"
+    "apps/desktop/src-tauri/icons/icon.ico": {
+      "sha256": "c20cf19434397a4a5ee0e53eb487e971515b62aa0b8f5eb8d475f8dc82a63998",
+      "source": "design/v2.0/products/ex-remote/v2.6/desktop/icon.ico"
+    },
+    "apps/desktop/src-tauri/icons/icon.icns": {
+      "sha256": "5dadd5a61abe2bb9eea2da6869049c01669df18e7a3ebf5c08735302b5b60c2f",
+      "source": "design/v2.0/products/ex-remote/v2.6/macos/icon.icns"
     },
     "apps/mobile/ios/Assets.xcassets/AppIcon.appiconset/AppIcon.png": {
-      "sha256": "0bbd9ca51710f307935eb88ba896dfc85c335933db5dc961ce1ea60fa7d0c8c6",
-      "source": "derived from ex-remote/source.png; 1024px opaque"
+      "sha256": "a495f7a578fa5e821806b0a4eb6b967c9963931d7a984ca960e64e7711ce6055",
+      "source": "design/v2.0/products/ex-remote/v2.6/ios/AppIcon.appiconset/AppIcon.png"
+    },
+    "apps/mobile/ios/Assets.xcassets/AppIcon.appiconset/Contents.json": {
+      "sha256": "852920cb36e95beb53771138a4b8195a16fcce1cc31250632f246081cc638f9a",
+      "source": "design/v2.0/products/ex-remote/v2.6/ios/AppIcon.appiconset/Contents.json"
+    },
+    "apps/mobile/android/app/src/main/res/mipmap-mdpi/ex_brand_launcher.png": {
+      "sha256": "485965a30fbbdcb46b59650e322b7bf978ed3aec1de6000d2f71dcfbaad07f2f",
+      "source": "design/v2.0/products/ex-remote/v2.6/android/mipmap-mdpi/ex_brand_launcher.png"
+    },
+    "apps/mobile/android/app/src/main/res/mipmap-hdpi/ex_brand_launcher.png": {
+      "sha256": "9365280387fa4bd5ca0e458f1dbe257349791afff6783033b783d28ad9447c89",
+      "source": "design/v2.0/products/ex-remote/v2.6/android/mipmap-hdpi/ex_brand_launcher.png"
+    },
+    "apps/mobile/android/app/src/main/res/mipmap-xhdpi/ex_brand_launcher.png": {
+      "sha256": "a311ac8090322b15e0826b11a970badb7482d11a28f0887449e54ad65bd6acf6",
+      "source": "design/v2.0/products/ex-remote/v2.6/android/mipmap-xhdpi/ex_brand_launcher.png"
+    },
+    "apps/mobile/android/app/src/main/res/mipmap-xxhdpi/ex_brand_launcher.png": {
+      "sha256": "4bb8e0dd4e2181003ea3a1566d9279cf96d50e6fde28d77061105c06f70b3abc",
+      "source": "design/v2.0/products/ex-remote/v2.6/android/mipmap-xxhdpi/ex_brand_launcher.png"
+    },
+    "apps/mobile/android/app/src/main/res/mipmap-xxxhdpi/ex_brand_launcher.png": {
+      "sha256": "f6a4a56c2fbbba21c97a2974b846387b0355073909dabe43007db26185a695b0",
+      "source": "design/v2.0/products/ex-remote/v2.6/android/mipmap-xxxhdpi/ex_brand_launcher.png"
     }
   },
-  "notes": "Existing status/tray glyphs and application identifiers are unchanged. Mobile builds and native shell appearance still require platform verification."
+  "notes": "Dedicated macOS ICNS with no extra rectangular inset. Mobile sources updated; desktop-only preview. Actual Finder/Dock appearance requires installed verification.",
+  "approved_reference_sha256": "83f440e010ca1a19ad1a189cbc37f55978c61b64ed74f6f095bed48652f6f31e"
 }
