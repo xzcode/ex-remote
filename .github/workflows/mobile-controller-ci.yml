@@ -38,6 +38,8 @@ on:
       - 'scripts/ci/mobile-ios-runtime.sh'
       - 'scripts/ci/select-ios-device.py'
       - '.github/workflows/mobile-controller-ci.yml'
+      - '.github/preview-release.json'
+      - '.github/workflows/android-release.yml'
   workflow_dispatch:
 permissions:
   contents: read

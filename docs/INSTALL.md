@@ -4,7 +4,7 @@ Brand migration: alpha.1/alpha.2 retain their original Remote-EX-* asset names a
 
 ## 1. 下载 / Download
 
-[alpha.2 发布页](https://github.com/xzcode/ex-remote/releases/tag/v0.1.0-alpha.2) 提供三平台六种安装/便携档案、SHA256SUMS.txt 和 RELEASE_BUILD.json。只下载当前设备架构对应的档案；保留全部文件，不要只移动主程序。发布页是预发行版，不是已签名或公证的安装器。后续开发包内容以 BUILD_INFO.txt 为准。
+[官方发行页](https://github.com/xzcode/ex-remote/releases) 提供已通过验证的三平台安装/便携档案、SHA256SUMS.txt 和 RELEASE_BUILD.json。Android 正式签名 APK 仅在独立发布门禁通过后加入发行附件；调试候选包不是正式发行。只下载当前设备架构对应的档案；保留全部文件，不要只移动主程序。发布页是预发行版，不是已签名或公证的安装器。后续开发包内容以 BUILD_INFO.txt 为准。
 
 校验下载的档案：
 - Windows PowerShell: `Get-FileHash -Algorithm SHA256 .\Remote-EX-v0.1.0-alpha.2-Windows-x64.zip`
@@ -127,3 +127,7 @@ In Preferences → Version and updates, explicitly check the official GitHub rel
 For a supported alpha release, place the selected installer or portable package, SHA256SUMS.txt and RELEASE_BUILD.json in one directory. Click Verify package + records for that exact package, then select it. The current official metadata must contain hashes for all three files. The verifier checks both record files against those hashes, the strict versioned build/checksum structure, the recorded package name/size/hash against the same metadata and the chosen package bytes. Other five package files do not need to be present. Missing evidence or a digest disables the combined action; individual file verification and the separate local-only offline consistency checker remain available. This is integrity against currently fetched official repository metadata, not publisher-signature verification, a check of every CI job, or proof that an installation is compatible. Results apply only to the selected files at check time; recheck after replacement.
 
 For alpha.1/alpha.2 upgrades, keep the existing exact original filenames. Disconnect all sessions and registration, disable login launch in the old app if enabled, quit, save a configuration-only export if needed, and do not remove the existing data or system credential store. Follow the platform-specific installation instructions. Open the new EX Remote build and inspect its existing device/server records and preferences before initiating a new session. Recheck normal OS permission status and run the installed-application runtime check. Re-enable login launch only by explicit choice. The current public alpha.2 is immutable; new alpha.3 download links do not exist until authorized release publication. Actual OS-level in-place upgrade and physical device acceptance remain pending.
+
+## Official node / 官方节点（alpha.6 candidate）
+
+In the M16 native password-mode client, choose **Official Tokyo node**. No manual WSS address, server ID or private CA file is needed. The built-in profile uses the transitional Tokyo IP endpoint and exact scoped CA; the client still validates TLS, node ID and approved ICE servers. The controller enters the device code/password; the host explicitly enables the locally approved screen/control scope. Opening the app never automatically enables capture or registration. Custom server is available in Advanced server settings. The older alpha.5 desktop release only updated the icon and does not contain this preset. Use the official Releases page to verify the actually published alpha.6 package before installing.

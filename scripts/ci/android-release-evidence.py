@@ -36,6 +36,10 @@ def main():
     badging=subprocess.check_output([str(args.aapt),"dump","badging",str(apk)],text=True,timeout=30)
     permissions=subprocess.check_output([str(args.aapt),"dump","permissions",str(apk)],text=True,timeout=30)
     assert "package: name='com.remoteex.mobile'" in badging
+    package = re.search(r"^package: name='com\.remoteex\.mobile' versionCode='([0-9]+)' versionName='([^']+)'", badging, re.M)
+    assert package and int(package[1]) > 0 and re.fullmatch(r"0\.1\.0-alpha\.[1-9][0-9]*-mobile",package[2])
+    version_code, version_name = int(package[1]), package[2]
+    assert version_name == f"0.1.0-alpha.{version_code}-mobile"
     assert "sdkVersion:'26'" in badging.splitlines() and "targetSdkVersion:'35'" in badging.splitlines()
     assert "application-debuggable" not in badging
     assert set(re.findall(r"uses-permission(?:-sdk-\d+)?: name='([^']+)'",permissions))=={"android.permission.INTERNET"}
@@ -57,11 +61,11 @@ def main():
         payload={n:hashlib.sha256(z.read(n)).hexdigest() for n in names if not n.startswith("META-INF/") and not n.endswith("/")}
     row={"schema":1,"product":"EX Remote","commit":args.commit,"run_id":args.run,
          "package":apk.name,"size":apk.stat().st_size,"sha256":digest(apk),
-         "min_sdk":26,"target_sdk":35,"abis":list(ABIS),"libraries":libraries,
+         "min_sdk":26,"target_sdk":35,"version_code":version_code,"version_name":version_name,"abis":list(ABIS),"libraries":libraries,
          "payload":payload,"webrtc_notice_sha256":WEBRTC_NOTICE,"publisher_signing":"unsigned_candidate","distribution_review":"pending"}
     if args.expected:
         before=json.loads(args.expected.read_text())
-        for key in ("schema","product","commit","run_id","min_sdk","target_sdk","abis","libraries","payload","webrtc_notice_sha256"):
+        for key in ("schema","product","commit","run_id","min_sdk","target_sdk","version_code","version_name","abis","libraries","payload","webrtc_notice_sha256"):
             assert row[key]==before[key],key
         print("PASS signed APK payload matches reviewed unsigned candidate")
     else:

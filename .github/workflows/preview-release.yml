@@ -257,8 +257,8 @@ jobs:
 
           Six desktop packages built from the same verified source revision.
           八项同提交 CI 全部通过后发布，三平台安装包与便携包均可下载。
-          Android APK, iOS packages and hosted mobile sites are not part of this release.
-          本发行包不包含 Android、iOS 应用或公共服务。
+          These initial desktop packages do not include mobile binaries. A separately reviewed Android APK may be appended with its own signature and checksums; inspect the actual release assets. No iOS app or hosted mobile site is included.
+          桌面安装包不包含手机应用。通过独立验收的 Android APK 可另行发布，以实际发行附件和独立签名校验文件为准。
           This is an experimental pre-release, not a production-ready remote desktop.
           Includes portable archives, unsigned current-user Windows Setup,
           an ad-hoc signed macOS app in DMG, and Linux DEB for the build distribution. Native Wayland, real-device input/audio, display
