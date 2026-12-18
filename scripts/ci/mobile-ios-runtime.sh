@@ -73,7 +73,10 @@ test -n "$container"
 test -f "$container/RemoteEX"
 launch_check() {
     local result pid
-    result="$(simctl 60 launch "$device" "$bundle")"
+    # First launch can stall in CoreSimulator's application launch service
+    # even after a successful install and bootstatus. Keep an explicit
+    # bounded deadline, then require the real app PID to stay alive.
+    result="$(simctl 150 launch "$device" "$bundle")"
     pid="$(printf '%s\n' "$result" | awk -v app="$bundle:" '$1 == app && $2 ~ /^[0-9]+$/ {print $2}')"
     test -n "$pid"
     for _ in 1 2 3; do

@@ -302,7 +302,7 @@ jobs:
     # Separate the simulator smoke from the moving macos-latest image.
     # This standard Arm64 runner has a reviewed older iOS runtime.
     runs-on: macos-15
-    timeout-minutes: 35
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - name: Check offline and configured iOS manifests
@@ -362,5 +362,7 @@ jobs:
           retention-days: 14
 
       - name: iOS actual offline install and launch on disposable simulator
-        timeout-minutes: 24
-        run: bash scripts/ci/mobile-ios-runtime.sh
+        timeout-minutes: 30
+        run: |
+          bash -n scripts/ci/mobile-ios-runtime.sh
+          bash scripts/ci/mobile-ios-runtime.sh

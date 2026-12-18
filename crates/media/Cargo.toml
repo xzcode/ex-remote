@@ -12,8 +12,8 @@ default = []
 # Separate CI-only inert browser control host; never select in release builds.
 ci-browser-control = []
 local-screen = ["dep:xcap"]
-native-x11-view = ["local-screen", "remote-ex-security/native-vault", "dep:fontdb", "dep:ab_glyph", "dep:winit", "dep:softbuffer", "dep:font8x8", "dep:x11rb", "dep:ashpd", "dep:futures-util"]
-native-control = ["local-screen", "dep:fontdb", "dep:ab_glyph", "remote-ex-input/native", "remote-ex-security/native-vault", "dep:minifb", "dep:arboard", "dep:winit", "dep:softbuffer", "dep:font8x8", "dep:windows-sys"]
+native-x11-view = ["local-screen", "remote-ex-security/native-vault", "dep:fontdb", "dep:ab_glyph", "dep:owned_ttf_parser", "dep:winit", "dep:softbuffer", "dep:font8x8", "dep:x11rb", "dep:ashpd", "dep:futures-util"]
+native-control = ["local-screen", "dep:fontdb", "dep:ab_glyph", "dep:owned_ttf_parser", "remote-ex-input/native", "remote-ex-security/native-vault", "dep:minifb", "dep:arboard", "dep:winit", "dep:softbuffer", "dep:font8x8", "dep:windows-sys"]
 
 [dependencies]
 gstreamer = { version = "0.23", features = ["v1_20"] }
@@ -49,6 +49,10 @@ tempfile = "3"
 # System-installed fonts are read locally; no font binaries are redistributed.
 fontdb = { version = "=0.23.0", optional = true }
 ab_glyph = { version = "=0.2.32", optional = true }
+# ab_glyph 0.2.32 accesses PreParsedSubtables::face. owned_ttf_parser
+# 0.25.3 made that field private (E0616 on Windows and Linux). Keep the
+# exact 0.25.1 pair that passed the native display/media fixtures.
+owned_ttf_parser = { version = "=0.25.1", optional = true }
 
 [target.'cfg(any(target_os = "windows", target_os = "macos"))'.dependencies]
 minifb = { version = "=0.28.0", optional = true, default-features = false }

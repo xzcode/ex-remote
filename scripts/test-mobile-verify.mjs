@@ -17,6 +17,10 @@ try{
     const brand=path.join(target,"ex-brand.png"),logo=await fs.readFile(brand);
     const changed=Buffer.from(logo);changed[changed.length-1]^=1;
     await fs.writeFile(brand,changed);await assert.rejects(verify(target),/EX Brand logo/);
+    await fs.writeFile(brand,Buffer.concat([logo,Buffer.from([0])]));
+    await assert.rejects(verify(target),/Invalid staged regular file: ex-brand\.png/);
+    await fs.writeFile(brand,logo.subarray(0,logo.length-1));
+    await assert.rejects(verify(target),/EX Brand logo/);
     await fs.writeFile(brand,logo);
     await fs.writeFile(path.join(target,"unexpected.txt"),"unexpected");await assert.rejects(verify(target),/file list/);
     await fs.unlink(path.join(target,"unexpected.txt"));
