@@ -19,6 +19,9 @@
 | M12 | 新品牌交付与用户验收 | 首批实现：官方文件下载入口、三文件官方元数据核验、缓存时效及升级指南；真实 alpha.2 包与记录通过，本地核心 39/39、原生 21/21；最新 CI 待验 | 最新平台验收、实际升级、明确发行授权、签名及许可证审查 |
 | M13 | Android 旧系统原生兼容 | 4f605ce 四 ABI、六个原生运行环境与 Android API26 ↔ GStreamer 隔离远控测试通过；alpha.3 桌面包已发布，API27 已新增独立测试 | 真机 ARM32/ARM64、现代 WebView 模拟器及移动签名分发审核待验 |
 | M14 | 自建服务端平台 | 管理后台、账号/设备库、分片节点、私有监控、Compose 部署和专项 CI 已实现；本地真实 HTTP/SQLite 验收通过 | 同提交浏览器、原生与容器回归；跨地域负载/生产部署另验，透明跨节点路由不在本候选范围 |
+| M15 | 免账号设备码与密码连接 | 原生密码连接与东京官方信令已实现并部署；见 M15_PASSWORD_ACCESS.md | 真实设备跨网控制、OS 权限与长期稳定性继续单独验收 |
+| M16 | 官方默认节点与 Android 发行候选 | 默认 WSS/CA/ICE 已接入；alpha.6 第二次构建失败原因已定位，M17 修复中 | 完整同提交构建、现代 Android 运行时、持久签名和分发审核 |
+| M17 | 快速连接、多会话交互与构建恢复 | 首页设备码/查看或控制选择、连接缺项提示、会话状态与键盘标签切换；字体/SDK/模拟器工具链修复，见 M17_CONNECTION_WORKSPACE.md | 本轮本地专项测试与完整平台 CI；实机及签名发行状态分别记录 |
 
 ## M0 执行顺序
 M0.1 产品文档与模块边界；M0.2 媒体引擎和原生渲染 spike；M0.3 平台采集/输入权限 spike；M0.4 构建打包及依赖许可证审查；M0.5 ADR、协议 schema 与版本锁定。
@@ -309,3 +312,7 @@ Fixed two remaining HTTPS fixtures after the real site CI reported the newly pin
 ## M12 first integrated release delivery batch (2026-12-02)
 
 Official package/evidence browser download links, 15-minute tag-scoped metadata and failure invalidation, explicit combined package + two-record verification against official metadata and strict record consistency. Actual alpha.2 Linux DEB and both records verified against the canonical public API. See [M12 delivery](M12_RELEASE.md). No automatic install, marker change or publication.
+
+## M17 connection workspace and build recovery (2026-12-22)
+
+Implement the planned quick device-code entry, explicit view/control choice, password-form focus, readiness hints, visible session stop and accessible three-session keyboard navigation. The same native session commands and approval rules apply. Repair the withdrawn font dependency with the released compatible pair, retry interrupted official SDK downloads, and generate/validate Android Major.Minor AVD targets with current command-line tools. Retry the unpublished alpha.6 candidate with marker attempt 3. See [M17 scope and evidence](M17_CONNECTION_WORKSPACE.md); the eight same-commit desktop gates and separate Android runtime/signing/distribution gate remain required. Physical-device acceptance is independent of CI success.

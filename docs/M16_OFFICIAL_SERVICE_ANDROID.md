@@ -12,13 +12,13 @@ authenticated native password mode. No registration/capture begins merely
 on launching the app. The user must explicitly enable the host scope.
 Custom servers, manual pinned modes, and unsupported profiles stay separate.
 
-This is a transitional IP profile, not confirmation of a live service.
-`remote.ex-zone.com` currently has no DNS record and the existing production
-node is still M14. Prepare M15 separately; before enabling public registration
-verify TLS, exact node identity, rate limiting, peer denial and real relay
-behavior; confirm operator-approved public relay capacity/abuse policy.
-Use the approved hostname and matching certificate in a future manifest update.
-Do not expose the admin listener or change trust to accept unverified TLS.
+This is a transitional IP profile. The official native-password instance was
+deployed on December 4 as recorded below, separately from the private M14
+instance. The published alpha.5 clients predate this default preset; alpha.6
+is its release candidate. Use an approved hostname and matching certificate
+in a future manifest update. The private admin listener remains separate,
+and TLS certificate/IP validation is mandatory. Full cross-site physical
+screen/control acceptance is still pending.
 
 ## Android publication
 The mobile workflow builds both the existing installable debug test candidate

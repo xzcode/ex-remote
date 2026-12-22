@@ -2,12 +2,27 @@ $ErrorActionPreference = 'Stop'
 $version = $env:GST_VERSION
 if ($version -ne '1.26.11') { throw 'Unexpected GStreamer SDK version' }
 $base = "https://gstreamer.freedesktop.org/pkg/windows/$version/msvc"
+# Use the same bounded HTTP/1.1 retry behavior as macOS. Invoke-WebRequest can
+# abort on a partial SDK response without retrying the interrupted body.
+function Get-SdkDownload([string]$Url, [string]$File) {
+  $partial = "$File.partial"
+  try {
+    & curl.exe --fail --location --silent --show-error --http1.1 `
+      --proto '=https' --proto-redir '=https' `
+      --retry 4 --retry-all-errors --retry-delay 3 --retry-max-time 600 `
+      --connect-timeout 30 --max-time 600 --output $partial $Url
+    if ($LASTEXITCODE -ne 0) { throw "SDK download failed (curl $LASTEXITCODE): $Url" }
+    Move-Item -LiteralPath $partial -Destination $File -Force
+  } finally {
+    if (Test-Path -LiteralPath $partial) { Remove-Item -LiteralPath $partial -Force }
+  }
+}
 # 1.26 changed the installer layout and default location. Let both installers
 # use the same supported default; discover the actual SDK after installation.
 foreach ($name in @("gstreamer-1.0-msvc-x86_64-$version.msi", "gstreamer-1.0-devel-msvc-x86_64-$version.msi")) {
   $file = Join-Path $env:RUNNER_TEMP $name
-  Invoke-WebRequest "$base/$name" -OutFile $file
-  Invoke-WebRequest "$base/$name.sha256sum" -OutFile "$file.sha256sum"
+  Get-SdkDownload "$base/$name" $file
+  Get-SdkDownload "$base/$name.sha256sum" "$file.sha256sum"
   $expected = ((Get-Content "$file.sha256sum" -Raw).Trim() -split '\s+')[0]
   if ($expected -notmatch '^[0-9a-fA-F]{64}$' -or (Get-FileHash $file -Algorithm SHA256).Hash -ne $expected) {
     throw "SDK checksum mismatch: $name"

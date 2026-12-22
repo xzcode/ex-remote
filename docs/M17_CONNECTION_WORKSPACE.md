@@ -1,0 +1,54 @@
+# M17 — Connection workspace and build recovery
+
+Date: 2026-12-22 (Asia/Kuala_Lumpur). Baseline: `1a5e64dae099bb033786c35595fe1440c228afb2`.
+
+## Scope
+
+This milestone improves the existing native device-code/password workflow and repairs the concrete alpha.6 build failures. It does not change the protocol or introduce a new remote-access capability.
+
+| Work package | Result |
+| --- | --- |
+| M17.1 Home quick connection | Enter a 20-character device code on the home page, normalize presentation separators/case, choose view or control, and continue to the prefilled password form. Invalid characters stay visible and are rejected. |
+| M17.2 Connection readiness | Show missing code/password, host screen/identity, custom-server URL/identity and local approval requirements before connecting. Give ordinary connection states and failures clear labels, and keep a per-session disconnect action at the session header. |
+| M17.3 Session navigation | Standard tablist semantics, Left/Right/Home/End navigation and focus movement across three independent sessions. Preserve per-slot state and existing admission/approval behavior. |
+| M17.4 Native build repair | Replace the withdrawn font-parser pin with compatible released versions; retry interrupted official GStreamer SDK downloads with a partial file and existing checksum verification. |
+| M17.5 Android runtime repair | Use current pinned command-line tools, validate generated AVD target/ABI/image before boot and confirm the actual guest SDK. Retain the modern WebView and framework-stability checks. |
+
+All new desktop messages are provided in the eight existing dictionaries. The new connection flow keeps the code and password in current component memory; no browser-storage persistence or automatic connection is introduced. Existing invitations, custom servers, saved devices and file-transfer workflows remain available.
+
+## Build failure evidence and repairs
+
+### Rust font parser
+
+The previous [native-media run](https://github.com/xzcode/ex-remote/actions/runs/50281123501) failed during dependency resolution because `owned_ttf_parser =0.25.1` was withdrawn. `ab_glyph 0.2.32` also used a field made private in parser 0.25.3. Upstream ab_glyph 0.2.33 uses the supported accessor and requires parser 0.25.3. Both released versions were checked against the official registry and are now pinned together. See [dependency sources and evidence](THIRD_PARTY_REVIEW.md).
+
+A fresh isolated Rust 1.100.1 fixture directly compiled the production `native_text.rs`, `viewer_ui.rs` and `viewport.rs` modules. With `REMOTE_EX_REQUIRE_CJK_FONT=1`, the existing installed-system-font test passed for Chinese, Japanese and Korean at 1×, 2× and 3×. This verifies real glyph rasterization, not the complete media engine or a physical screen session.
+
+### GStreamer SDK downloads
+
+The previous [desktop package run](https://github.com/xzcode/ex-remote/actions/runs/50281123506) failed before compilation: macOS received curl HTTP/2 `PROTOCOL_ERROR`, while Windows received a prematurely ended HTTP response. The two installers now use HTTP/1.1 and bounded retries including partial reads, write `.partial` first, and only move a completed download into place. The same official version 1.26.11 and SHA-256 checks still precede installation. All four official SDK checksum URLs were successfully retrieved during this milestone.
+
+### Android emulator
+
+The previous [mobile run](https://github.com/xzcode/ex-remote/actions/runs/50281123640) passed APK compilation, four ABI libraries and iOS installation/launch, but the modern Android image crashed in SurfaceFlinger before installing the app. It used command-line tools 16.0 and selected Android 36.1. The [runner-images upstream report](https://github.com/actions/runner-images/issues/14484) reproduces the same `hasReadColorBufferDma` failure with old tools that write `target=android-0` for Major.Minor images. Tools 22.0 correct that metadata in the upstream comparison.
+
+The mobile workflow now pins tools 22.0 (`15859902`). The runtime checks its generated target, image path, tag and ABI, then verifies the actual guest SDK. The old EX Remote log did not record its AVD target, so this diagnosis is supported by matching toolchain and crash evidence; the new actual emulator run is still the acceptance result. No renderer fallback, WebView downgrade, ignored failure or skipped application test is used to claim success.
+
+## Validation and service record
+
+- Fresh dependency compilation and real CJK rasterization: passed, one existing required-font test.
+- Shell syntax, SDK image-selection and generated-AVD regression checks: passed.
+- Vue/TypeScript production build and eight-language dictionary completeness: passed, 626 keys in each of the eight existing dictionaries.
+- Playwright against the actual production UI: passed for device-code normalization and prefill, fresh password and consent, custom-server URL/identity requirements, CA changes resetting consent, no draft persistence, session keyboard navigation, eight-language compact layouts, existing navigation and native-only connection refusal. There were no page errors, external requests or WebSockets. Light/dark/gray and compact screenshots were inspected for clipping and horizontal overflow. These checks do not emulate successful native sessions.
+- Native Windows/macOS/Linux package and complete mobile runtime CI: pending this candidate's push; older successful runs are not substituted.
+- Tokyo service check on 2026-12-22: official signaling and TURN systemd units are active/running and enabled. All four existing EX Remote containers are running. From the authorized Seoul host, the committed public CA and IP certificate validation accepted the official HTTPS endpoint; `/healthz` returned HTTP 200 and `ok`. No production configuration, restart or new deployment was performed.
+
+The service check is availability/TLS evidence, not a physical-device control, audio or end-to-end TURN acceptance result.
+
+## Delivery
+
+The published desktop baseline at the start of this milestone is alpha.5. This change requests alpha.6 attempt 3. The publisher still requires the eight successful desktop workflows on the same source commit, native package evidence, and all six installer/archive outputs. A workflow that exits successfully because it skipped publication is not a published release.
+
+Android is a separate deliverable. A debug candidate is a development artifact; the unsigned non-debug candidate cannot be installed. Public APK publication still requires the full same-commit mobile run, reviewed dependency distribution and the protected publisher-owned persistent signing configuration. No signing key or approval is invented, and no historical tag or release asset is replaced.
+
+Physical Windows/macOS/Linux and Android/iOS acceptance, publisher signatures/notarization, the friendly service hostname and full license review remain separately tracked work. M17 implementation and automated acceptance must be reported separately from those product-wide requirements.

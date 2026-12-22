@@ -207,3 +207,34 @@ input:focus-visible,textarea:focus-visible,summary:focus-visible{outline:2px sol
 .offline-release,.readiness-panel{min-width:0;overflow-wrap:anywhere}
 
 .update-asset-actions{display:flex;flex-wrap:wrap;gap:7px}.update-asset-actions button{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+
+/* M17 quick connection and keyboard-accessible session workspace. */
+.quick-connect{display:flex;flex-direction:column;gap:10px;min-width:0}
+.quick-connect p{font-size:12px;line-height:1.5}
+.quick-connect>.primary{display:flex;align-items:center;justify-content:center;gap:8px;min-height:42px}
+.quick-connect .key-input{height:44px;font-size:15px;letter-spacing:.035em}
+.quick-mode{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.quick-mode button{min-height:40px;background:var(--soft)}
+.quick-mode button.selected{border-color:var(--accent);background:var(--active);color:var(--text)}
+.quick-invitation{padding-top:12px;border-top:1px solid var(--border)}
+.quick-invitation summary{cursor:pointer;color:var(--accent);font-size:12px;font-weight:600}
+.quick-invitation[open]>.quick-connect{padding-top:12px}
+.session-command-bar{align-items:center;gap:14px;background:var(--panel);min-width:0}
+.session-command-bar>div{min-width:0;display:flex;flex-direction:column;gap:5px;overflow-wrap:anywhere}
+.session-command-bar h2{margin:0}
+.session-command-bar>button{flex:0 0 auto;max-width:48%}
+.session-command-active{position:sticky;top:-1px;z-index:2;padding:12px;margin:-12px -12px 0;box-shadow:0 3px 8px #0001;border-bottom:1px solid var(--border)}
+.session-command-bar[data-stage=failed] .status{color:var(--error)}
+.session-error{padding:12px;background:var(--soft);border:1px solid var(--border);border-left:3px solid var(--error);border-radius:5px;margin:12px 0 0}
+.password-actions input{flex:1 1 200px;width:auto!important}
+.connection-checklist{padding:13px;border:1px solid var(--border);background:var(--soft);border-radius:6px;margin-top:4px}
+.connection-checklist>strong{font-size:13px}
+.connection-checklist ul{display:grid;gap:7px;margin:10px 0;padding:0;list-style:none}
+.connection-checklist li{display:flex;align-items:start;gap:8px;font-size:12px;color:var(--muted)}
+.connection-checklist li>span:first-child{width:16px;flex-shrink:0;text-align:center}
+.connection-checklist li[data-ready=true]{color:var(--text)}
+.connection-checklist li[data-ready=true]>span:first-child{color:var(--accent);font-weight:700}
+.connection-checklist p{font-size:12px;margin:8px 0 0}
+.visually-hidden{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:-1px!important;overflow:hidden!important;clip:rect(0,0,0,0)!important;white-space:nowrap!important;border:0!important}
+.session-tabs [role=tab]:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media(max-width:620px){.quick-connect .key-input{font-size:13px;letter-spacing:0}.session-command-active{margin:-8px -8px 0;padding:8px}.quick-mode button{min-height:44px}}

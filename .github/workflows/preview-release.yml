@@ -279,7 +279,8 @@ jobs:
             experimental.
 
           Each archive includes a rendezvous-server binary for manual self-hosting.
-          No public server is deployed by this release. External GStreamer
+          The native client includes the existing official Tokyo preset; hosting
+          or connecting still requires explicit user action. External GStreamer
           runtimes are not bundled. See the included development build guide.
           Verify downloads with SHA256SUMS.txt before use. RELEASE_BUILD.json records
           exact source revision, eight successful workflow IDs and all six package hashes.

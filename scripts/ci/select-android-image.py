@@ -6,6 +6,7 @@ lanes also allow x86 where that is the available image. Image existence is
 not WebView compatibility; supported mode still requires full runtime proof.
 """
 import sys
+from pathlib import Path
 
 LEGACY = "system-images;android-36;google_apis;x86_64"
 # Prefer the mature 36.1 ordinary-page-size image for the supported lane.
@@ -40,6 +41,39 @@ def select(mode, listing, api=None):
         if path in paths:
             return path
     raise ValueError("No reviewed "+mode+" Google APIs x86_64 system image is present in the SDK catalog")
+
+def verify_avd(image, metadata, config):
+    """Reject an AVD whose created target/ABI differs from the selected image.
+
+    Command-line tools before 20.0 wrote android-0 for Major.Minor images.
+    That metadata affects graphics negotiation even if Android reports booted.
+    This check only reads the generated files; it never repairs their contents.
+    """
+    def properties(text):
+        result = {}
+        for line in text.splitlines():
+            if not line.strip() or line.lstrip().startswith("#"):
+                continue
+            key, separator, value = line.partition("=")
+            key, value = key.strip(), value.strip()
+            if not separator or not key or key in result:
+                raise ValueError("Invalid or duplicate AVD property")
+            result[key] = value
+        return result
+
+    parts = image.split(";")
+    if len(parts) != 4 or parts[0] != "system-images":
+        raise ValueError("Invalid selected system image")
+    _, target, tag, abi = parts
+    created, hardware = properties(metadata), properties(config)
+    if created.get("target") != target:
+        raise ValueError(f"AVD target {created.get('target')!r} differs from {target}; recreate with current command-line tools")
+    if hardware.get("abi.type") != abi or hardware.get("tag.id") != tag:
+        raise ValueError("AVD ABI or image tag differs from the selected system image")
+    expected_path = "/".join(parts)
+    if hardware.get("image.sysdir.1", "").replace("\\", "/").rstrip("/") != expected_path:
+        raise ValueError("AVD image directory differs from the selected system image")
+    return f"PASS AVD metadata: target={target} abi={abi} tag={tag}"
 
 def self_test():
     assert select("legacy", LEGACY+" | 7 | image") == LEGACY
@@ -80,11 +114,37 @@ def self_test():
         pass
     else:
         raise AssertionError("64-bit image accepted for 32-bit lane")
+    # Regression for the observed framework crash: creating the right package
+    # must not silently record android-0 (or lose its minor version).
+    for image in (PREFERRED, UNSTABLE_37, LEGACY, old32):
+        _, target, tag, abi = image.split(";")
+        metadata = f"avd.ini.encoding=UTF-8\ntarget={target}\n"
+        config = f"abi.type={abi}\ntag.id={tag}\nimage.sysdir.1={image.replace(';', '/')}/\n"
+        assert verify_avd(image, metadata, config).startswith("PASS AVD metadata:")
+        for bad_metadata, bad_config in (
+            (metadata.replace(target, "android-0"), config),
+            (metadata + "target=android-0\n", config),
+            (metadata, config.replace(f"abi.type={abi}", "abi.type=arm64-v8a")),
+            (metadata, config.replace(f"tag.id={tag}", "tag.id=default")),
+            (metadata, config.replace("image.sysdir.1=system-images/", "image.sysdir.1=other/")),
+        ):
+            try:
+                verify_avd(image, bad_metadata, bad_config)
+            except ValueError:
+                pass
+            else:
+                raise AssertionError("Mismatched AVD metadata accepted")
     print("PASS SDK catalog selection: exact old OS/ABI lanes and modern candidates; no downgrade")
+    print("PASS generated AVD metadata: reject android-0, duplicate targets and mismatched ABI/image")
 
 if __name__ == "__main__":
     if sys.argv[1:] == ["--self-test"]:
         self_test()
+    elif len(sys.argv) == 5 and sys.argv[1] == "--verify-avd":
+        try:
+            print(verify_avd(sys.argv[2], Path(sys.argv[3]).read_text(), Path(sys.argv[4]).read_text()))
+        except (OSError, ValueError) as error:
+            sys.exit(str(error))
     elif len(sys.argv) in (2, 3):
         try:
             print(select(sys.argv[1], sys.stdin.read(2_000_001), sys.argv[2] if len(sys.argv) == 3 else None))

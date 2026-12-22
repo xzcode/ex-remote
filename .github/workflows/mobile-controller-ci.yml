@@ -58,7 +58,8 @@ jobs:
           java-version: '17'
       - uses: android-actions/setup-android@v4
         with:
-          cmdline-tools-version: '12266719'
+          # 22.0 parses Major.Minor system-image targets correctly.
+          cmdline-tools-version: '15859902'
           packages: 'ndk;27.2.12479018'
           log-accepted-android-sdk-licenses: 'false'
       - name: Native identity host tests and API 26 ABI builds
@@ -118,7 +119,7 @@ jobs:
       - name: Provision Android SDK tools
         uses: android-actions/setup-android@v4
         with:
-          cmdline-tools-version: '12266719'
+          cmdline-tools-version: '15859902'
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
           log-accepted-android-sdk-licenses: 'false'
       - uses: actions/download-artifact@v4
@@ -247,7 +248,7 @@ jobs:
           java-version: '17'
       - uses: android-actions/setup-android@v4
         with:
-          cmdline-tools-version: '12266719'
+          cmdline-tools-version: '15859902'
           packages: 'platform-tools'
           log-accepted-android-sdk-licenses: 'false'
       - name: Install emulator host runtime dependencies

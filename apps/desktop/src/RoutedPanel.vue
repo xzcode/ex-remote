@@ -10,6 +10,7 @@ import WorkspaceIcon from "./WorkspaceIcon.vue";
 import {selectedRows} from "./catalog-view";
 import TransferTask from "./TransferTask.vue";
 import {transferProgress} from "./transfer-progress";
+import {formatDeviceCode,normalizeDeviceCode,validDeviceCode} from "./device-code";
 import officialService from "../../../crates/rendezvous-client/official-service.json";
 type SlotSummary={status:TextKey;mode:TextKey;active:boolean;percent:number|null};
 type Stage="idle"|"starting"|"awaiting_approval"|"connecting"|"listening"|"connected"|"stopping"|"passed"|"failed"|"canceled";
@@ -21,7 +22,7 @@ type PowerReview={action:PowerAction;token:string};
 type Snapshot={privacy_available?:boolean;privacy_paused?:boolean;privacy_pending?:boolean|null;power_review?:PowerReview|null;power_approved?:boolean;power_accepted?:PowerAction|null;power_os_submitted?:boolean;stage:Stage;active:boolean;local_key:string|null;device_id:string|null;detail:string|null;profile:string;input_released:boolean;decoded_fps?:number|null;decoded_bps?:number|null;transfer_done?:number|null;transfer_total?:number|null;transfer_verified?:boolean;transfer_paused?:boolean;checkpoint_saved?:number|null;directory_entries?:number|null;clipboard_sent?:number|null;clipboard_received?:number|null;catalog?:CatalogEntry[];catalog_ready?:boolean;catalog_selected?:number|null;manage_review?:FileReview|null;manage_token?:string|null;manage_submitted?:boolean;manage_approved?:boolean;manage_applied?:number|null;armed?:boolean;service_running?:boolean;service_completed?:number;extended?:boolean;stream_quality?:string|null;stream_decoded?:string|null;resume_offset?:number|null;audio_volume?:number|null;network_bps?:number|null;rtt_ms?:number|null;loss_pct?:number|null;route_type?:string|null};
 type Device={device_id:string;public_key:string;label:string};
 type Display={id:number;name:string;width:number;height:number;primary:boolean};
-const props=defineProps<{t:(key:TextKey)=>string;slot:number;visible:boolean;initialMode?:"view"|"file";initialRole?:"host"|"controller";initialInvitation?:string;initialPeer?:{url:string;server_id:string;device_id:string;public_key:string}|null}>();
+const props=defineProps<{t:(key:TextKey)=>string;slot:number;visible:boolean;initialMode?:"view"|"control"|"file";initialCode?:string;initialRole?:"host"|"controller";initialInvitation?:string;initialPeer?:{url:string;server_id:string;device_id:string;public_key:string}|null}>();
 const emit=defineEmits<{active:[value:boolean];summary:[value:SlotSummary]}>();
 const native=isTauri(),role=ref<"host"|"controller">(props.initialRole??"controller"),mode=ref<"test"|"view"|"control"|"file"|"text"|"png"|"audio"|"directory"|"clipboard_sync"|"catalog"|"catalog_batch"|"av_view"|"av_control"|"manage"|"power">(props.initialMode??"view");
 type PlatformCaps={os:string;desktop_session:string;portal_sources:string[];portal_version:number|null;portal_detail:string|null;wayland_portal:boolean;portal_control:boolean};
@@ -79,17 +80,21 @@ watch(shareAvailable,value=>{if(!value)sharedIdentity.value=false;});
 watch(sharedIdentity,()=>{enrollment.value=null;});
 const displays=ref<Display[]>([]),displayId=ref<number|null>(null),trusted=ref<Device[]>([]),chosen=ref(""),peerId=ref(""),peerKey=ref("");
 const approved=ref(false),submitted=ref(false),busy=ref(false),error=ref("");
-const passwordMode=ref(official.value),connectionPassword=ref(""),connectionCode=ref(""),passwordConfirmed=ref(false),showPassword=ref(false);
+const passwordMode=ref(official.value),connectionPassword=ref(""),connectionCode=ref(formatDeviceCode(props.initialCode??"")),passwordConfirmed=ref(false),showPassword=ref(false);
+const passwordInput=ref<HTMLInputElement|null>(null);
 const credentialAction=ref<"temporary"|"save"|"reuse">("temporary"),repeatPassword=ref(true);
 const reusePassword=computed(()=>role.value==="host"&&credentialAction.value==="reuse");
 const validPasswordSetup=computed(()=>reusePassword.value||validPassword.value);
 watch(credentialAction,()=>clearPassword());
 const passwordEligible=computed(()=>["view","control"].includes(mode.value)&&!portalHost.value);
 const validPassword=computed(()=>{const n=new TextEncoder().encode(connectionPassword.value).length;return n>=12&&n<=256&&!/[\x00-\x1f\x7f-\x9f]/.test(connectionPassword.value);});
-const validCode=computed(()=>/^[a-fA-F0-9]{20}$/.test(connectionCode.value.replace(/[ -]/g,"")));
+const validCode=computed(()=>validDeviceCode(connectionCode.value));
 function clearPassword(){connectionPassword.value="";passwordConfirmed.value=false;showPassword.value=false;}
 function randomPassword(){const a=crypto.getRandomValues(new Uint8Array(12));connectionPassword.value=Array.from(a,x=>x.toString(16).padStart(2,"0")).join("");a.fill(0);showPassword.value=true;passwordConfirmed.value=false;}
-watch([role,mode,url,serverId],()=>{clearPassword();connectionCode.value="";credentialAction.value="temporary";});
+watch([role,url,serverId],()=>{clearPassword();connectionCode.value="";credentialAction.value="temporary";});
+// Changing view/control scope keeps the same device hint but requires a new
+// password and confirmation. No previous authorization is carried over.
+watch(mode,()=>{clearPassword();credentialAction.value="temporary";});
 watch(passwordMode,v=>{clearPassword();connectionCode.value="";if(v){armed.value=false;secondaryControl.value=false;sharedIdentity.value=false;extraDisplays.value=[];}});
 function useCustom(clear=true){
  official.value=false;passwordMode.value=false;
@@ -114,7 +119,7 @@ watch(()=>snapshot.value.manage_token,()=>{reviewConfirmed.value=false;});
 watch(()=>snapshot.value.power_review?.token,()=>{powerConfirmed.value=false;});
 const pollUnavailable=ref(native);
 let timer:number|undefined,disposed=false,polling=false,revision=0,pollStartedAt=0;
-const statuses:Record<Stage,TextKey>={idle:"lanIdle",starting:"lanStarting",awaiting_approval:"lanAwaiting",connecting:"lanConnecting",listening:"lanListening",connected:"routedConnected",stopping:"controlStopping",passed:"controlEnded",failed:"lanFailed",canceled:"lanCanceled"};
+const statuses:Record<Stage,TextKey>={idle:"lanIdle",starting:"lanStarting",awaiting_approval:"lanAwaiting",connecting:"lanConnecting",listening:"lanListening",connected:"routedConnected",stopping:"controlStopping",passed:"sessionEnded",failed:"sessionFailed",canceled:"lanCanceled"};
 const statusKey=computed<TextKey>(()=>snapshot.value.armed&&snapshot.value.stage==="listening"?"armedWaiting":statuses[snapshot.value.stage]);
 const status=computed(()=>props.t(pollUnavailable.value?"sessionStatusUnavailable":statusKey.value));
 const canClearFinished=computed(()=>native&&!busy.value&&!pollUnavailable.value&&!snapshot.value.active&&["passed","failed","canceled"].includes(snapshot.value.stage));
@@ -126,12 +131,38 @@ const canPauseTransfer=computed(()=>!pollUnavailable.value&&observedMode.value==
 const canStopTransfer=computed(()=>snapshot.value.active&&snapshot.value.stage!=="stopping");
 watch([snapshot,mode,busy,pollUnavailable],()=>emit("summary",{status:pollUnavailable.value?"sessionStatusUnavailable":busy.value&&snapshot.value.stage==="idle"?"sessionWorking":statusKey.value,mode:modeLabels[snapshot.value.stage==="idle"?mode.value:observedMode.value]??"sessionProfile",active:snapshot.value.active,percent:transferMode.value&&!pollUnavailable.value?transferProgress(snapshot.value).percent:null}),{immediate:true});
 const validHex=(s:string)=>/^[a-fA-F0-9]{64}$/.test(s.trim());
-const canPrepare=computed(()=> (!official.value||passwordMode.value&&url.value===officialService.url&&serverId.value===officialService.server_id&&!ca.value)&&(!passwordMode.value||passwordEligible.value&&validPasswordSetup.value&&passwordConfirmed.value&&(role.value==="host"?(persistent.value&&props.slot===0):validCode.value))&&native&&!busy.value&&!pollUnavailable.value&&snapshot.value.stage==="idle"&&!snapshot.value.active&&url.value.trim().startsWith("wss://")&&validHex(serverId.value)&&(!isWayland.value||mode.value==="view"||mode.value==="test"||mode.value==="power"||mode.value==="control"&&(role.value==="controller"||!!platform.value?.portal_control))&&(!isDisplay.value||role.value==="controller"||(portalHost.value?!!platform.value?.wayland_portal&&!!platform.value.portal_sources.includes(portalSource.value)&&(mode.value!=="control"||portalSource.value==="monitor"&&platform.value.portal_control):displayId.value!==null))&&(!(["file","directory","catalog","catalog_batch"].includes(mode.value)||mode.value==="manage"&&role.value==="host")||!!transferPath.value.trim()));
+// These are local input checks, not evidence of reachability or trust. Keep the
+// same checks in the start gate and checklist; native code verifies the server.
+const validServerUrl=computed(()=>{
+ const value=url.value.trim();
+ if(!value.startsWith("wss://")||/[\s\\?#]/.test(value))return false;
+ try{const endpoint=new URL(value);return !!endpoint.hostname&&endpoint.pathname==="/v1/ws"&&!endpoint.username&&!endpoint.password;}
+ catch{return false;}
+});
+const validServerId=computed(()=>validHex(serverId.value)&&!/^0{64}$/.test(serverId.value.trim()));
+const officialConfigurationReady=computed(()=>!official.value||passwordMode.value&&url.value===officialService.url&&serverId.value===officialService.server_id&&!ca.value);
+const canPrepare=computed(()=> officialConfigurationReady.value&&(!passwordMode.value||passwordEligible.value&&validPasswordSetup.value&&passwordConfirmed.value&&(role.value==="host"?(persistent.value&&props.slot===0):validCode.value))&&native&&!busy.value&&!pollUnavailable.value&&snapshot.value.stage==="idle"&&!snapshot.value.active&&validServerUrl.value&&validServerId.value&&(!isWayland.value||mode.value==="view"||mode.value==="test"||mode.value==="power"||mode.value==="control"&&(role.value==="controller"||!!platform.value?.portal_control))&&(!isDisplay.value||role.value==="controller"||(portalHost.value?!!platform.value?.wayland_portal&&!!platform.value.portal_sources.includes(portalSource.value)&&(mode.value!=="control"||portalSource.value==="monitor"&&platform.value.portal_control):displayId.value!==null))&&(!(["file","directory","catalog","catalog_batch"].includes(mode.value)||mode.value==="manage"&&role.value==="host")||!!transferPath.value.trim()));
 const canConfirm=computed(()=>!passwordMode.value&&!busy.value&&!pollUnavailable.value&&snapshot.value.stage==="awaiting_approval"&&!!snapshot.value.device_id&&validHex(peerId.value)&&validHex(peerKey.value)&&approved.value&&!submitted.value&&(!snapshot.value.armed||!!chosen.value&&trusted.value.some(d=>d.device_id===chosen.value&&d.public_key===peerKey.value))&&peerKey.value.trim().toLowerCase()!==snapshot.value.local_key);
+const passwordChecklist=computed(()=>{
+ const items:{label:TextKey;ready:boolean}[]=[];
+ if(!official.value){
+  items.push({label:"connectionServerUrlReady",ready:validServerUrl.value});
+  items.push({label:"connectionServerIdReady",ready:validServerId.value});
+ }else if(!officialConfigurationReady.value)items.push({label:"officialNodeDefault",ready:false});
+ if(role.value==="controller")items.push({label:"connectionCodeReady",ready:validCode.value});
+ if(!reusePassword.value)items.push({label:"connectionPasswordReady",ready:validPassword.value});
+ if(role.value==="host"){
+  if(props.slot!==0)items.push({label:"connectionHostSlot",ready:false});
+  items.push({label:"connectionScreenReady",ready:displayId.value!==null&&passwordEligible.value});
+  items.push({label:"connectionIdentityReady",ready:persistent.value});
+ }
+ items.push({label:"connectionConsentReady",ready:passwordConfirmed.value});
+ return items;
+});
 watch(armAvailable,v=>{if(!v)armed.value=false;});
 watch([role,mode],()=>{portalSource.value="";armed.value=false;extended.value=false;secondaryControl.value=false;displayId.value=null;extraDisplays.value=[];displays.value=[];approved.value=false;});
 watch(displayId,()=>{extraDisplays.value=[];passwordConfirmed.value=false;});
-watch([relay,extended,quality,connectionCode,connectionPassword,persistent,repeatPassword],()=>{passwordConfirmed.value=false;});
+watch([relay,extended,quality,connectionCode,connectionPassword,persistent,repeatPassword,ca],()=>{passwordConfirmed.value=false;});
 watch(()=>snapshot.value.active,active=>{if(!active)clearPassword();});
 watch([url,serverId,ca],()=>{trusted.value=[];chosen.value="";peerId.value="";peerKey.value="";approved.value=false;});
 watch(chosen,id=>{if(id){peerId.value=id;peerKey.value=trusted.value.find(x=>x.device_id===id)?.public_key??"";}approved.value=false;});
@@ -219,7 +250,7 @@ async function clearFinished(){
 async function prepare(){
  if(!canPrepare.value)return;
  if(passwordMode.value){
-  try{await command("routed_password_prepare",{role:role.value,mode:mode.value,url:url.value.trim(),serverId:serverId.value.trim(),displayId:role.value==="host"?displayId.value:null,relayOnly:relay.value,persistent:persistent.value,storageConsent:persistent.value,caPath:ca.value.trim()||null,quality:quality.value,extended:extended.value,deviceCode:role.value==="controller"?connectionCode.value:null,password:reusePassword.value?"":connectionPassword.value,credentialAction:role.value==="host"?credentialAction.value:"temporary",repeat:role.value==="host"&&repeatPassword.value,confirmed:passwordConfirmed.value});}
+   try{await command("routed_password_prepare",{role:role.value,mode:mode.value,url:url.value.trim(),serverId:serverId.value.trim(),displayId:role.value==="host"?displayId.value:null,relayOnly:relay.value,persistent:persistent.value,storageConsent:persistent.value,caPath:ca.value.trim()||null,quality:quality.value,extended:extended.value,deviceCode:role.value==="controller"?normalizeDeviceCode(connectionCode.value):null,password:reusePassword.value?"":connectionPassword.value,credentialAction:role.value==="host"?credentialAction.value:"temporary",repeat:role.value==="host"&&repeatPassword.value,confirmed:passwordConfirmed.value});}
   finally{passwordConfirmed.value=false;if(role.value==="controller"||!snapshot.value.active)clearPassword();}
   return;
  }
@@ -233,6 +264,7 @@ async function forgetSavedPassword(){
 }
 function confirm(){if(!canConfirm.value)return;submitted.value=true;return command("routed_confirm",{deviceId:peerId.value.trim(),peerKey:peerKey.value.trim(),approved:true});}
 let stopDrop:(()=>void)|undefined;
+onMounted(()=>{if(props.visible&&validDeviceCode(props.initialCode??""))void nextTick(()=>passwordInput.value?.focus());});
 // Local saved-device review only. Reuse the complete server/peer pins; do
 // not prepare/register/connect, infer permissions or persist a grant.
 async function reviewSavedPeer(){
@@ -252,7 +284,8 @@ onBeforeUnmount(()=>{clearPassword();disposed=true;stopDrop?.();if(timer!==undef
 </script>
 <template>
 <section class="panel lan-panel" :class="{'file-workspace':props.initialMode==='file'}">
- <header class="preview-head"><h2>{{ t("routedTitle") }}</h2><span class="status" role="status">{{ status }}</span></header>
+ <header class="preview-head session-command-bar" :class="{'session-command-active':snapshot.active}" :data-stage="snapshot.stage"><div><h2>{{ t("routedTitle") }}</h2><span class="status" role="status">{{ status }}</span></div><button v-if="snapshot.active" class="danger-text" :disabled="busy||snapshot.stage==='stopping'" @click="command('routed_disconnect')">{{ t("lanDisconnect") }}</button></header>
+ <p v-if="error||snapshot.detail" class="error session-error" role="alert">{{ error||snapshot.detail }}</p>
  <p>{{ t("routedDescription") }}</p>
  <div v-if="pollUnavailable" class="view-notice" role="status">{{ t("sessionPollingNotice") }}</div>
  <div v-if="!snapshot.active&&['passed','failed','canceled'].includes(snapshot.stage)" class="view-notice session-reset">
@@ -270,22 +303,22 @@ onBeforeUnmount(()=>{clearPassword();disposed=true;stopDrop?.();if(timer!==undef
   <p v-if="official" class="muted">{{ t("officialNodeNotice") }}</p>
   <ServerPreflight v-if="official" :t="t" :url="url" :server-id="serverId" :disabled="busy||pollUnavailable||snapshot.active" @active="busy=$event"/>
   <details v-if="!official" class="connection-section" open><summary>{{ t("officialAdvanced") }}</summary>
-  <label>{{ t("presenceUrl") }}</label><input v-model="url" placeholder="wss://…/v1/ws" maxlength="512" :disabled="busy||pollUnavailable||snapshot.active"/>
-  <label>{{ t("presenceServerId") }}</label><input v-model="serverId" maxlength="64" class="key-input" :disabled="busy||pollUnavailable||snapshot.active"/>
+  <label :for="'connection-url-'+slot">{{ t("presenceUrl") }}</label><input :id="'connection-url-'+slot" v-model="url" placeholder="wss://…/v1/ws" maxlength="512" :disabled="busy||pollUnavailable||snapshot.active"/>
+  <label :for="'connection-server-id-'+slot">{{ t("presenceServerId") }}</label><input :id="'connection-server-id-'+slot" v-model="serverId" maxlength="64" class="key-input" :disabled="busy||pollUnavailable||snapshot.active"/>
   <ServerProfiles :t="t" :url="url" :server-id="serverId" :disabled="busy||pollUnavailable||snapshot.active" @apply="p=>{url=p.url;serverId=p.server_id;ca='';trusted=[];chosen='';peerId='';peerKey='';approved=false;}"/>
   <ServerPreflight :t="t" :url="url" :server-id="serverId" :ca-path="ca" :disabled="busy||pollUnavailable||snapshot.active" @active="busy=$event"/>
-  <label>{{ t("routedCa") }}</label><input v-model="ca" maxlength="1024" :disabled="busy||pollUnavailable||snapshot.active"/>
+  <label :for="'connection-ca-'+slot">{{ t("routedCa") }}</label><input :id="'connection-ca-'+slot" v-model="ca" maxlength="1024" :disabled="busy||pollUnavailable||snapshot.active"/>
   <p class="muted">{{ t("privateCaNotice") }}</p></details>
   <label>{{ t("sessionProfile") }}</label><select v-model="mode" :disabled="busy||pollUnavailable||snapshot.active"><option value="test">{{ t("secureTest") }}</option><option value="view">{{ t("screenView") }}</option><option value="control">{{ t("controlMode") }}</option><option value="av_view">{{ t("avView") }}</option><option value="av_control">{{ t("avControl") }}</option><option value="file">{{ t("exchangeFile") }}</option><option value="directory">{{ t("exchangeDirectory") }}</option><option value="catalog">{{ t("catalogMode") }}</option><option value="catalog_batch">{{ t("catalogBatchMode") }}</option><option value="manage">{{ t("manageMode") }}</option><option value="power">{{ t("powerMode") }}</option><option value="text">{{ t("exchangeText") }}</option><option value="clipboard_sync">{{ t("clipboardSync") }}</option><option value="png">{{ t("exchangeImage") }}</option><option value="audio">{{ t("audioMode") }}</option></select>
   <label>{{ t("lanRole") }}</label><select v-model="role" :disabled="busy||pollUnavailable||snapshot.active"><option value="controller">{{ t("lanController") }}</option><option value="host">{{ t("lanHost") }}</option></select>
   <label v-if="passwordEligible&&!official" class="check-label"><input type="checkbox" v-model="passwordMode" :disabled="busy||pollUnavailable||snapshot.active"/>{{ t("passwordAccessMode") }}</label>
   <div v-if="passwordMode" class="field">
    <p class="muted">{{ t("passwordAccessNotice") }}</p>
-   <template v-if="role==='controller'"><label>{{ t("passwordDeviceCode") }}</label><input v-model="connectionCode" maxlength="32" class="key-input" :disabled="busy||snapshot.active" autocomplete="off"/></template>
+    <template v-if="role==='controller'"><label :for="'connection-code-'+slot">{{ t("passwordDeviceCode") }}</label><input :id="'connection-code-'+slot" v-model="connectionCode" maxlength="64" class="key-input" :disabled="busy||snapshot.active" autocomplete="off" autocapitalize="none" spellcheck="false" :aria-invalid="connectionCode.length>0&&!validCode" :aria-describedby="connectionCode.length>0&&!validCode?'connection-code-error-'+slot:undefined" @blur="connectionCode=formatDeviceCode(connectionCode)"/><p v-if="connectionCode.length>0&&!validCode" :id="'connection-code-error-'+slot" class="error">{{ t("quickCodeInvalid") }}</p></template>
    <template v-if="role==='host'"><label>{{ t("passwordStorageMode") }}</label><select v-model="credentialAction" :disabled="busy||snapshot.active"><option value="temporary">{{ t("passwordTemporary") }}</option><option value="save">{{ t("passwordSave") }}</option><option value="reuse">{{ t("passwordReuse") }}</option></select>
    <button type="button" :disabled="busy||snapshot.active" @click="forgetSavedPassword">{{ t("passwordForget") }}</button></template>
-   <template v-if="!reusePassword"><label>{{ t("passwordConnectionSecret") }}</label>
-   <div class="actions"><input :type="showPassword?'text':'password'" v-model="connectionPassword" maxlength="256" :readonly="busy||snapshot.active" autocomplete="new-password" @input="passwordConfirmed=false"/><button type="button" @click="showPassword=!showPassword">{{ t(showPassword?"passwordHide":"passwordShow") }}</button><button v-if="role==='host'" :disabled="busy||snapshot.active" @click="randomPassword">{{ t("passwordGenerate") }}</button></div></template>
+    <template v-if="!reusePassword"><label :for="'connection-password-'+slot">{{ t("passwordConnectionSecret") }}</label>
+    <div class="actions password-actions"><input :id="'connection-password-'+slot" ref="passwordInput" :type="showPassword?'text':'password'" v-model="connectionPassword" maxlength="256" :readonly="busy||snapshot.active" autocomplete="new-password" @input="passwordConfirmed=false"/><button type="button" :aria-controls="'connection-password-'+slot" :aria-pressed="showPassword" @click="showPassword=!showPassword">{{ t(showPassword?"passwordHide":"passwordShow") }}</button><button v-if="role==='host'" :disabled="busy||snapshot.active" @click="randomPassword">{{ t("passwordGenerate") }}</button></div></template>
    <template v-if="role==='host'"><label class="check-label"><input type="checkbox" v-model="repeatPassword" :disabled="busy||snapshot.active"/>{{ t("passwordRepeat") }}</label>
    <p class="muted">{{ t(repeatPassword?"passwordRepeatNotice":"passwordHostNotice") }}</p>
    <p v-if="snapshot.service_running" class="muted">{{ t("passwordRepeatActive") }} · {{ t("serviceCompleted") }}: {{ snapshot.service_completed??0 }}</p></template>
@@ -350,7 +383,8 @@ onBeforeUnmount(()=>{clearPassword();disposed=true;stopDrop?.();if(timer!==undef
   <button v-if="persistent&&(platform?.os!=='linux'||passwordMode)" :disabled="busy||pollUnavailable||snapshot.active||!native" @click="prepareSlotIdentity">{{ t("identityPrepare") }}</button>
   <template v-if="enrollment&&persistent"><label>{{ t("identityEnrollment") }}</label><input readonly :value="enrollment.device_id" class="key-input"/><label>{{ t("trustPublicKey") }}</label><input readonly :value="enrollment.public_key" class="key-input"/></template>
   <label class="check-label"><input type="checkbox" v-model="saveHistory" :disabled="busy||pollUnavailable||snapshot.active"/>{{ t(["file","directory","catalog","catalog_batch"].includes(mode)?"transferSaveReceipt":"deviceSaveHistory") }}</label>
-  <div class="actions"><button class="primary" :disabled="!canPrepare" @click="prepare">{{ t(passwordMode?"passwordConnect":"routedPrepare") }}</button><button :disabled="busy||!snapshot.active||snapshot.stage==='stopping'" @click="command('routed_disconnect')">{{ t("lanDisconnect") }}</button></div>
+   <div v-if="passwordMode&&snapshot.stage==='idle'&&!snapshot.active" class="connection-checklist" :aria-label="t('connectionChecklist')"><strong>{{ t("connectionChecklist") }}</strong><ul><li v-for="item in passwordChecklist" :key="item.label" :data-ready="item.ready"><span aria-hidden="true">{{ item.ready?'✓':'○' }}</span><span>{{ t(item.label) }}</span><span class="visually-hidden">{{ t(item.ready?'runtimePassed':'runtimeNotReady') }}</span></li></ul><p v-if="!official" class="muted">{{ t("connectionServerCheck") }}</p><p class="muted" role="status">{{ t(!native?'browser':pollUnavailable?'sessionPollingNotice':busy?'sessionWorking':canPrepare?'connectionReady':'connectionPending') }}</p></div>
+   <div class="actions"><button class="primary" :disabled="!canPrepare" @click="prepare">{{ t(passwordMode?"passwordConnect":"routedPrepare") }}</button><button :disabled="busy||!snapshot.active||snapshot.stage==='stopping'" @click="command('routed_disconnect')">{{ t("lanDisconnect") }}</button></div>
  </div>
  <div v-if="passwordMode&&snapshot.device_id" class="field"><label>{{ t("passwordDeviceCode") }}</label><input readonly :value="snapshot.device_id.slice(0,20).match(/.{1,4}/g)?.join('-')" class="key-input"/></div>
  <div v-if="!passwordMode&&snapshot.local_key" class="field"><label>{{ t("lanLocalKey") }}</label><input readonly :value="snapshot.local_key" class="key-input"/><label v-if="snapshot.device_id">{{ t("presenceDeviceId") }}</label><input v-if="snapshot.device_id" readonly :value="snapshot.device_id" class="key-input"/></div>
@@ -425,7 +459,6 @@ onBeforeUnmount(()=>{clearPassword();disposed=true;stopDrop?.();if(timer!==undef
  <p v-if="snapshot.clipboard_sent!=null" class="muted">{{ t("clipboardSyncCounts") }}: {{ snapshot.clipboard_sent }} / {{ snapshot.clipboard_received??0 }}</p>
  <p v-if="snapshot.directory_entries!=null" class="muted">{{ t("directoryEntries") }}: {{ snapshot.directory_entries }}</p>
  <p v-if="snapshot.input_released" class="muted">{{ t("controlReleased") }}</p>
- <p v-if="error||snapshot.detail" class="error" role="alert">{{ error||snapshot.detail }}</p>
  <p v-if="!native" class="muted">{{ t("browser") }}</p>
 </section>
 </template>

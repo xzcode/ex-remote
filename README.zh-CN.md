@@ -6,7 +6,7 @@
 
 跨平台、可私有化部署的远程桌面工具。EX Remote 自主研发客户端、服务端和业务协议，使用成熟底层库，不基于 RustDesk 等完整产品进行 fork。
 
-**当前状态：[v0.1.0-alpha.3](https://github.com/xzcode/ex-remote/releases/tag/v0.1.0-alpha.3) 已于 2026-12-03 发布，包含三平台六种桌面安装/便携包及两份校验记录。M13 Android 原生主控源码及隔离的互操作验收已实现，移动发行、签名和真实设备验收仍待完成。M14 增加独立自建管理平台、设备分片及私有节点监控，验收见 M14 文档。未部署官方公共服务。**
+**当前状态：实验预览阶段。已公开的桌面基线为 [v0.1.0-alpha.5](https://github.com/xzcode/ex-remote/releases/tag/v0.1.0-alpha.5)。alpha.6 候选包含 M15 设备码与密码连接、M16 东京官方节点预设，以及 M17 首页快速连接和多会话交互。官方信令及 TURN 服务已部署；连接或共享仍需用户主动操作。最新构建结果见 [M17 实现与验收记录](docs/M17_CONNECTION_WORKSPACE.md)。Android 正式签名分发和真实设备验收仍有待完成。**
 
 ## 目标
 
@@ -30,6 +30,9 @@
 - [M12 新品牌交付与用户验收](docs/M12_RELEASE.md)
 - [M13 Android 旧系统原生兼容](docs/M13_ANDROID_COMPAT.md)
 - [M14 服务端平台与节点部署](docs/M14_SERVER_PLATFORM.md)
+- [M15 设备码与密码连接](docs/M15_PASSWORD_ACCESS.md)
+- [M16 官方节点与 Android 发行](docs/M16_OFFICIAL_SERVICE_ANDROID.md)
+- [M17 快速连接、多会话交互与构建修复](docs/M17_CONNECTION_WORKSPACE.md)
 - [M0 技术验证与依赖审查](docs/TECH_SPIKES.md)
 - [开发代理约定](AGENTS.md)
 - [M0/M1 第一批交接](docs/M0_M1_HANDOFF.md)

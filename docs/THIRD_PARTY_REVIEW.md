@@ -9,7 +9,8 @@ Review flags: declared_review_pending, copyleft_or_reciprocal_review, special_te
 
 ## Newly used libraries and fonts
 - fontdb 0.23.0: https://docs.rs/fontdb/0.23.0/fontdb/struct.Database.html ; system-installed font discovery.
-- ab_glyph 0.2.32: https://docs.rs/crate/ab_glyph/0.2.32 ; rasterization of fixed local UI labels.
+- ab_glyph 0.2.33: https://docs.rs/crate/ab_glyph/0.2.33 ; rasterization of fixed local UI labels. Upstream declares Apache-2.0: https://github.com/alexheretic/ab-glyph .
+- owned_ttf_parser 0.25.3: https://docs.rs/crate/owned_ttf_parser/0.25.3 ; the explicitly pinned font parser used by ab_glyph. Upstream declares Apache-2.0: https://github.com/alexheretic/owned-ttf-parser . Preserve applicable license/notice attribution when distributing these libraries; complete target-specific distribution review remains pending.
 - Fonts are read on the user's device only; no fonts are embedded, copied into packages, downloaded by the app, transmitted or redistributed. Linux CI installs distribution Noto CJK fonts in its disposable runner to validate native labels.
 - GStreamer official runtime is still external; source code, plugin/linking and codec obligations remain a separate review. Do not bundle official or third-party runtime installers until redistribution rights and notices have been reviewed.
 - Other notable libraries include Tauri, Vue, Winit, Softbuffer, Rustls, XCap, Ashpd, Reqwest, Rfd, cap-std, coturn (separate service), and SQLite. Verify actual resolved licenses rather than assuming a top-level repository license covers dependencies.
@@ -22,6 +23,12 @@ Review flags: declared_review_pending, copyleft_or_reciprocal_review, special_te
 5. Complete authorized real-device install/session acceptance and deployment review.
 
 An alpha candidate is still experimental, not proof of completed distribution review.
+
+## M17 font dependency compatibility repair (2026-12-22)
+
+The official registry marks owned_ttf_parser 0.25.1 as withdrawn, so the previous exact pin prevents fresh media-workspace dependency resolution even when font features are disabled. Use the non-withdrawn pair ab_glyph 0.2.33 and owned_ttf_parser 0.25.3. The [ab_glyph changelog](https://github.com/alexheretic/ab-glyph/blob/main/glyph/CHANGELOG.md) raises the parser minimum to 0.25.3. The [parser changelog](https://github.com/alexheretic/owned-ttf-parser/blob/main/CHANGELOG.md) records the removal of unsafe public field access and the new `face()` accessor. Both dependencies remain optional and share the existing native-viewer feature gates. No font files are added. The existing required-system-CJK fixture remains the runtime acceptance check; registry availability and a dependency declaration change alone do not establish native rendering success.
+
+Local validation on Linux with Rust 1.100.1: a disposable, isolated Cargo test crate resolved the three exact font dependencies from crates.io and compiled the unchanged production `native_text.rs`, `viewer_ui.rs` and `viewport.rs` modules by path. With `REMOTE_EX_REQUIRE_CJK_FONT=1`, the existing `installed_cjk_font_fixture` passed (1 test, 0 failures), using installed Noto CJK fonts for Chinese, Japanese and Korean at scales 1, 2 and 3 and requiring nonempty raster output. This confirms font parsing/rasterization with the upgraded pair; full GStreamer/platform builds and real remote sessions remain separate CI/device acceptance items.
 
 
 ## M6 browser lab candidate

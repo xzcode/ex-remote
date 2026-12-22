@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import type { TextKey } from "./i18n";
 import {localeChoices,systemLocale,translate,coverage,type Language} from "./locales";
@@ -15,6 +15,7 @@ import ProfileLibrary from "./ProfileLibrary.vue";
 import SessionSupport from "./SessionSupport.vue";
 import OfflineRelease from "./OfflineRelease.vue";
 import ReadinessPanel from "./ReadinessPanel.vue";
+import {normalizeDeviceCode,validDeviceCode} from "./device-code";
 
 type Theme = "system" | "light" | "gray" | "dark" | "black";
 type Page = "remote" | "lan" | "routed" | "devices" | "history" | "files" | "server" | "diagnostics" | "service" | "preferences";
@@ -42,6 +43,9 @@ const presenceActive = ref(false);
 const libraryActive = ref(false);
 type Target={url:string;server_id:string;device_id:string;public_key:string};
 const inviteDraft=ref(""),initialInvitation=ref(""),initialRole=ref<"host"|"controller">("controller"),initialPeer=ref<Target|null>(null);
+const quickCode=ref(""),quickMode=ref<"view"|"control">("view"),initialCode=ref(""),initialMode=ref<"view"|"control">("view");
+const quickCodeValid=computed(()=>validDeviceCode(quickCode.value));
+const sessionTabs=ref<HTMLElement|null>(null);
 const navLocked=computed(()=>busy.value||sessionActive.value||presenceActive.value||libraryActive.value);
 const native = isTauri();
 const systemLanguage = ref(systemLocale(navigator.languages?.length?navigator.languages:[navigator.language]));
@@ -118,7 +122,7 @@ function imageLoaded(event: Event) {
 }
 function navigate(page: Page) {
   if (navLocked.value || page===active.value) return;
-  initialInvitation.value="";initialRole.value="controller";initialPeer.value=null;currentSlot.value=0;slotSummary.value=[null,null,null];
+  initialInvitation.value="";initialRole.value="controller";initialPeer.value=null;initialCode.value="";initialMode.value="view";currentSlot.value=0;slotSummary.value=[null,null,null];
   if (active.value === "diagnostics" && page !== "diagnostics") clearPreview();
   error.value = "";
   active.value = page;
@@ -146,6 +150,18 @@ function reviewDevice(peer:Target){
   if(navLocked.value)return;
   navigate("routed");
   initialPeer.value=peer;
+}
+function openQuickConnection(){
+  if(navLocked.value||!quickCodeValid.value)return;
+  const code=normalizeDeviceCode(quickCode.value),mode=quickMode.value;
+  navigate("routed");initialCode.value=code;initialMode.value=mode;
+  quickCode.value="";
+}
+function switchSession(event:KeyboardEvent,index:number){
+  const next=event.key==="ArrowRight"?(index+1)%3:event.key==="ArrowLeft"?(index+2)%3:event.key==="Home"?0:event.key==="End"?2:null;
+  if(next===null)return;
+  event.preventDefault();currentSlot.value=next;
+  void nextTick(()=>sessionTabs.value?.querySelectorAll<HTMLButtonElement>("[role=tab]")[next]?.focus());
 }
 </script>
 
@@ -180,10 +196,20 @@ function reviewDevice(peer:Target){
             <section class="panel home-card lan-panel">
               <div class="feature-icon"><WorkspaceIcon name="remote"/></div>
               <h2>{{ t("workspaceConnect") }}</h2>
-              <label for="quick-invite">{{ t("invitationCode") }}</label>
-              <textarea id="quick-invite" v-model="inviteDraft" rows="2" maxlength="2048" autocomplete="off" spellcheck="false"/>
-              <button class="primary" :disabled="navLocked||!native||!inviteDraft.trim()" @click="openRouted('controller',true)">{{ t("workspaceReviewInvite") }}</button>
-              <button class="primary" :disabled="navLocked" @click="openRouted('controller')">{{ t("officialQuickConnect") }} <WorkspaceIcon name="chevron"/></button>
+              <form class="quick-connect" @submit.prevent="openQuickConnection">
+                <label for="quick-device-code">{{ t("passwordDeviceCode") }}</label>
+                <input id="quick-device-code" v-model="quickCode" class="key-input" maxlength="64" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="abcd-1234-abcd-1234-abcd" :disabled="navLocked" :aria-invalid="quickCode.length>0&&!quickCodeValid" :aria-describedby="quickCode.length>0&&!quickCodeValid?'quick-code-error':'quick-code-hint'"/>
+                <p id="quick-code-hint" class="muted">{{ t("quickCodeHint") }}</p>
+                <p v-if="quickCode.length>0&&!quickCodeValid" id="quick-code-error" class="error" role="status">{{ t("quickCodeInvalid") }}</p>
+                <div class="quick-mode" role="group" :aria-label="t('sessionProfile')"><button v-for="m in (['view','control'] as const)" :key="m" type="button" :aria-pressed="quickMode===m" :class="{selected:quickMode===m}" :disabled="navLocked" @click="quickMode=m">{{ t(m==='view'?'quickView':'quickControl') }}</button></div>
+                <button class="primary" type="submit" :disabled="navLocked||!quickCodeValid">{{ t("officialQuickConnect") }} <WorkspaceIcon name="chevron"/></button>
+              </form>
+              <button class="quiet-link" :disabled="navLocked" @click="openRouted('controller')">{{ t("routedPrepare") }} <WorkspaceIcon name="chevron"/></button>
+              <details class="quick-invitation"><summary>{{ t("quickInvitation") }}</summary><div class="quick-connect">
+                <label for="quick-invite">{{ t("invitationCode") }}</label>
+                <textarea id="quick-invite" v-model="inviteDraft" rows="2" maxlength="2048" autocomplete="off" spellcheck="false"/>
+                <button :disabled="navLocked||!native||!inviteDraft.trim()" @click="openRouted('controller',true)">{{ t("workspaceReviewInvite") }}</button>
+              </div></details>
             </section>
           </div>
           <section class="panel first-use">
@@ -212,11 +238,11 @@ function reviewDevice(peer:Target){
         <template v-else-if="active === 'routed'||active === 'files'">
           <div class="session-overview">
             <div class="session-overview-head"><strong>{{ t("sessionTab") }}</strong><span class="muted">{{ t("sessionActiveCount") }}: {{ liveSlots }}/3</span></div>
-            <div class="session-tabs" role="group" :aria-label="t('sessionTab')"><button v-for="n in 3" :key="n" :class="{primary:currentSlot===n-1}" :aria-pressed="currentSlot===n-1" @click="currentSlot=n-1"><span class="session-tab-title"><i class="dot" :class="{live:slotSummary[n-1]?.active}"></i>{{ t("sessionTab") }} {{ n }}</span><small class="session-tab-mode">{{ slotSummary[n-1]?t(slotSummary[n-1]!.mode):t("lanIdle") }}</small><small class="session-tab-status">{{ slotSummary[n-1]?t(slotSummary[n-1]!.status):t("lanIdle") }}<span v-if="slotSummary[n-1]?.percent!=null"> · {{ slotSummary[n-1]!.percent }}%</span></small></button></div>
+            <div ref="sessionTabs" class="session-tabs" role="tablist" :aria-label="t('sessionTab')"><button v-for="n in 3" :id="'session-tab-'+n" :key="n" role="tab" :aria-controls="'session-panel-'+n" :class="{primary:currentSlot===n-1}" :aria-selected="currentSlot===n-1" :tabindex="currentSlot===n-1?0:-1" @click="currentSlot=n-1" @keydown="switchSession($event,n-1)"><span class="session-tab-title"><i class="dot" :class="{live:slotSummary[n-1]?.active}"></i>{{ t("sessionTab") }} {{ n }}</span><small class="session-tab-mode">{{ slotSummary[n-1]?t(slotSummary[n-1]!.mode):t("lanIdle") }}</small><small class="session-tab-status">{{ slotSummary[n-1]?t(slotSummary[n-1]!.status):t("lanIdle") }}<span v-if="slotSummary[n-1]?.percent!=null"> · {{ slotSummary[n-1]!.percent }}%</span></small></button></div>
            </div>
           <p class="muted">{{ t("multiSessionNotice") }}</p>
           <SessionSupport :t="t"/>
-          <RoutedPanel v-for="n in 3" v-show="currentSlot===n-1" :key="active+'-'+n" :slot="n-1" :visible="currentSlot===n-1" :t="t" :initial-mode="active==='files'?'file':'view'" :initial-role="n===1?initialRole:'controller'" :initial-invitation="n===1?initialInvitation:''" :initial-peer="n===1?initialPeer:null" @active="slotActive[n-1]=$event" @summary="slotSummary[n-1]=$event" />
+          <RoutedPanel v-for="n in 3" v-show="currentSlot===n-1" :id="'session-panel-'+n" :key="active+'-'+n" role="tabpanel" :aria-labelledby="'session-tab-'+n" :slot="n-1" :visible="currentSlot===n-1" :t="t" :initial-mode="active==='files'?'file':n===1?initialMode:'view'" :initial-code="n===1?initialCode:''" :initial-role="n===1?initialRole:'controller'" :initial-invitation="n===1?initialInvitation:''" :initial-peer="n===1?initialPeer:null" @active="slotActive[n-1]=$event" @summary="slotSummary[n-1]=$event" />
         </template>
         <template v-else-if="active === 'server'">
           <PresencePanel :t="t" @active="presenceActive = $event" />

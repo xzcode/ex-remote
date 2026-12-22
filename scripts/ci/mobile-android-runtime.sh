@@ -65,6 +65,9 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
+mark sdk-tools
+bounded 15s sdkmanager --version
+test "$(dirname "$(command -v sdkmanager)")" = "$(dirname "$(command -v avdmanager)")"
 mark sdk-catalog
 catalog="$(bounded 90s sdkmanager --list --channel=0)"
 if [[ "$expectation" = native || "$expectation" = native32 ]]; then
@@ -94,6 +97,13 @@ export ANDROID_AVD_HOME="$avd"
 log="$(mktemp)"
 result="$(mktemp)"
 printf 'no\n' | bounded 60s avdmanager create avd --name remote-ex-offline --package "$image" --force
+mark avd-metadata
+# Older command-line tools silently wrote target=android-0 for 36.1/37.0
+# images, changing emulator graphics feature negotiation before any APK ran.
+# Regenerate with the pinned tools; never patch the target to hide this error.
+# https://github.com/actions/runner-images/issues/14484
+python3 scripts/ci/select-android-image.py --verify-avd "$image" \
+    "$avd/remote-ex-offline.ini" "$avd/remote-ex-offline.avd/config.ini"
 
 mark provision-storage
 # Only the newly created disposable AVD; no changes to a physical phone,
@@ -127,10 +137,10 @@ mark emulator-start
 # than the legacy image's 120-second ADB deadline. Allocate a bounded
 # resource budget and distinguish ADB availability from Android boot.
 if [[ "$expectation" = supported ]]; then
-    # SwiftShader, swangle and software with Vulkan disabled all failed
-    # in guest surfaceflinger before installing the APK. Test the
-    # documented Mesa lavapipe software backend with Vulkan available.
-    # This retains the same supported WebView image and real test gates.
+    # Keep the same software renderer while fixing AVD target generation.
+    # Previous failures with several renderers used old command-line tools;
+    # AVD metadata validation above now catches that mismatch before boot.
+    # Supported WebView, stable framework and actual app gates remain required.
     gpu=lavapipe
     boot_budget=420
     emulator_resources=(-memory 4096 -cores 4 -partition-size "$data_mb")
@@ -249,7 +259,9 @@ read_property() {
 }
 actual_sdk="$(read_property ro.build.version.sdk '^[0-9]+$')"
 printf 'Android SDK: %s\n' "$actual_sdk"
-if [[ "$expectation" = native || "$expectation" = native32 ]]; then test "$actual_sdk" = "$api"; fi
+expected_sdk="${image#system-images;android-}"
+expected_sdk="${expected_sdk%%[.;]*}"
+test "$actual_sdk" = "$expected_sdk"
 if [[ "$expectation" = native32 ]]; then test "$(read_property ro.product.cpu.abi '^x86$')" = x86; fi
 release="$(read_property ro.build.version.release '^[0-9][0-9.A-Za-z_-]*$')"
 printf 'Android release: %s\n' "$release"

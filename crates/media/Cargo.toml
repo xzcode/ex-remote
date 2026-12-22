@@ -48,11 +48,11 @@ serde_json = "1"
 tempfile = "3"
 # System-installed fonts are read locally; no font binaries are redistributed.
 fontdb = { version = "=0.23.0", optional = true }
-ab_glyph = { version = "=0.2.32", optional = true }
-# ab_glyph 0.2.32 accesses PreParsedSubtables::face. owned_ttf_parser
-# 0.25.3 made that field private (E0616 on Windows and Linux). Keep the
-# exact 0.25.1 pair that passed the native display/media fixtures.
-owned_ttf_parser = { version = "=0.25.1", optional = true }
+ab_glyph = { version = "=0.2.33", optional = true }
+# ab_glyph 0.2.33 uses the safe PreParsedSubtables::face() accessor added
+# in owned_ttf_parser 0.25.3. Keep the compatible pair explicit; 0.25.1
+# was withdrawn and cannot be resolved for a fresh build.
+owned_ttf_parser = { version = "=0.25.3", optional = true }
 
 [target.'cfg(any(target_os = "windows", target_os = "macos"))'.dependencies]
 minifb = { version = "=0.28.0", optional = true, default-features = false }

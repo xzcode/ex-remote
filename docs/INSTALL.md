@@ -30,11 +30,11 @@ Open Diagnostics → Installation and media runtime → Check local runtime. Thi
 - Missing/mismatched component: re-extract the matching archive without mixing versions. With an existing invalid manifest or component mismatch, launch is refused. Old packages/development trees without a manifest are marked unverified, not considered publisher-authenticated.
 - Media component cannot start: install the official matching runtime, check architecture and PATH, and restart the app.
 - Missing media elements: install the matching distribution/official runtime plugin packages. Some listed optional elements are platform-specific.
-- Local runtime check passes, remote connection fails: verify peer keys, exact selected profile, server enrollment, ordinary OS permission, and the independently configured WSS endpoint. No public relay is provided by this release.
+- Local runtime check passes, remote connection fails: with the alpha.6 official preset, check the complete device code, current password, host sharing state and ordinary OS permission. With a custom server, also verify peer keys, exact profile, server enrollment and the configured WSS endpoint. Older alpha.5 clients do not include the official preset.
 
 ## 4. Local or self-hosted connection
 
-Use two explicitly authorized devices. For initial LAN testing, use the secure test profile and follow the full local key comparison and consent steps in DEV_BUILD.md. Use routed view/control only with an administrator-configured, trusted WSS rendezvous and the matching server ID. See deploy/README.md and docs/M2_NETWORK_ACCEPTANCE.md. No automatic public listener, default unattended access, permission bypass, or auto-deployment is enabled.
+Use two explicitly authorized devices. The alpha.6 candidate can use its built-in official Tokyo profile for native device-code/password connections; see the official-node instructions below. Custom routed view/control requires a trusted WSS rendezvous and matching server ID. For initial LAN testing, use the secure test profile and follow the local key comparison and consent steps in DEV_BUILD.md. See deploy/README.md and docs/M2_NETWORK_ACCEPTANCE.md. Sharing starts only after local approval and ordinary OS permission checks.
 
 Actual screen, input, sound, lock/suspend, Wayland virtual display and power behavior still need authorized physical-device testing. Linux real screen viewing uses the routed native sidecar, not the LAN synthetic diagnostic. Keep the host visible and use Disconnect; do not rely on this alpha for critical remote access.
 
@@ -131,3 +131,11 @@ For alpha.1/alpha.2 upgrades, keep the existing exact original filenames. Discon
 ## Official node / 官方节点（alpha.6 candidate）
 
 In the M16 native password-mode client, choose **Official Tokyo node**. No manual WSS address, server ID or private CA file is needed. The built-in profile uses the transitional Tokyo IP endpoint and exact scoped CA; the client still validates TLS, node ID and approved ICE servers. The controller enters the device code/password; the host explicitly enables the locally approved screen/control scope. Opening the app never automatically enables capture or registration. Custom server is available in Advanced server settings. The older alpha.5 desktop release only updated the icon and does not contain this preset. Use the official Releases page to verify the actually published alpha.6 package before installing.
+
+### M17 quick connection / 快速连接
+
+On the Remote control home page, enter the host's 20-character device code. Spaces, grouping hyphens and letter case are normalized; other invalid characters produce an inline error. Choose **View only** or **Remote control**, then continue to the connection form. The code is filled in and the password field receives focus. Enter the current host password and review the requested scope before connecting. The readiness list shows which required fields or approval are still missing. Neither the device code nor password is saved in browser storage by this flow.
+
+The three session tabs support Left/Right arrow keys and Home/End while a tab has focus. Each tab retains its own session status. The session header shows the active state and its own disconnect action; keyboard tab switching does not reconnect or transfer approval to another session. Invitations and custom servers remain available.
+
+首页输入被控端的 20 位设备码，选择查看或远程控制，再填写密码并确认权限。表单显示尚未完成的必填项。会话标签获得焦点后，可用左右方向键及 Home/End 切换；每个会话独立显示状态并可断开。
