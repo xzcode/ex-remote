@@ -6,7 +6,7 @@
 
 跨平台、可私有化部署的远程桌面工具。EX Remote 自主研发客户端、服务端和业务协议，使用成熟底层库，不基于 RustDesk 等完整产品进行 fork。
 
-**当前状态：实验预览阶段。已公开的桌面基线为 [v0.1.0-alpha.5](https://github.com/xzcode/ex-remote/releases/tag/v0.1.0-alpha.5)。alpha.6 候选包含 M15 设备码与密码连接、M16 东京官方节点预设，以及 M17 首页快速连接和多会话交互。官方信令及 TURN 服务已部署；连接或共享仍需用户主动操作。最新构建结果见 [M17 实现与验收记录](docs/M17_CONNECTION_WORKSPACE.md)。Android 正式签名分发和真实设备验收仍有待完成。**
+**当前状态：实验预览阶段。[v0.1.0-alpha.6](https://github.com/xzcode/ex-remote/releases/tag/v0.1.0-alpha.6) 已发布 Windows x64、macOS Apple Silicon 与 Linux x64 安装包。版本包含 M15 设备码与密码连接、M16 东京官方节点预设，以及 M17 首页快速连接和多会话交互；8 条桌面发行流水线全部通过，Android 运行时后续修复也已通过全部 12 个移动端任务。官方信令及 TURN 服务已部署；连接或共享仍需用户主动操作。具体提交与验收证据见 [M17 实现与验收记录](docs/M17_CONNECTION_WORKSPACE.md)。Android 正式签名分发和真实设备验收仍有待完成。**
 
 ## 目标
 

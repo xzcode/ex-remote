@@ -14,8 +14,8 @@ Custom servers, manual pinned modes, and unsupported profiles stay separate.
 
 This is a transitional IP profile. The official native-password instance was
 deployed on December 4 as recorded below, separately from the private M14
-instance. The published alpha.5 clients predate this default preset; alpha.6
-is its release candidate. Use an approved hostname and matching certificate
+instance. The published alpha.5 clients predate this default preset; the
+published alpha.6 desktop packages include it. Use an approved hostname and matching certificate
 in a future manifest update. The private admin listener remains separate,
 and TLS certificate/IP validation is mandatory. Full cross-site physical
 screen/control acceptance is still pending.
@@ -28,8 +28,9 @@ release. The new Android publisher appends APK and its own evidence/checksums
 to an existing exact-commit desktop preview only when all of these are true:
 
 - The release marker explicitly requests `"android": true`.
-- The full same-commit mobile candidate workflow succeeds. Modern emulator
-  framework failure remains a real blocker, not silently excluded.
+- The full same-commit mobile candidate workflow succeeds, including the
+  actual modern WebView capability and emulator runtime checks. M17 records
+  the repaired toolchain/image selection and its complete mobile acceptance.
 - The operator has completed exact WebRTC SDK/NOTICE and all APK dependency
   distribution review (use `scripts/review-android-webrtc.py`), included
   applicable notices in the distributable source/assets, and sets the repo

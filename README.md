@@ -6,7 +6,7 @@ English | [简体中文](README.zh-CN.md)
 
 EX Remote is an independent cross-platform, self-hostable remote desktop project. It uses Rust, Tauri, Vue, WebRTC and an optional self-hosted signaling service, with explicit peer verification and local session approval.
 
-**Status:** Experimental preview. [v0.1.0-alpha.5](https://github.com/xzcode/ex-remote/releases/tag/v0.1.0-alpha.5) is the published desktop baseline. The alpha.6 candidate includes the M15 device-code/password flow, M16 official Tokyo service preset, and M17 quick-connect and session-workspace improvements. The official signal and TURN services are deployed; connecting or sharing still requires an explicit user action. See the [M17 implementation and acceptance record](docs/M17_CONNECTION_WORKSPACE.md) for current build results. Android publisher signing/distribution and physical-device acceptance remain open.
+**Status:** Experimental preview. [v0.1.0-alpha.6](https://github.com/xzcode/ex-remote/releases/tag/v0.1.0-alpha.6) is published for Windows x64, macOS Apple Silicon and Linux x64. It includes the M15 device-code/password flow, M16 official Tokyo service preset, and M17 quick-connect and session-workspace improvements. All eight desktop release workflows passed, and the Android runtime follow-up passed all 12 mobile jobs. The official signal and TURN services are deployed; connecting or sharing requires an explicit user action. See the [M17 implementation and acceptance record](docs/M17_CONNECTION_WORKSPACE.md) for exact commits and evidence. Android publisher signing/distribution and physical-device acceptance remain open.
 
 ## Features
 
@@ -17,7 +17,7 @@ EX Remote is an independent cross-platform, self-hostable remote desktop project
 - Local runtime diagnostics, read-only support reports, package consistency checks and an offline installed-application self-check.
 - Self-host server platform: local administrator/viewer accounts, device enrollment staging, independent signaling shards, node health and live connection/route counts.
 
-Availability depends on the platform, runtime and approved profile. Mobile is a controller candidate, not a general-purpose remote host. Real-device compatibility, signed distribution and third-party license review remain incomplete. Startup is offline; no public service is enabled by default.
+Availability depends on the platform, runtime and approved profile. Mobile is a controller candidate, not a general-purpose remote host. Real-device compatibility, signed distribution and third-party license review remain incomplete. The official Tokyo preset is available; startup stays offline until the user chooses a connection or sharing action.
 
 ## Download and use
 
