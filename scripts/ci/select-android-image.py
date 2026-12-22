@@ -9,19 +9,20 @@ import sys
 from pathlib import Path
 
 LEGACY = "system-images;android-36;google_apis;x86_64"
-# Prefer the mature 36.1 ordinary-page-size image for the supported lane.
-# Both 37.0 normal and 37.2 16 KB have shown framework failures; keep
-# them behind other reviewed candidates. The WebView capability gate
-# determines actual support, not the Android API label.
+# The 36.1 image ships WebView 134, which fails the required Ed25519 probe.
+# Prefer the ordinary-page-size 37.0 image observed with WebView 145 in
+# run 46152248203. Its earlier framework failure used old command-line tools;
+# runtime now verifies the generated AVD target before boot. Ed25519 shipped
+# in WebView 137: https://chromestatus.com/feature/4913922408710144
+# Every selected image must still pass the actual WebView capability gate.
+PREFERRED = "system-images;android-37.0;google_apis;x86_64"
 KNOWN_UNSTABLE = "system-images;android-37.2;google_apis_ps16k;x86_64"
 MODERN = tuple(
     f"system-images;android-{version};{variant};x86_64"
     for variant in ("google_apis", "google_apis_ps16k")
-    for version in ("37.2", "37.1", "37.0", "37", "36.1")
+    for version in ("37.2", "37.1", "37.0", "37")
 )
-PREFERRED = "system-images;android-36.1;google_apis;x86_64"
-UNSTABLE_37 = "system-images;android-37.0;google_apis;x86_64"
-MODERN = (PREFERRED,) + tuple(p for p in MODERN if p not in (PREFERRED, UNSTABLE_37, KNOWN_UNSTABLE)) + (UNSTABLE_37, KNOWN_UNSTABLE)
+MODERN = (PREFERRED,) + tuple(p for p in MODERN if p not in (PREFERRED, KNOWN_UNSTABLE)) + (KNOWN_UNSTABLE,)
 
 OLD_APIS = ("26", "27", "28", "29", "30")
 
@@ -81,11 +82,13 @@ def self_test():
     assert select("supported", MODERN[-2]+" | 4 | image") == MODERN[-2]
     assert select("supported", MODERN[1]+" | 4 | image\n"+MODERN[0]+" | 4 | image") == MODERN[0]
     assert select("supported", MODERN[1]+" | 4 | image") == MODERN[1]
-    normal = "system-images;android-36.1;google_apis;x86_64"
-    assert select("supported", KNOWN_UNSTABLE+" | 7 | image\n"+normal+" | 4 | image") == normal
-    assert select("supported", UNSTABLE_37+" | 1 | image\n"+normal+" | 1 | image") == PREFERRED
+    old_webview = "system-images;android-36.1;google_apis;x86_64"
+    assert select("supported", KNOWN_UNSTABLE+" | 7 | image\n"+PREFERRED+" | 4 | image") == PREFERRED
+    assert select("supported", old_webview+" | 1 | image\n"+PREFERRED+" | 1 | image") == PREFERRED
     assert select("supported", KNOWN_UNSTABLE+" | 7 | image") == KNOWN_UNSTABLE
-    for bad in (LEGACY+" | 7 | image", MODERN[0]+"-fake | 1 | image",
+    for bad in (LEGACY+" | 7 | image", old_webview+" | 1 | image",
+                old_webview.replace("google_apis;", "google_apis_ps16k;")+" | 1 | image",
+                MODERN[0]+"-fake | 1 | image",
                 "system-images;android-37.2;google_apis;arm64-v8a | 1 | image",
                 "description | "+MODERN[0], ""):
         try:
@@ -116,7 +119,7 @@ def self_test():
         raise AssertionError("64-bit image accepted for 32-bit lane")
     # Regression for the observed framework crash: creating the right package
     # must not silently record android-0 (or lose its minor version).
-    for image in (PREFERRED, UNSTABLE_37, LEGACY, old32):
+    for image in (PREFERRED, KNOWN_UNSTABLE, LEGACY, old32):
         _, target, tag, abi = image.split(";")
         metadata = f"avd.ini.encoding=UTF-8\ntarget={target}\n"
         config = f"abi.type={abi}\ntag.id={tag}\nimage.sysdir.1={image.replace(';', '/')}/\n"
