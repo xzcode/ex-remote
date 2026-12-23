@@ -8,6 +8,7 @@ mod service;
 mod policy;
 mod power_local;
 mod runtime_check;
+mod runtime_installer;
 mod update;
 mod server_profiles;
 mod connection_check;
@@ -28,6 +29,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             service::platform_capabilities,
             runtime_check::runtime_check,
+            runtime_installer::install_runtime,
             update::build_info,
             update::check_updates,
             update::open_help,

@@ -29,6 +29,6 @@ Published alpha.1/alpha.2 keep their original Remote-EX-* filenames. New preview
 
 [Architecture](docs/ARCHITECTURE.md) · [Protocol and security](docs/PROTOCOL_SECURITY.md) · [Roadmap](docs/ROADMAP.md) · [Self-host deployment](deploy/README.md)
 
-[M8 stability](docs/M8_STABILITY.md) · [M9 operations](docs/M9_OPERATIONS.md) · [M10 delivery](docs/M10_DELIVERY.md) · [M11 brand migration](docs/M11_BRAND.md) · [M12 release delivery](docs/M12_RELEASE.md) · [M13 Android compatibility](docs/M13_ANDROID_COMPAT.md) · [M14 server platform](docs/M14_SERVER_PLATFORM.md) · [M15 password access](docs/M15_PASSWORD_ACCESS.md) · [M16 official service and Android](docs/M16_OFFICIAL_SERVICE_ANDROID.md) · [M17 connection workspace](docs/M17_CONNECTION_WORKSPACE.md)
+[M8 stability](docs/M8_STABILITY.md) · [M9 operations](docs/M9_OPERATIONS.md) · [M10 delivery](docs/M10_DELIVERY.md) · [M11 brand migration](docs/M11_BRAND.md) · [M12 release delivery](docs/M12_RELEASE.md) · [M13 Android compatibility](docs/M13_ANDROID_COMPAT.md) · [M14 server platform](docs/M14_SERVER_PLATFORM.md) · [M15 password access](docs/M15_PASSWORD_ACCESS.md) · [M16 official service and Android](docs/M16_OFFICIAL_SERVICE_ANDROID.md) · [M17 connection workspace](docs/M17_CONNECTION_WORKSPACE.md) · [M18 runtime and recovery](docs/M18_RUNTIME_RECOVERY.md)
 
 Project license selection and dependency distribution review remain pending; a public source repository does not itself grant a software license. Use only devices you are authorized to manage.

@@ -33,6 +33,7 @@
 - [M15 设备码与密码连接](docs/M15_PASSWORD_ACCESS.md)
 - [M16 官方节点与 Android 发行](docs/M16_OFFICIAL_SERVICE_ANDROID.md)
 - [M17 快速连接、多会话交互与构建修复](docs/M17_CONNECTION_WORKSPACE.md)
+- [M18 运行库安装、连接恢复及媒体体验](docs/M18_RUNTIME_RECOVERY.md)
 - [M0 技术验证与依赖审查](docs/TECH_SPIKES.md)
 - [开发代理约定](AGENTS.md)
 - [M0/M1 第一批交接](docs/M0_M1_HANDOFF.md)

@@ -1,4 +1,11 @@
 export const en = {
+  runtimeInstallAction:"Download and open GStreamer installer",
+  runtimeInstallConfirm:"Download the exact official GStreamer 1.26.11 runtime, verify its SHA-256, and open the normal system installer? No silent installation. Close active sessions first.",
+  runtimeInstallWorking:"Downloading and verifying runtime…",
+  runtimeInstallOpened:"Verified installer opened. Complete the system prompts, restart EX Remote if required, then check the runtime again.",
+  sessionRetryDevice:"Retry this device",
+  sessionRetryNotice:"Review the same device again. A fresh password and confirmation are required; no automatic session or input restoration.",
+  sessionOfflineHint:"The system reports an offline network. Check your connection; you can still disconnect. A network change does not restore access automatically.",
   quickCodeHint:"Enter the code shown on the other device. Spaces and hyphens are accepted.",
   quickCodeInvalid:"Use 20 hexadecimal characters (0–9, A–F).",
   quickView:"View screen",
@@ -296,6 +303,13 @@ export const en = {
 } as const;
 export type TextKey = keyof typeof en;
 export const zh: Record<TextKey, string> = {
+  runtimeInstallAction:"下载并打开 GStreamer 安装器",
+  runtimeInstallConfirm:"下载指定的官方 GStreamer 1.26.11 运行库，校验 SHA-256 后打开系统安装器？不会静默安装，请先结束活动会话。",
+  runtimeInstallWorking:"正在下载并校验运行库…",
+  runtimeInstallOpened:"已打开校验通过的安装器。完成系统安装提示，必要时重启 EX Remote，然后重新检查运行库。",
+  sessionRetryDevice:"重试此设备",
+  sessionRetryNotice:"重新确认同一设备。必须重新输入密码并授权，不会自动恢复会话或键鼠控制。",
+  sessionOfflineHint:"系统报告网络离线。请检查网络，仍可断开会话；网络恢复不会自动重新授权。",
   quickCodeHint:"输入对方设备显示的 ID，支持空格和连字符。",
   quickCodeInvalid:"请输入 20 个十六进制字符（0–9、A–F）。",
   quickView:"查看屏幕",

@@ -11,6 +11,7 @@ import {selectedRows} from "./catalog-view";
 import TransferTask from "./TransferTask.vue";
 import {transferProgress} from "./transfer-progress";
 import {formatDeviceCode,normalizeDeviceCode,validDeviceCode} from "./device-code";
+import {captureRetryDraft,retryDeviceCode,type RetryDraft} from "./retry-draft";
 import officialService from "../../../crates/rendezvous-client/official-service.json";
 type SlotSummary={status:TextKey;mode:TextKey;active:boolean;percent:number|null};
 type Stage="idle"|"starting"|"awaiting_approval"|"connecting"|"listening"|"connected"|"stopping"|"passed"|"failed"|"canceled";
@@ -123,6 +124,12 @@ const statuses:Record<Stage,TextKey>={idle:"lanIdle",starting:"lanStarting",awai
 const statusKey=computed<TextKey>(()=>snapshot.value.armed&&snapshot.value.stage==="listening"?"armedWaiting":statuses[snapshot.value.stage]);
 const status=computed(()=>props.t(pollUnavailable.value?"sessionStatusUnavailable":statusKey.value));
 const canClearFinished=computed(()=>native&&!busy.value&&!pollUnavailable.value&&!snapshot.value.active&&["passed","failed","canceled"].includes(snapshot.value.stage));
+const lastAttempt=ref<RetryDraft|null>(null),offline=ref(!navigator.onLine);
+const currentDraft=():RetryDraft=>({code:normalizeDeviceCode(connectionCode.value),url:url.value.trim(),serverId:serverId.value.trim(),caPath:ca.value.trim(),role:role.value,mode:mode.value,passwordMode:passwordMode.value,official:official.value,relay:relay.value,quality:quality.value,extended:extended.value,persistent:persistent.value});
+const retryCode=computed(()=>canClearFinished.value?retryDeviceCode(lastAttempt.value,currentDraft()):null);
+function networkChanged(){offline.value=!navigator.onLine;if(!offline.value)void poll();}
+function windowFocused(){void poll();}
+
 const modeLabels:Record<string,TextKey>={test:"secureTest",view:"screenView",control:"controlMode",av_view:"avView",av_control:"avControl",file:"exchangeFile",directory:"exchangeDirectory",catalog:"catalogMode",catalog_batch:"catalogBatchMode",manage:"manageMode",power:"powerMode",text:"exchangeText",png:"exchangeImage",clipboard_sync:"clipboardSync",audio:"audioMode"};
 const observedMode=computed(()=>snapshot.value.profile.replace(/^routed_/,"").replace(/_(host|controller)$/,""));
 const transferMode=computed(()=>["file","directory","catalog","catalog_batch","text","png"].includes(observedMode.value)&&snapshot.value.stage!=="idle");
@@ -231,8 +238,11 @@ async function makeInvitation(){
  if(!snapshot.value.local_key||!snapshot.value.device_id||busy.value)return;busy.value=true;error.value="";
  try{invitation.value=await invoke<string>("invitation_create",{url:url.value.trim(),serverId:serverId.value.trim(),publicKey:snapshot.value.local_key,mode:mode.value});}catch(e){error.value=String(e);}finally{busy.value=false;}
 }
-async function clearFinished(){
+async function clearFinished(retry=false){
  if(!canClearFinished.value)return;
+ const code=retry?retryCode.value:null;
+ const draft=code?lastAttempt.value:null;
+ if(retry&&!code)return;
  busy.value=true;revision++;error.value="";
  try{
   const reset=await invoke<Snapshot>("routed_clear_finished",{slot:props.slot,confirmed:true});
@@ -242,19 +252,23 @@ async function clearFinished(){
   transferPath.value="";resumeFrom.value="";checkpointPath.value="";
   catalogChoice.value=null;batchChoice.value=[];catalogQuery.value="";changes.value=[];parentIndex.value=null;fileIndex.value=null;newName.value="";
   reviewConfirmed.value=false;planConfirmed.value=false;powerConfirmed.value=false;
-  armed.value=false;extended.value=false;secondaryControl.value=false;sharedIdentity.value=false;persistent.value=official.value&&role.value==="host"&&props.slot===0;clearPassword();connectionCode.value="";
+  armed.value=false;extended.value=draft?.extended??false;secondaryControl.value=false;sharedIdentity.value=false;persistent.value=draft?.persistent??(official.value&&role.value==="host"&&props.slot===0);clearPassword();connectionCode.value="";
   saveHistory.value=false;invitation.value="";displayId.value=null;extraDisplays.value=[];displays.value=[];portalSource.value="";
   // The endpoint and mode are a draft only; the next Prepare is explicit.
+  lastAttempt.value=null;
+  if(code){connectionCode.value=formatDeviceCode(code);await nextTick();if(!disposed)passwordInput.value?.focus();}
+
  }catch(e){if(!disposed)error.value=String(e);}finally{if(!disposed)busy.value=false;}
 }
 async function prepare(){
  if(!canPrepare.value)return;
  if(passwordMode.value){
+   lastAttempt.value=captureRetryDraft(currentDraft());
    try{await command("routed_password_prepare",{role:role.value,mode:mode.value,url:url.value.trim(),serverId:serverId.value.trim(),displayId:role.value==="host"?displayId.value:null,relayOnly:relay.value,persistent:persistent.value,storageConsent:persistent.value,caPath:ca.value.trim()||null,quality:quality.value,extended:extended.value,deviceCode:role.value==="controller"?normalizeDeviceCode(connectionCode.value):null,password:reusePassword.value?"":connectionPassword.value,credentialAction:role.value==="host"?credentialAction.value:"temporary",repeat:role.value==="host"&&repeatPassword.value,confirmed:passwordConfirmed.value});}
   finally{passwordConfirmed.value=false;if(role.value==="controller"||!snapshot.value.active)clearPassword();}
   return;
  }
- approved.value=false;submitted.value=false;catalogChoice.value=null;batchChoice.value=[];catalogQuery.value="";changes.value=[];parentIndex.value=null;fileIndex.value=null;newName.value="";reviewConfirmed.value=false;planConfirmed.value=false;powerConfirmed.value=false;
+ lastAttempt.value=null;approved.value=false;submitted.value=false;catalogChoice.value=null;batchChoice.value=[];catalogQuery.value="";changes.value=[];parentIndex.value=null;fileIndex.value=null;newName.value="";reviewConfirmed.value=false;planConfirmed.value=false;powerConfirmed.value=false;
  return command("routed_prepare",{role:role.value,mode:mode.value,url:url.value.trim(),serverId:serverId.value.trim(),
  displayId:role.value==="host"&&isDisplay.value&&!portalHost.value?displayId.value:null,portalSource:portalHost.value?portalSource.value:null,powerAction:mode.value==="power"&&role.value==="controller"?powerAction.value:null,relayOnly:relay.value,persistent:platform.value?.os!=="linux"&&persistent.value,storageConsent:platform.value?.os!=="linux"&&persistent.value,caPath:ca.value.trim()||null,saveHistory:saveHistory.value,quality:quality.value,sender:isExchange.value?sender.value:null,transferPath:(["file","directory","catalog","catalog_batch"].includes(mode.value)||mode.value==="manage"&&role.value==="host")?transferPath.value.trim():null,volume:volume.value,extraDisplays:role.value==="host"&&isView.value&&!portalHost.value?extraDisplays.value:[],resumeFrom:fileReceiver.value?resumeFrom.value.trim()||null:null,checkpointPath:fileReceiver.value?checkpointPath.value.trim()||null:null,sharedIdentity:shareAvailable.value&&sharedIdentity.value,secondaryControl:canSecondary.value&&secondaryControl.value,extended:isDisplay.value&&extended.value,armed:armAvailable.value&&armed.value});
 }
@@ -275,21 +289,22 @@ async function reviewSavedPeer(){
  await nextTick();if(disposed||snapshot.value.active)return;
  peerId.value=p.device_id;peerKey.value=p.public_key;approved.value=false;
 }
-onMounted(()=>{void poll();if(native&&props.initialInvitation){invitation.value=props.initialInvitation;void readInvitation();}else if(native&&props.initialPeer)void reviewSavedPeer();if(native)void invoke<PlatformCaps>("platform_capabilities").then(c=>{if(!disposed){platform.value=c;if(c.os==="linux"){if(!official.value)persistent.value=false;sharedIdentity.value=false;}if(official.value&&role.value==="host"&&passwordEligible.value)void nextTick(randomPassword);}}).catch(e=>{if(!disposed)error.value=String(e);});timer=window.setInterval(poll,400);if(native)void getCurrentWebview().onDragDropEvent(event=>{
+onMounted(()=>{window.addEventListener("online",networkChanged);window.addEventListener("offline",networkChanged);window.addEventListener("focus",windowFocused);void poll();if(native&&props.initialInvitation){invitation.value=props.initialInvitation;void readInvitation();}else if(native&&props.initialPeer)void reviewSavedPeer();if(native)void invoke<PlatformCaps>("platform_capabilities").then(c=>{if(!disposed){platform.value=c;if(c.os==="linux"){if(!official.value)persistent.value=false;sharedIdentity.value=false;}if(official.value&&role.value==="host"&&passwordEligible.value)void nextTick(randomPassword);}}).catch(e=>{if(!disposed)error.value=String(e);});timer=window.setInterval(poll,400);if(native)void getCurrentWebview().onDragDropEvent(event=>{
  if(event.payload.type!=="drop"||!props.visible||busy.value||snapshot.value.active||role.value!==sender.value||!["file","directory"].includes(mode.value))return;
  if(event.payload.paths.length!==1){error.value=props.t("dropSingle");return;}
  transferPath.value=event.payload.paths[0]??"";approved.value=false;
 }).then(unlisten=>{if(disposed)unlisten();else stopDrop=unlisten;}).catch(()=>{});});
-onBeforeUnmount(()=>{clearPassword();disposed=true;stopDrop?.();if(timer!==undefined)window.clearInterval(timer);if(native&&snapshot.value.active)void invoke("routed_disconnect",{slot:props.slot}).catch(()=>{});});
+onBeforeUnmount(()=>{clearPassword();lastAttempt.value=null;disposed=true;window.removeEventListener("online",networkChanged);window.removeEventListener("offline",networkChanged);window.removeEventListener("focus",windowFocused);stopDrop?.();if(timer!==undefined)window.clearInterval(timer);if(native&&snapshot.value.active)void invoke("routed_disconnect",{slot:props.slot}).catch(()=>{});});
 </script>
 <template>
 <section class="panel lan-panel" :class="{'file-workspace':props.initialMode==='file'}">
  <header class="preview-head session-command-bar" :class="{'session-command-active':snapshot.active}" :data-stage="snapshot.stage"><div><h2>{{ t("routedTitle") }}</h2><span class="status" role="status">{{ status }}</span></div><button v-if="snapshot.active" class="danger-text" :disabled="busy||snapshot.stage==='stopping'" @click="command('routed_disconnect')">{{ t("lanDisconnect") }}</button></header>
  <p v-if="error||snapshot.detail" class="error session-error" role="alert">{{ error||snapshot.detail }}</p>
  <p>{{ t("routedDescription") }}</p>
+ <div v-if="offline" class="view-notice" role="status">{{ t("sessionOfflineHint") }}</div>
  <div v-if="pollUnavailable" class="view-notice" role="status">{{ t("sessionPollingNotice") }}</div>
  <div v-if="!snapshot.active&&['passed','failed','canceled'].includes(snapshot.stage)" class="view-notice session-reset">
-  <p>{{ t("sessionResetNotice") }}</p><button :disabled="!canClearFinished" @click="clearFinished">{{ t("sessionReset") }}</button>
+  <p>{{ t("sessionResetNotice") }}</p><div class="actions"><button :disabled="!canClearFinished" @click="clearFinished()">{{ t("sessionReset") }}</button><button v-if="retryCode" class="primary" @click="clearFinished(true)">{{ t("sessionRetryDevice") }}</button></div><p v-if="retryCode" class="muted">{{ t("sessionRetryNotice") }}</p>
  </div>
  <TransferTask v-if="transferMode" :t="t" :snapshot="snapshot" :title="transferLabel" :busy="busy" :stale="pollUnavailable" :can-pause="canPauseTransfer" :can-stop="canStopTransfer" @pause="command('routed_transfer_pause',{paused:!snapshot.transfer_paused})" @stop="command('routed_disconnect')"/>
  <div v-if="props.initialMode==='file'" class="file-mode-bar">
@@ -414,7 +429,7 @@ onBeforeUnmount(()=>{clearPassword();disposed=true;stopDrop?.();if(timer!==undef
  </div>
  <div v-if="!pollUnavailable&&snapshot.stage==='connected'&&isDisplay" class="field"><label>{{ t("networkStats") }}</label><p class="muted">{{ t("networkBitrate") }}: {{ snapshot.network_bps==null?"—":(snapshot.network_bps/1000000).toFixed(2)+" Mb/s" }} · RTT: {{ snapshot.rtt_ms==null?"—":snapshot.rtt_ms+" ms" }} · {{ t("networkLoss") }}: {{ snapshot.loss_pct==null?"—":snapshot.loss_pct.toFixed(2)+"%" }} · {{ t("networkRoute") }}: {{ snapshot.route_type==="relay"?"TURN":snapshot.route_type==="direct"?"P2P":"—" }}</p></div>
  <p v-if="snapshot.extended&&snapshot.stream_quality" class="muted">{{ t("streamRequested") }}: {{ snapshot.stream_quality }} · {{ t("streamActual") }}: {{ snapshot.stream_decoded??"—" }}</p>
- <p v-if="!pollUnavailable&&snapshot.decoded_fps!=null" class="muted">{{ t("decodedFps") }}: {{ snapshot.decoded_fps.toFixed(1) }} · {{ t("decodedThroughput") }}: {{ ((snapshot.decoded_bps??0)/1000000).toFixed(1) }} Mb/s</p>
+ <p v-if="!pollUnavailable&&snapshot.decoded_fps!=null" class="muted">{{ t("decodedFps") }}: {{ snapshot.decoded_fps.toFixed(1) }} · {{ t("decodedThroughput") }}: {{ snapshot.decoded_bps==null?"—":(snapshot.decoded_bps/1000000).toFixed(1)+" Mb/s" }}</p>
  <div v-if="mode==='manage'&&role==='controller'&&snapshot.catalog_ready" class="field">
   <label>{{ t("catalogTitle") }} ({{ snapshot.catalog?.length??0 }})</label>
   <input v-model="catalogQuery" :placeholder="t('deviceSearch')"/>

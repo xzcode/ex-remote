@@ -87,10 +87,20 @@ pub struct Snapshot {
     rtt_ms: Option<u32>,
     loss_pct: Option<f64>,
     route_type: Option<String>,
+    #[serde(skip)] net_at:Option<Instant>,
+    #[serde(skip)] view_at:Option<Instant>,
+}
+impl Snapshot {
+    fn expire_metrics(&mut self,now:Instant){
+        let connected=self.active&&self.stage==Stage::Connected;
+        let fresh=|at:Option<Instant>|at.is_some_and(|t|now.saturating_duration_since(t)<Duration::from_secs(4));
+        if !connected||!fresh(self.net_at){self.network_bps=None;self.rtt_ms=None;self.loss_pct=None;self.route_type=None;}
+        if !connected||!fresh(self.view_at){self.decoded_fps=None;self.decoded_bps=None;}
+    }
 }
 impl Default for Snapshot {
     fn default() -> Self {
-        Self { stage: Stage::Idle, active: false, local_key: None, detail: None, profile: Profile::Diagnostic, input_released: false, device_id: None, peer_id: None, decoded_fps: None, decoded_bps: None, transfer_done:None, transfer_total:None, transfer_verified:false, transfer_paused:false, checkpoint_saved:None, directory_entries:None, clipboard_sent:None, clipboard_received:None, catalog:Vec::new(), catalog_ready:false,catalog_selected:None,manage_review:None,manage_token:None,manage_submitted:false,manage_approved:false,manage_applied:None,power_review:None,power_approved:false,power_receipt:None,power_accepted:None,power_os_submitted:false,privacy_available:false,privacy_paused:false,privacy_pending:None,secondary_control:false,armed:false,password_access:false,password_authenticated:false,password_retry:0,armed_wait:300,saved_policy:false,service_running:false,service_limit:0,service_completed:0,service_expires_at:None,server_scope:None,extended:false,stream_quality:None,stream_decoded:None,resume_offset:None, audio_volume:None, network_bps:None, rtt_ms:None, loss_pct:None, route_type:None }
+        Self { stage: Stage::Idle, active: false, local_key: None, detail: None, profile: Profile::Diagnostic, input_released: false, device_id: None, peer_id: None, decoded_fps: None, decoded_bps: None, transfer_done:None, transfer_total:None, transfer_verified:false, transfer_paused:false, checkpoint_saved:None, directory_entries:None, clipboard_sent:None, clipboard_received:None, catalog:Vec::new(), catalog_ready:false,catalog_selected:None,manage_review:None,manage_token:None,manage_submitted:false,manage_approved:false,manage_applied:None,power_review:None,power_approved:false,power_receipt:None,power_accepted:None,power_os_submitted:false,privacy_available:false,privacy_paused:false,privacy_pending:None,secondary_control:false,armed:false,password_access:false,password_authenticated:false,password_retry:0,armed_wait:300,saved_policy:false,service_running:false,service_limit:0,service_completed:0,service_expires_at:None,server_scope:None,extended:false,stream_quality:None,stream_decoded:None,resume_offset:None, audio_volume:None, network_bps:None, rtt_ms:None, loss_pct:None, route_type:None, net_at:None, view_at:None }
     }
 }
 
@@ -359,7 +369,7 @@ fn handle_output(shared: &Mutex<Snapshot>, output: Output, pass: &mut bool, fail
             } else if let Some(metrics)=text.strip_prefix("VIEW_STATS ") {
                 let mut fields=metrics.split_ascii_whitespace();
                 if let (Some(fps),Some(bps),None)=(fields.next().and_then(|s|s.parse::<f64>().ok()),fields.next().and_then(|s|s.parse::<u64>().ok()),fields.next()) {
-                    if fps.is_finite()&&(0.0..=120.0).contains(&fps)&&bps<=20_000_000_000 {let mut snap=locked(shared);snap.decoded_fps=Some(fps);snap.decoded_bps=Some(bps);}
+                    if fps.is_finite()&&(0.0..=120.0).contains(&fps)&&bps<=20_000_000_000 {let mut snap=locked(shared);snap.decoded_fps=Some(fps);snap.decoded_bps=Some(bps);snap.view_at=Some(Instant::now());}
                 }
             } else if let Some(metrics)=text.strip_prefix("NET_STATS ") {
                 let fields:Vec<_>=metrics.split_ascii_whitespace().collect();
@@ -369,6 +379,7 @@ fn handle_output(shared: &Mutex<Snapshot>, output: Output, pass: &mut bool, fail
                     snap.rtt_ms=fields[1].parse::<u32>().ok().filter(|v|*v<=120_000);
                     snap.loss_pct=fields[2].parse::<f64>().ok().filter(|v|v.is_finite()&&(0.0..=100.0).contains(v));
                     snap.route_type=match fields[3]{"direct"|"relay"=>Some(fields[3].into()),_=>None};
+                    snap.net_at=Some(Instant::now());
                 }
             } else if let Some(progress)=text.strip_prefix("TRANSFER_PROGRESS ") {
                 let mut fields=progress.split_ascii_whitespace();
@@ -714,7 +725,7 @@ pub struct SessionManager {
     shared: Arc<Mutex<Snapshot>>,
 }
 impl SessionManager {
-    fn snapshot(&self) -> Snapshot { locked(&self.shared).clone() }
+    fn snapshot(&self) -> Snapshot { let mut s=locked(&self.shared).clone();s.expire_metrics(Instant::now());s }
     /// Dismiss a completed local result only after the native worker exits.
     /// This never starts a process, restores input or grants a new session.
     fn clear_finished(&self)->Result<Snapshot,String>{
@@ -893,7 +904,7 @@ impl SessionManager {
         }
         let child = command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped())
             .spawn().map_err(|e| format!("Cannot start native media diagnostic: {e}"))?;
-        *locked(&self.shared) = Snapshot { stage: Stage::Starting, active: true, local_key: None, detail: None, profile, input_released: false, device_id: None, peer_id: None, decoded_fps: None, decoded_bps: None, transfer_done:None, transfer_total:None, transfer_verified:false, transfer_paused:false, checkpoint_saved:None, directory_entries:None, clipboard_sent:None, clipboard_received:None, catalog:Vec::new(), catalog_ready:false,catalog_selected:None,manage_review:None,manage_token:None,manage_submitted:false,manage_approved:false,manage_applied:None,power_review:None,power_approved:false,power_receipt:None,power_accepted:None,power_os_submitted:false,privacy_available,privacy_paused:false,privacy_pending:None,secondary_control:secondary,armed,password_access:password.is_some(),password_authenticated:false,password_retry:0,armed_wait:if password.as_ref().is_some_and(|p|p.repeat){900}else{automatic.as_ref().map_or(300,|a|a.wait_seconds)},saved_policy:automatic.is_some(),service_running:automatic.as_ref().is_some_and(|a|a.limit>1)||password.as_ref().is_some_and(|p|p.repeat),service_limit:automatic.as_ref().map_or(0,|a|a.limit),service_completed:0,service_expires_at:automatic.as_ref().filter(|a|a.limit>1).map(|a|a.wall_deadline),server_scope,extended,stream_quality:None,stream_decoded:None,resume_offset:None, audio_volume:None, network_bps:None, rtt_ms:None, loss_pct:None, route_type:None };
+        *locked(&self.shared) = Snapshot { stage: Stage::Starting, active: true, local_key: None, detail: None, profile, input_released: false, device_id: None, peer_id: None, decoded_fps: None, decoded_bps: None, transfer_done:None, transfer_total:None, transfer_verified:false, transfer_paused:false, checkpoint_saved:None, directory_entries:None, clipboard_sent:None, clipboard_received:None, catalog:Vec::new(), catalog_ready:false,catalog_selected:None,manage_review:None,manage_token:None,manage_submitted:false,manage_approved:false,manage_applied:None,power_review:None,power_approved:false,power_receipt:None,power_accepted:None,power_os_submitted:false,privacy_available,privacy_paused:false,privacy_pending:None,secondary_control:secondary,armed,password_access:password.is_some(),password_authenticated:false,password_retry:0,armed_wait:if password.as_ref().is_some_and(|p|p.repeat){900}else{automatic.as_ref().map_or(300,|a|a.wait_seconds)},saved_policy:automatic.is_some(),service_running:automatic.as_ref().is_some_and(|a|a.limit>1)||password.as_ref().is_some_and(|p|p.repeat),service_limit:automatic.as_ref().map_or(0,|a|a.limit),service_completed:0,service_expires_at:automatic.as_ref().filter(|a|a.limit>1).map(|a|a.wall_deadline),server_scope,extended,stream_quality:None,stream_decoded:None,resume_offset:None, audio_volume:None, network_bps:None, rtt_ms:None, loss_pct:None, route_type:None, net_at:None, view_at:None };
         let (tx, rx) = mpsc::sync_channel(4);
         let shared = self.shared.clone();
         let stop = Arc::new(AtomicBool::new(false));
@@ -1411,7 +1422,7 @@ mod tests {
     fn control_requires_distinct_consent_and_release_marker() {
         assert_eq!(Profile::Control.consent(true), "ALLOW SCREEN AND INPUT");
         assert_eq!(Profile::Control.consent(false), "ALLOW REMOTE INPUT");
-        let shared = Mutex::new(Snapshot { stage: Stage::Connected, active: true, local_key: None, detail: None, profile: Profile::Control, input_released: false, device_id: None, peer_id: None, decoded_fps: None, decoded_bps: None, transfer_done:None, transfer_total:None, transfer_verified:false, transfer_paused:false, checkpoint_saved:None, directory_entries:None, clipboard_sent:None, clipboard_received:None, catalog:Vec::new(), catalog_ready:false,catalog_selected:None,manage_review:None,manage_token:None,manage_submitted:false,manage_approved:false,manage_applied:None,power_review:None,power_approved:false,power_receipt:None,power_accepted:None,power_os_submitted:false,privacy_available:false,privacy_paused:false,privacy_pending:None,secondary_control:false,armed:false,password_access:false,password_authenticated:false,password_retry:0,armed_wait:300,saved_policy:false,service_running:false,service_limit:0,service_completed:0,service_expires_at:None,server_scope:None,extended:false,stream_quality:None,stream_decoded:None,resume_offset:None, audio_volume:None, network_bps:None, rtt_ms:None, loss_pct:None, route_type:None });
+        let shared = Mutex::new(Snapshot { stage: Stage::Connected, active: true, local_key: None, detail: None, profile: Profile::Control, input_released: false, device_id: None, peer_id: None, decoded_fps: None, decoded_bps: None, transfer_done:None, transfer_total:None, transfer_verified:false, transfer_paused:false, checkpoint_saved:None, directory_entries:None, clipboard_sent:None, clipboard_received:None, catalog:Vec::new(), catalog_ready:false,catalog_selected:None,manage_review:None,manage_token:None,manage_submitted:false,manage_approved:false,manage_applied:None,power_review:None,power_approved:false,power_receipt:None,power_accepted:None,power_os_submitted:false,privacy_available:false,privacy_paused:false,privacy_pending:None,secondary_control:false,armed:false,password_access:false,password_authenticated:false,password_retry:0,armed_wait:300,saved_policy:false,service_running:false,service_limit:0,service_completed:0,service_expires_at:None,server_scope:None,extended:false,stream_quality:None,stream_decoded:None,resume_offset:None, audio_volume:None, network_bps:None, rtt_ms:None, loss_pct:None, route_type:None, net_at:None, view_at:None });
         let (mut pass, mut failure) = (false, None);
         stage(&shared, Stage::Stopping, None);
         assert!(locked(&shared).active);
@@ -1420,8 +1431,17 @@ mod tests {
         assert!(!pass);
     }
     #[test]
+    fn live_metrics_expire_independently_and_never_survive_end(){
+        let now=Instant::now();
+        let mut s=Snapshot{stage:Stage::Connected,active:true,network_bps:Some(1000),rtt_ms:Some(30),loss_pct:Some(1.0),route_type:Some("relay".into()),decoded_fps:Some(30.0),decoded_bps:Some(10000),net_at:Some(now),view_at:Some(now),..Snapshot::default()};
+        s.expire_metrics(now);assert_eq!(s.rtt_ms,Some(30));assert_eq!(s.decoded_fps,Some(30.0));
+        s.expire_metrics(now+Duration::from_secs(4));assert!(s.rtt_ms.is_none()&&s.route_type.is_none()&&s.decoded_fps.is_none());
+        s.net_at=Some(now);s.view_at=Some(now);s.rtt_ms=Some(30);s.decoded_fps=Some(30.0);s.stage=Stage::Passed;s.active=false;
+        s.expire_metrics(now);assert!(s.rtt_ms.is_none()&&s.decoded_fps.is_none());
+    }
+    #[test]
     fn status_requires_valid_local_key_and_terminal_state() {
-        let shared = Mutex::new(Snapshot { stage: Stage::Starting, active: true, local_key: None, detail: None, profile: Profile::Diagnostic, input_released: false, device_id: None, peer_id: None, decoded_fps: None, decoded_bps: None, transfer_done:None, transfer_total:None, transfer_verified:false, transfer_paused:false, checkpoint_saved:None, directory_entries:None, clipboard_sent:None, clipboard_received:None, catalog:Vec::new(), catalog_ready:false,catalog_selected:None,manage_review:None,manage_token:None,manage_submitted:false,manage_approved:false,manage_applied:None,power_review:None,power_approved:false,power_receipt:None,power_accepted:None,power_os_submitted:false,privacy_available:false,privacy_paused:false,privacy_pending:None,secondary_control:false,armed:false,password_access:false,password_authenticated:false,password_retry:0,armed_wait:300,saved_policy:false,service_running:false,service_limit:0,service_completed:0,service_expires_at:None,server_scope:None,extended:false,stream_quality:None,stream_decoded:None,resume_offset:None, audio_volume:None, network_bps:None, rtt_ms:None, loss_pct:None, route_type:None });
+        let shared = Mutex::new(Snapshot { stage: Stage::Starting, active: true, local_key: None, detail: None, profile: Profile::Diagnostic, input_released: false, device_id: None, peer_id: None, decoded_fps: None, decoded_bps: None, transfer_done:None, transfer_total:None, transfer_verified:false, transfer_paused:false, checkpoint_saved:None, directory_entries:None, clipboard_sent:None, clipboard_received:None, catalog:Vec::new(), catalog_ready:false,catalog_selected:None,manage_review:None,manage_token:None,manage_submitted:false,manage_approved:false,manage_applied:None,power_review:None,power_approved:false,power_receipt:None,power_accepted:None,power_os_submitted:false,privacy_available:false,privacy_paused:false,privacy_pending:None,secondary_control:false,armed:false,password_access:false,password_authenticated:false,password_retry:0,armed_wait:300,saved_policy:false,service_running:false,service_limit:0,service_completed:0,service_expires_at:None,server_scope:None,extended:false,stream_quality:None,stream_decoded:None,resume_offset:None, audio_volume:None, network_bps:None, rtt_ms:None, loss_pct:None, route_type:None, net_at:None, view_at:None });
         let (mut pass, mut fail) = (false, None);
         handle_output(&shared, Output::Stdout(format!("KEY {}", "ab".repeat(32))), &mut pass, &mut fail);
         assert_eq!(locked(&shared).stage, Stage::AwaitingApproval);

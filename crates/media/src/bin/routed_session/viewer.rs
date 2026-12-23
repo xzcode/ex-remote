@@ -161,7 +161,7 @@ impl Viewer<'_>{
             fullscreen:self.window.as_ref().is_some_and(|w|w.fullscreen().is_some()),
             hover:if self.focused{self.last_cursor.and_then(|(x,y)|self.toolbar.hit(x,y))}else{None},
             frames:self.frames,dimensions,fps:self.fps,route:measured.and_then(|s|s.route),
-            rtt:measured.and_then(|s|s.rtt_ms),bitrate:measured.and_then(|s|s.bitrate),
+            rtt:measured.and_then(|s|s.rtt_ms),bitrate:measured.and_then(|s|s.bitrate),loss:measured.and_then(|s|s.loss_pct),
             display:self.view_index.map(|i|(i,self.screens)),
         });
         buffer.present().map_err(error)

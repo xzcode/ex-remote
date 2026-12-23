@@ -21,7 +21,7 @@ Compare the result with the matching SHA256SUMS.txt entry. A checksum detects fi
 | macOS ARM64 | Install the official GStreamer 1.26.11 framework, extract the archive and open EX Remote.app. Ad-hoc signature only, not notarized; obey Gatekeeper and ordinary Screen Recording / Accessibility permissions. Do not disable system security. |
 | Linux x64 | Use a compatible distribution with WebKitGTK 4.1, GStreamer 1.22+ with WebRTC/VP8/ICE/Opus plugins, and its native desktop dependencies. Extract the archive and run remote-ex-desktop from the extracted directory. X11 needs a normal local X11 session; Wayland requires the installed ScreenCast/RemoteDesktop portal backend and PipeWire plugin. |
 
-Official runtime: https://gstreamer.freedesktop.org/download/ . For exact Ubuntu build prerequisites consult the Linux CI workflow. Do not use unrelated DLL/plugin downloads. Development-package ABI compatibility is not universal across Linux distributions. The application does not auto-install libraries or ask for root.
+Official runtime: https://gstreamer.freedesktop.org/download/ . For exact Ubuntu build prerequisites consult the Linux CI workflow. Do not use unrelated DLL/plugin downloads. Development-package ABI compatibility is not universal across Linux distributions. The M18 candidate adds an explicit, checksum-pinned Windows/macOS runtime installer action. It opens the interactive OS installer only after the user confirms. Linux still uses its package manager; the application does not silently elevate or install on startup.
 
 ## 3. 本机诊断（新开发包） / Local runtime check (new development package)
 
@@ -49,7 +49,7 @@ These candidates are not retroactively included in alpha.1 and are not yet relea
 | macOS ARM64 | DMG | Drag EX Remote.app to Applications; close the app and disable login launch before removal. External GStreamer framework required. Ad-hoc signature, not notarized. |
 | Linux x64 | DEB | On a compatible build-distribution system, inspect with `dpkg-deb --info <file.deb>`, then explicitly use your package manager, e.g. `sudo apt install ./<file.deb>`. Files go under /opt/remote-ex with an application menu entry; package manager handles declared dependencies. No service or privileged listener is installed. Actual distro installation and GUI launch remain unverified. |
 
-All formats preserve the prior portable archives. Windows/macOS do not silently download or install GStreamer/WebView2; Diagnostics provides fixed official help links. Linux uses package metadata to declare linked libraries and GStreamer plugins. The DEB is not guaranteed compatible with other distributions or older glibc. Always close sessions before upgrading or uninstalling.
+All formats preserve the prior portable archives. Windows/macOS do not silently download or install GStreamer/WebView2; Diagnostics provides fixed official help links and, in M18 builds, an explicit verified GStreamer installer action when the local check finds a missing runtime. See M18_RUNTIME_RECOVERY.md. Linux uses package metadata to declare linked libraries and GStreamer plugins. The DEB is not guaranteed compatible with other distributions or older glibc. Always close sessions before upgrading or uninstalling.
 
 ## 6. Update discovery and locales
 

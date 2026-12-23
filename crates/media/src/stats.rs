@@ -41,18 +41,28 @@ impl Sample{
         format!("NET_STATS {b} {r} {l} {}",self.route.unwrap_or("unknown"))
     }
 }
-pub struct Sampler{pending:Option<(Instant,Receiver<Option<Counters>>)>,previous:Option<(Instant,Counters)>,next:Instant,disabled:bool}
-impl Default for Sampler{fn default()->Self{Self{pending:None,previous:None,next:Instant::now(),disabled:false}}}
+pub struct Sampler{pending:Option<(Instant,Receiver<Option<Counters>>)>,previous:Option<(Instant,Counters)>,next:Instant,disabled:bool,misses:u8,abandoned:u8}
+impl Default for Sampler{fn default()->Self{Self{pending:None,previous:None,next:Instant::now(),disabled:false,misses:0,abandoned:0}}}
 impl Sampler{
+    fn unavailable(&mut self,now:Instant,timed_out:bool)->Sample{
+        self.pending=None;
+        self.previous=None;
+        self.misses=self.misses.saturating_add(1);
+        self.next=now+Duration::from_secs(1u64<<self.misses.min(3));
+        // A timed-out callback might still be outstanding. Bound abandoned
+        // requests over the lifetime of this session, never an infinite retry loop.
+        if timed_out{self.abandoned=self.abandoned.saturating_add(1);self.disabled=self.abandoned>=3;}
+        Sample::default()
+    }
     pub fn poll(&mut self,peer:&Peer)->Option<Sample>{
         if self.disabled{return None;}
         let now=Instant::now();
         if let Some((started,rx))=&self.pending{
             match rx.try_recv(){
                 Ok(Some(c))=>{
-                    self.pending=None;self.next=now+Duration::from_secs(1);
+                    self.pending=None;self.next=now+Duration::from_secs(1);self.misses=0;
                     let mut sample=Sample{rtt_ms:c.rtt.map(|x|(x*1000.0) as u32),route:c.route,..Default::default()};
-                    if let Some((at,old))=&self.previous{
+                    if let Some((at,old))=self.previous.as_ref().filter(|(at,_)|now.saturating_duration_since(*at)<Duration::from_secs(4)){
                         let seconds=now.saturating_duration_since(*at).as_secs_f64();
                         if seconds>0.0{
                             sample.bitrate=c.bytes.zip(old.bytes).and_then(|(a,b)|a.checked_sub(b)).map(|d|(d as f64*8.0/seconds)as u64);
@@ -64,11 +74,21 @@ impl Sampler{
                     if sample.loss_pct.is_none(){sample.loss_pct=c.fraction_lost.map(|x|x*100.0);}
                     self.previous=Some((now,c));return Some(sample);
                 }
-                Ok(None)|Err(TryRecvError::Disconnected)=>{self.pending=None;self.next=now+Duration::from_secs(1);}
-                Err(TryRecvError::Empty) if now.saturating_duration_since(*started)>Duration::from_secs(3)=>{self.pending=None;self.disabled=true;}
+                Ok(None)|Err(TryRecvError::Disconnected)=>return Some(self.unavailable(now,false)),
+                Err(TryRecvError::Empty) if now.saturating_duration_since(*started)>Duration::from_secs(3)=>return Some(self.unavailable(now,true)),
                 Err(TryRecvError::Empty)=>{},
             }
         }else if now>=self.next{self.pending=Some((now,peer.request_transport_stats()));}
         None
+    }
+}
+
+#[cfg(test)]mod recovery_tests{
+    use super::*;
+    #[test]fn absent_samples_invalidate_counters_and_bound_abandoned_callbacks(){
+        let now=Instant::now();let mut sampler=Sampler::default();
+        sampler.previous=Some((now,Counters{bytes:Some(100),..Default::default()}));
+        let sample=sampler.unavailable(now,false);assert_eq!(sample.line(),"NET_STATS - - - unknown");assert!(sampler.previous.is_none()&&!sampler.disabled);
+        for n in 1..=3{sampler.unavailable(now,true);assert_eq!(sampler.abandoned,n);assert_eq!(sampler.disabled,n==3);}
     }
 }

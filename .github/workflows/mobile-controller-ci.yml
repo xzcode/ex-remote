@@ -18,6 +18,8 @@ on:
       - 'scripts/ci/stage-android-webrtc.sh'
       - 'scripts/ci/android-build-evidence.py'
       - 'scripts/ci/android-release-evidence.py'
+      - 'scripts/ci/android-distribution-inventory.py'
+      - 'scripts/ci/dependency_inventory.py'
       - 'crates/rendezvous-client/official-service.json'
       - 'crates/rendezvous-client/official-service-ca.pem'
       - 'scripts/ci/check-android-native.py'
@@ -66,6 +68,14 @@ jobs:
         run: |
           cargo test --manifest-path apps/mobile/android/native/Cargo.toml --lib
           bash scripts/ci/build-android-native.sh
+          python3 scripts/ci/android-distribution-inventory.py --self-test
+          python3 scripts/ci/android-distribution-inventory.py native --lock apps/mobile/android/native/Cargo.lock --commit "$GITHUB_SHA" --run "$GITHUB_RUN_ID" --out build/android-native-review.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: EX-Remote-Android-native-review-inputs
+          path: build/android-native-review.json
+          if-no-files-found: error
+          retention-days: 14
       - uses: actions/upload-artifact@v4
         with:
           name: EX-Remote-Android-native-identity-libraries
@@ -126,6 +136,10 @@ jobs:
         with:
           name: EX-Remote-Android-native-identity-libraries
           path: build/android-native
+      - uses: actions/download-artifact@v4
+        with:
+          name: EX-Remote-Android-native-review-inputs
+          path: build/android-review
       - name: Stage reviewed native WebRTC SDK
         run: bash scripts/ci/stage-android-webrtc.sh
       - name: Android debug compile (offline config, not a release)
@@ -171,12 +185,14 @@ jobs:
           python3 scripts/ci/check-android-native.py --directory build/android-native --webrtc build/android-webrtc/webrtc.aar --apk "$apk"
           "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -P 16 4 "$apk"
           python3 scripts/ci/android-release-evidence.py --apk "$apk" --aapt "$ANDROID_HOME/build-tools/35.0.0/aapt" --commit "$GITHUB_SHA" --run "$GITHUB_RUN_ID"
+          python3 scripts/ci/android-distribution-inventory.py final --lock apps/web/crypto/Cargo.lock --commit "$GITHUB_SHA" --run "$GITHUB_RUN_ID" --native build/android-review/android-native-review.json --evidence apps/mobile/android/app/build/outputs/apk/release/ANDROID_RELEASE_CANDIDATE.json --apk "$apk" --aar build/android-webrtc/webrtc.aar --out apps/mobile/android/app/build/outputs/apk/release/ANDROID_DISTRIBUTION_REVIEW.json
       - uses: actions/upload-artifact@v4
         with:
           name: EX-Remote-Android-unsigned-release-candidate
           path: |
             apps/mobile/android/app/build/outputs/apk/release/app-release-unsigned.apk
             apps/mobile/android/app/build/outputs/apk/release/ANDROID_RELEASE_CANDIDATE.json
+            apps/mobile/android/app/build/outputs/apk/release/ANDROID_DISTRIBUTION_REVIEW.json
           if-no-files-found: error
           retention-days: 14
 

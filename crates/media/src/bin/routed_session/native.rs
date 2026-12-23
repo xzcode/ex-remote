@@ -119,7 +119,7 @@ async fn serve<B:Backend>(peer:&Peer,channel:&ControlChannel,conn:&mut Connectio
     let mut last_audio=Instant::now();
     let mut seen_epoch=0usize;let mut pause_ack=false;let mut resume_ack=false;let mut last_blank=Instant::now();
     let mut published=Some(initial.layout);let mut last_switch=Instant::now()-Duration::from_secs(1);
-    let mut bitrate=peer.config().bitrate;let ceiling=bitrate;let floor=(ceiling/4).max(100_000);let mut good=0u8;
+    let mut bitrate=remote_ex_desktop_features::quality::BitrateAdaptation::new(peer.config().bitrate);
     let result:MediaResult<()> = async{
         loop{
             if canceled(){return Ok(());}
@@ -174,12 +174,7 @@ async fn serve<B:Backend>(peer:&Peer,channel:&ControlChannel,conn:&mut Connectio
             if let Some(sample)=stats.poll(peer){
                 out(&sample.line())?;
                 if extended{stream.observe(peer,channel,sample.loss_pct,sample.rtt_ms)?;}
-                else if let Some(loss)=sample.loss_pct{
-                    let old=bitrate;
-                    if loss>5.0{bitrate=(bitrate*3/4).max(floor);good=0;}
-                    else if loss<1.0{good=good.saturating_add(1);if good>=3{bitrate=(bitrate+ceiling/10).min(ceiling);good=0;}}else{good=0;}
-                    if bitrate!=old{peer.set_video_bitrate(bitrate)?;}
-                }
+                else if let Some(next)=bitrate.observe(sample.loss_pct,sample.rtt_ms){peer.set_video_bitrate(next)?;}
             }
             tick(conn).await?;
         }

@@ -7,13 +7,21 @@ const emit=defineEmits<{active:[boolean]}>();
 type Component={name:string;present:boolean;integrity:string};
 type Probe={schema:number;initialized:boolean;version:number[]|null;missing:string[];synthetic_video:boolean};
 type Report={schema:number;app_version:string;platform:string;arch:string;bundle_commit:string|null;manifest:string;components:Component[];probe:Probe|null;probe_status:string;core_ready:boolean;audio_ready:boolean;portal_ready:boolean};
-const running=ref(false),report=ref<Report|null>(null),error=ref(""),showReport=ref(false);
+const running=ref(false),installing=ref(false),installerOpened=ref(false),report=ref<Report|null>(null),error=ref(""),showReport=ref(false);
 let disposed=false;
 const native=isTauri();
 const statusKey=(s:string):TextKey=>({verified:"runtimeVerified",unverified:"runtimeUnverified",missing:"runtimeMissing",mismatch:"runtimeMismatch",invalid:"runtimeInvalid",absent:"runtimeAbsent",complete:"runtimeComplete",launch_failed:"runtimeLaunchFailed",timeout:"runtimeTimeout",invalid_output:"runtimeInvalidOutput",component_unavailable:"runtimeComponentUnavailable"} as Record<string,TextKey>)[s]??"permissionUnknown";
 const exportText=computed(()=>report.value?JSON.stringify(report.value,null,2):"");
+const canInstall=computed(()=>{const r=report.value;return !!r&&!r.core_ready&&r.components.length>0&&r.components.every(c=>c.present&&["verified","unverified"].includes(c.integrity))&&((r.platform==="windows"&&r.arch==="x86_64")||(r.platform==="macos"&&r.arch==="aarch64"));});
+async function install(){
+ if(!native||running.value||props.blocked||!canInstall.value||!window.confirm(props.t("runtimeInstallConfirm")))return;
+ running.value=true;installing.value=true;installerOpened.value=false;error.value="";emit("active",true);
+ try{const result=await invoke<{installer_opened:boolean}>("install_runtime",{confirmed:true});if(!disposed)installerOpened.value=result.installer_opened===true;}
+ catch(e){if(!disposed)error.value=String(e);}
+ finally{if(!disposed){running.value=false;installing.value=false;emit("active",false);}}
+}
 async function check(){
- if(running.value||props.blocked||!native)return;running.value=true;emit("active",true);error.value="";report.value=null;showReport.value=false;
+ if(running.value||props.blocked||!native)return;running.value=true;emit("active",true);error.value="";installerOpened.value=false;report.value=null;showReport.value=false;
  try{const r=await invoke<Report>("runtime_check");if(!disposed)report.value=r;}
  catch(e){if(!disposed)error.value=String(e);}
  finally{if(!disposed){running.value=false;emit("active",false);}}
@@ -39,6 +47,8 @@ onBeforeUnmount(()=>{disposed=true;if(running.value)emit("active",false);});
      <div v-if="report.platform==='linux'" class="preference-row"><label>{{ t("runtimePipewire") }}</label><span>{{ t(report.portal_ready?"runtimePassed":"runtimeNotReady") }}</span></div>
      <template v-if="report.probe?.missing.length"><p class="muted">{{ t("runtimeMissingElements") }}</p><div class="runtime-elements"><code v-for="name in report.probe.missing" :key="name">{{ name }}</code></div></template>
      <p v-if="!report.core_ready" class="error">{{ t("runtimeRepair") }}</p>
+     <div v-if="canInstall" class="actions"><button class="primary" :disabled="running||blocked||!native" @click="install">{{ t(installing?"runtimeInstallWorking":"runtimeInstallAction") }}</button></div>
+     <p v-if="installerOpened" class="view-notice" role="status">{{ t("runtimeInstallOpened") }}</p>
      <p class="muted">{{ t("runtimeNotAcceptance") }}</p>
      <button :disabled="running" @click="showReport=!showReport">{{ t(showReport?"runtimeHideReport":"runtimeShowReport") }}</button>
      <textarea v-if="showReport" class="runtime-report" :value="exportText" readonly rows="8" :aria-label="t('runtimeShowReport')" @focus="($event.target as HTMLTextAreaElement).select()"></textarea>

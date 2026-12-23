@@ -24,15 +24,16 @@ pub fn runtime_tier(max:Quality,tier:u8)->Result<Quality,String>{
         bitrate:match tier{1=>max.bitrate,2=>(max.bitrate/2).max(100_000),_=>(max.bitrate/4).max(100_000)}})
 }
 #[derive(Debug,Clone,Copy,PartialEq,Eq)]
-pub struct AdaptiveQuality{mode:u8,tier:u8,bad:u8,good:u8}
-impl Default for AdaptiveQuality{fn default()->Self{Self{mode:0,tier:1,bad:0,good:0}}}
+pub struct AdaptiveQuality{mode:u8,tier:u8,bad:u8,good:u8,severe:u8}
+impl Default for AdaptiveQuality{fn default()->Self{Self{mode:0,tier:1,bad:0,good:0,severe:0}}}
 impl AdaptiveQuality{
     pub fn mode(self)->u8{self.mode}
     pub fn tier(self)->u8{self.tier}
     pub fn select(&mut self,mode:u8)->Result<(),String>{
         if mode>3{return Err("Unknown quality mode".into());}
-        self.mode=mode;self.bad=0;self.good=0;if mode!=0{self.tier=mode;}Ok(())
+        self.mode=mode;self.reset_observations();if mode!=0{self.tier=mode;}Ok(())
     }
+    pub fn reset_observations(&mut self){self.bad=0;self.good=0;self.severe=0;}
     /// Unknown stats never count as good samples.
     pub fn observe(&mut self,loss:Option<f64>,rtt:Option<u32>)->bool{
         if self.mode!=0{return false;}
@@ -40,11 +41,13 @@ impl AdaptiveQuality{
         let rtt=rtt.filter(|v|*v<=120_000);
         let bad=loss.is_some_and(|v|v>5.0)||rtt.is_some_and(|v|v>300);
         let good=loss.is_some_and(|v|v<1.0)&&rtt.is_some_and(|v|v<120);
+        let severe=loss.is_some_and(|v|v>=15.0)||rtt.is_some_and(|v|v>=700);
+        self.severe=if severe{self.severe.saturating_add(1)}else{0};
         if bad{self.bad=self.bad.saturating_add(1);self.good=0;}
         else if good{self.good=self.good.saturating_add(1);self.bad=0;}
         else{self.good=0;self.bad=0;}
         let before=self.tier;
-        if self.bad>=3{self.tier=(self.tier+1).min(3);self.bad=0;}
+        if self.bad>=3||self.severe>=2{self.tier=(self.tier+1).min(3);self.reset_observations();}
         if self.good>=8{self.tier=self.tier.saturating_sub(1).max(1);self.good=0;}
         before!=self.tier
     }
@@ -68,3 +71,43 @@ mod runtime_tests{
     }
 }
 #[cfg(test)]mod tests{use super::*;#[test]fn bounded_profiles(){for p in ["compat","low","balanced","high","qhd","uhd"]{let q=preset(p).unwrap();assert!(q.width*q.height<=3840*2160&&q.fps<=30&&q.bitrate<=20_000_000);}assert!(preset("arbitrary").is_err());}}
+
+/// Bounded bitrate-only adaptation for the non-extended compatibility profile.
+/// Preserve negotiated geometry; downshift on congestion, recover slowly and
+/// never interpret missing network measurements as available bandwidth.
+#[derive(Debug)]
+pub struct BitrateAdaptation{ceiling:u32,current:u32,bad:u8,good:u8}
+impl BitrateAdaptation{
+    pub fn new(ceiling:u32)->Self{let ceiling=ceiling.clamp(100_000,20_000_000);Self{ceiling,current:ceiling,bad:0,good:0}}
+    pub fn observe(&mut self,loss:Option<f64>,rtt:Option<u32>)->Option<u32>{
+        let loss=loss.filter(|x|x.is_finite()&&(0.0..=100.0).contains(x));
+        let rtt=rtt.filter(|x|*x<=120_000);
+        let bad=loss.is_some_and(|x|x>5.0)||rtt.is_some_and(|x|x>300);
+        let severe=loss.is_some_and(|x|x>=15.0)||rtt.is_some_and(|x|x>=700);
+        let good=loss.is_some_and(|x|x<1.0)&&rtt.is_some_and(|x|x<120);
+        let previous=self.current;
+        if bad{self.bad=self.bad.saturating_add(1);self.good=0;}
+        else if good{self.good=self.good.saturating_add(1);self.bad=0;}
+        else{self.good=0;self.bad=0;}
+        if severe||self.bad>=2{self.current=(self.current*3/4).max((self.ceiling/4).max(100_000));self.bad=0;}
+        else if self.good>=8{self.current=self.current.saturating_add(self.ceiling/10).min(self.ceiling);self.good=0;}
+        (self.current!=previous).then_some(self.current)
+    }
+}
+#[cfg(test)]mod m18_tests{
+    use super::*;
+    #[test]fn congestion_recovers_slowly_and_missing_samples_break_streak(){
+        let mut a=BitrateAdaptation::new(2_000_000);
+        assert_eq!(a.observe(Some(7.0),Some(100)),None);
+        assert_eq!(a.observe(Some(7.0),Some(100)),Some(1_500_000));
+        for _ in 0..7{assert_eq!(a.observe(Some(0.0),Some(40)),None);}
+        assert_eq!(a.observe(None,None),None);
+        for _ in 0..7{assert_eq!(a.observe(Some(0.0),Some(40)),None);}
+        assert_eq!(a.observe(Some(0.0),Some(40)),Some(1_700_000));
+        for _ in 0..20{a.observe(Some(20.0),Some(1000));}
+        assert_eq!(a.current,500_000);
+        let mut tier=AdaptiveQuality::default();
+        assert!(!tier.observe(Some(20.0),Some(900)));
+        assert!(tier.observe(Some(20.0),Some(900)));assert_eq!(tier.tier(),2);
+    }
+}

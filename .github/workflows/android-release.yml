@@ -99,6 +99,9 @@ jobs:
           evidence=unsigned/ANDROID_RELEASE_CANDIDATE.json
           jq -e --arg sha "$SHA" --arg run "$RUN" '.commit==$sha and .run_id==$run and .package=="app-release-unsigned.apk" and .publisher_signing=="unsigned_candidate"' "$evidence" >/dev/null
           test "$(sha256sum "$candidate" | cut -d' ' -f1)" = "$(jq -r .sha256 "$evidence")"
+          # The separate owner approval is still required. This report is
+          # evidence for review, not an automated license approval.
+          jq -e --arg sha "$SHA" --arg run "$RUN" --arg apk_sha "$(jq -r .sha256 "$evidence")" '.schema==1 and .commit==$sha and .run_id==$run and .apk_sha256==$apk_sha and .distribution_review=="pending" and (.native.packages|length)>0 and (.wasm.packages|length)>0' unsigned/ANDROID_DISTRIBUTION_REVIEW.json >/dev/null
           version="${TAG##*.}"
           jq -e --arg name "${TAG#v}-mobile" --argjson code "$version" '.version_name==$name and .version_code==$code' "$evidence" >/dev/null
           tools="$ANDROID_HOME/build-tools/35.0.0"

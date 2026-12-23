@@ -10,6 +10,7 @@ on:
       - 'scripts/ci/test-desktop-workspace.mjs'
       - 'scripts/ci/test-catalog-view.mjs'
       - 'scripts/ci/test-transfer-progress.mjs'
+      - 'scripts/ci/test-retry-draft.mjs'
       - '.github/workflows/workspace-ui-ci.yml'
       - '.github/preview-release.json'
       - '.github/release-notes/**'
@@ -43,6 +44,7 @@ jobs:
           python3 scripts/ci/review-preview.py --self-test
           node --experimental-strip-types scripts/ci/test-catalog-view.mjs
           node --experimental-strip-types scripts/ci/test-transfer-progress.mjs
+          node --experimental-strip-types scripts/ci/test-retry-draft.mjs
       - name: Install pinned browser tooling
         working-directory: apps/web
         run: |

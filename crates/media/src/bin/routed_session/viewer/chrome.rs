@@ -14,7 +14,7 @@ pub(super) struct State<'a>{
     pub locale:Locale,pub theme:Theme,pub allow_input:bool,pub input_enabled:bool,pub switching:bool,
     pub quality:u8,pub changing:bool,pub fullscreen:bool,pub hover:Option<u32>,
     pub frames:u32,pub dimensions:Option<(u32,u32)>,pub fps:f64,pub route:Option<&'a str>,
-    pub rtt:Option<u32>,pub bitrate:Option<u64>,pub display:Option<(u8,u8)>,
+    pub rtt:Option<u32>,pub bitrate:Option<u64>,pub loss:Option<f64>,pub display:Option<(u8,u8)>,
 }
 fn rounded(buf:&mut[u32],w:u32,h:u32,r:Rect,radius:u32,color:u32){
     let radius=radius.min(r.width/2).min(r.height/2);
@@ -86,14 +86,17 @@ pub(super) fn paint(buf:&mut[u32],w:u32,h:u32,bar:&Toolbar,scale:u32,font:Option
         let rate=s.bitrate.map(|v|format!("{:.1} Mb/s",v as f64/1_000_000.)).unwrap_or_else(||"- Mb/s".into());
         let display=s.display.map(|(i,n)|if i==n{"All".into()}else{format!("{}/{}",i+1,n)}).unwrap_or_else(||"-".into());
         let live=s.frames>0;
-        let status=if live{"LIVE"}else{"WAIT"};
-        rounded(buf,w,h,Rect{x:r.x+2*scale,y:r.y+r.height.saturating_sub(8*scale)/2,width:8*scale,height:8*scale},4*scale,if live{p.dot}else{p.muted});
+        let bad=s.rtt.is_some_and(|v|v>300)||s.loss.is_some_and(|v|v>5.0);
+        let known=s.rtt.is_some()&&s.loss.is_some();
+        let (status,signal)=if !live{("WAIT",p.muted)}else if bad{("SLOW",p.red)}else if known{("LIVE",p.dot)}else{("LIVE",p.muted)};
+        let loss=s.loss.map(|v|format!("{v:.1}% loss")).unwrap_or_else(||"- loss".into());
+        rounded(buf,w,h,Rect{x:r.x+2*scale,y:r.y+r.height.saturating_sub(8*scale)/2,width:8*scale,height:8*scale},4*scale,signal);
         let mut x=r.x+16*scale;let end=r.x+r.width;
-        let fields=[status.to_owned(),dim,fps,route.into(),rtt,rate,display];
+        let fields=[status.to_owned(),route.into(),rtt,loss,fps,dim,rate,display];
         for (i,field) in fields.iter().enumerate(){
             let width=(field.len()as u32)*10*scale;
             if x+width>end{break;}
-            text(buf,w,h,Rect{x,y:r.y,width,height:r.height},field,scale,if i==0&&live{p.dot}else if i==0{p.muted}else{p.text},font);
+            text(buf,w,h,Rect{x,y:r.y,width,height:r.height},field,scale,if i==0{signal}else{p.text},font);
             x+=width+10*scale;
             if i+1<fields.len()&&x+1<end{
                 fill_rect(buf,w,h,Rect{x,y:r.y+8*scale,width:1,height:r.height.saturating_sub(16*scale)},p.line);
@@ -115,7 +118,7 @@ mod tests{
         let font=native_text::start(Locale::En).recv_timeout(std::time::Duration::from_secs(20)).ok().flatten();
         for theme in [Theme::Light,Theme::Gray,Theme::Dark,Theme::Black]{
             let mut pixels=vec![0x101722;(w*h)as usize];
-            let s=State{locale:Locale::En,theme,allow_input:false,input_enabled:false,switching:false,quality:0,changing:false,fullscreen:false,hover:Some(1),frames:0,dimensions:None,fps:0.,route:None,rtt:None,bitrate:None,display:None};
+            let s=State{locale:Locale::En,theme,allow_input:false,input_enabled:false,switching:false,quality:0,changing:false,fullscreen:false,hover:Some(1),frames:0,dimensions:None,fps:0.,route:None,rtt:None,bitrate:None,loss:None,display:None};
             let area=bar.picture_area(w,h);let picture=remote_ex_desktop_features::viewport::fit((960,540),area).unwrap();
             // Generated, deliberately abstract desktop geometry. This test
             // cannot capture the screen, access a peer or start a session.
