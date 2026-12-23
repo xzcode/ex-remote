@@ -11,8 +11,8 @@ android {
         minSdk 26
         ndk { abiFilters 'armeabi-v7a', 'arm64-v8a', 'x86', 'x86_64' }
         targetSdk 35
-        versionName '0.1.0-alpha.6-mobile'
-        versionCode 6
+        versionName '0.1.0-alpha.7-mobile'
+        versionCode 7
         testInstrumentationRunner 'com.remoteex.mobile.OfflineSmoke'
         ['URL':'url','SERVER_ID':'server_id','STUN':'stun','TURN':'turn'].each { key,field ->
             buildConfigField 'String', "OFFICIAL_${key}", groovy.json.JsonOutput.toJson(officialNode[field])

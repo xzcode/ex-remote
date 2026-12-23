@@ -35,7 +35,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest]
+        # Pin the standard ARM64 macOS 15 runner, also used by the successful iOS lane.
+        # The previous macos-latest job was cancelled without an assigned runner.
+        os: [windows-latest, macos-15]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:

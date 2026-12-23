@@ -30,3 +30,7 @@ Use authorized test devices only. Record the exact candidate revision, OS and ar
 - Owner review of the exact Android dependency/NOTICE inventory and persistent signing credentials in the protected GitHub environment, with secure backup; never print or commit keys. A signed public APK must match an explicitly published same-source desktop preview and full mobile run. No signing or distribution approval is implied by the candidate report.
 
 Until these gates are evidenced, M18 is an implementation candidate, not an assertion of production-ready or fully signed distribution.
+
+## alpha.7 packaging request — 2026-12-23
+
+At M18 source `65fb23908a9b8a649b9f0dcbf66a5f1f71c13d6c`, seven of eight triggered workflows passed, including all 12 mobile jobs. The [desktop package workflow](https://github.com/xzcode/ex-remote/actions/runs/51243972914) completed Windows successfully, but macOS was cancelled after 15 minutes without an assigned runner or steps. This is not evidence of a compilation failure. Request a fresh alpha.7 preview, use the standard macOS 15 ARM64 runner also used by the mobile workflow, and bump Android to versionCode 7. All eight required desktop gates and the independent mobile/signing gates still apply to the new exact source; no prior release asset is overwritten.
