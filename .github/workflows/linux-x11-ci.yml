@@ -8,6 +8,7 @@ on:
       - 'crates/desktop-features/**'
       - 'crates/rendezvous-client/**'
       - 'scripts/test_routed_diagnostic.py'
+      - 'scripts/test_tls_fixture.py'
       - 'scripts/test_secure_view.py'
       - 'crates/signaling/**'
       - 'scripts/ci/check_bundle.py'

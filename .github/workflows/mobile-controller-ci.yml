@@ -16,6 +16,7 @@ on:
       - 'crates/signaling/**'
       - 'scripts/ci/build-android-native.sh'
       - 'scripts/ci/stage-android-webrtc.sh'
+      - 'scripts/ci/test-stage-android-webrtc.py'
       - 'scripts/ci/android-build-evidence.py'
       - 'scripts/ci/android-release-evidence.py'
       - 'scripts/ci/android-distribution-inventory.py'
@@ -140,8 +141,15 @@ jobs:
         with:
           name: EX-Remote-Android-native-review-inputs
           path: build/android-review
+      - name: Restore exact reviewed WebRTC SDK cache
+        uses: actions/cache@v4
+        with:
+          path: build/android-webrtc/webrtc.aar
+          key: ex-remote-webrtc-aar-150.7871.04-1872dda4e3bf7d6ea6f7c6e11861332081c57081a1e62fc82fab72415c69c84c
       - name: Stage reviewed native WebRTC SDK
         run: bash scripts/ci/stage-android-webrtc.sh
+      - name: Check pinned WebRTC download failure recovery
+        run: python3 scripts/ci/test-stage-android-webrtc.py
       - name: Android debug compile (offline config, not a release)
         working-directory: apps/mobile/android
         run: |

@@ -13,6 +13,7 @@ import tempfile
 import threading
 import time
 from test_lan_diagnostic import expect
+from test_tls_fixture import make_fixture
 
 def start(argv, env=None):
     p=subprocess.Popen(argv,env=env,stdin=subprocess.PIPE,stdout=subprocess.PIPE,
@@ -70,13 +71,7 @@ def main():
     if audio_test and exchange_sender:raise RuntimeError("Choose one test profile")
     peers=[]
     with tempfile.TemporaryDirectory() as directory:
-        cert=os.path.join(directory,"cert.pem")
-        key=os.path.join(directory,"key.pem")
-        subprocess.run(["openssl","req","-x509","-newkey","rsa:2048","-nodes","-days","1",
-            "-subj","/CN=localhost","-addext","subjectAltName=DNS:localhost",
-            "-addext","basicConstraints=critical,CA:FALSE","-addext","extendedKeyUsage=serverAuth",
-            "-addext","keyUsage=critical,digitalSignature,keyEncipherment",
-            "-keyout",key,"-out",cert],check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+        cert,key=make_fixture(directory)
         pin="07"*32
         env=dict(os.environ,REMOTE_EX_SIGNAL_BIND="127.0.0.1:0",
                  REMOTE_EX_TLS_CERT=cert,REMOTE_EX_TLS_KEY=key,REMOTE_EX_SERVER_ID=pin)

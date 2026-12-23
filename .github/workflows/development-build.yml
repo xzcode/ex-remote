@@ -9,6 +9,8 @@ on:
       - 'apps/desktop/**'
       - 'crates/desktop-features/**'
       - 'scripts/ci/install-gstreamer.*'
+      - 'scripts/test_routed_diagnostic.py'
+      - 'scripts/test_tls_fixture.py'
       - 'scripts/ci/check_bundle.py'
       - 'crates/media/src/bin/routed_session/viewer/**'
       - 'crates/media/src/bin/routed_session/viewer.rs'
@@ -50,6 +52,23 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Select OpenSSL 3 for local macOS TLS fixtures
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          prefix="$(brew --prefix openssl@3)"
+          if [[ ! -x "$prefix/bin/openssl" ]]; then
+            HOMEBREW_NO_AUTO_UPDATE=1 brew install openssl@3
+            prefix="$(brew --prefix openssl@3)"
+          fi
+          tool="$prefix/bin/openssl"
+          test -x "$tool"
+          "$tool" version
+          printf 'REMOTE_EX_TEST_OPENSSL=%s\n' "$tool" >> "$GITHUB_ENV"
+      - name: Verify ephemeral TLS certificate fixture
+        shell: bash
+        run: python3 scripts/test_tls_fixture.py
       - name: Install official GStreamer SDK (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
